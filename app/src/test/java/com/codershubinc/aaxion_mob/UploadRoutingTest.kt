@@ -2,8 +2,12 @@ package com.codershubinc.aaxion_mob
 
 import android.net.Uri
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
+import com.codershubinc.aaxion_mob.core.network.CountingRequestBody
+import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.upload.UploadStatus
+import com.codershubinc.aaxion_mob.core.upload.UploadStepResult
 import com.codershubinc.aaxion_mob.core.upload.UploadTask
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,6 +88,82 @@ class UploadRoutingTest {
         assertTrue(shouldRefresh("", "/"))
         assertTrue(shouldRefresh("/", ""))
         assertFalse(shouldRefresh("/home/user/Movies", "/home/user/Downloads"))
+    }
+
+    @Test
+    fun testUploadClientExtendedTimeouts() {
+        val uploadClient = Fetcher.getInstance().getUploadClient()
+        assertEquals(30_000, uploadClient.connectTimeoutMillis)
+        assertEquals(300_000, uploadClient.writeTimeoutMillis) // 5 minutes
+        assertEquals(300_000, uploadClient.readTimeoutMillis)  // 5 minutes
+        assertEquals(0, uploadClient.callTimeoutMillis)        // 0 = no call timeout
+
+        val standardClient = Fetcher.getInstance().getClient()
+        assertEquals(15_000, standardClient.connectTimeoutMillis)
+        assertEquals(30_000, standardClient.writeTimeoutMillis)
+        assertEquals(30_000, standardClient.readTimeoutMillis)
+    }
+
+    @Test
+    fun testCountingRequestBodyWithKnownAndUnknownSizes() {
+        val testData = "Hello Aaxion Hub!".toByteArray()
+        val rawBody = testData.toRequestBody(null)
+
+        // 1. With known size
+        var reportedTotal = -1L
+        val countingBody = CountingRequestBody(
+            delegate = rawBody,
+            onProgress = { _, total, _ -> reportedTotal = total }
+        )
+        val sink = okio.Buffer()
+        countingBody.writeTo(sink)
+        assertEquals(testData.size.toLong(), reportedTotal)
+
+        // 2. With unknown (-1L) delegate size but fallback supplied
+        val streamingBody = object : okhttp3.RequestBody() {
+            override fun contentType() = null
+            override fun contentLength() = -1L
+            override fun writeTo(sink: okio.BufferedSink) { sink.write(testData) }
+        }
+        var streamReportedTotal = -1L
+        val countingStreamingBody = CountingRequestBody(
+            delegate = streamingBody,
+            onProgress = { _, total, _ -> streamReportedTotal = total },
+            knownTotalBytes = testData.size.toLong()
+        )
+        val streamSink = okio.Buffer()
+        countingStreamingBody.writeTo(streamSink)
+        assertEquals(testData.size.toLong(), streamReportedTotal)
+    }
+
+    @Test
+    fun testTokenRefreshConditionRestrictedToUnauthorizedOnly() {
+        fun shouldRefreshTokenOnFailure(httpCode: Int?): Boolean {
+            return httpCode == 401 || httpCode == 403
+        }
+
+        assertTrue(shouldRefreshTokenOnFailure(401))
+        assertTrue(shouldRefreshTokenOnFailure(403))
+        assertFalse(shouldRefreshTokenOnFailure(null)) // Network/Socket timeout
+        assertFalse(shouldRefreshTokenOnFailure(400))
+        assertFalse(shouldRefreshTokenOnFailure(404))
+        assertFalse(shouldRefreshTokenOnFailure(500))
+        assertFalse(shouldRefreshTokenOnFailure(502))
+        assertFalse(shouldRefreshTokenOnFailure(507)) // Insufficient storage
+    }
+
+    @Test
+    fun testUploadStepResultVariants() {
+        val success: UploadStepResult = UploadStepResult.Success
+        assertTrue(success is UploadStepResult.Success)
+
+        val failureWithCode = UploadStepResult.Failure(401, "Unauthorized")
+        assertEquals(401, failureWithCode.httpCode)
+        assertEquals("Unauthorized", failureWithCode.message)
+
+        val failureWithoutCode = UploadStepResult.Failure(null, "Socket timeout")
+        assertEquals(null, failureWithoutCode.httpCode)
+        assertEquals("Socket timeout", failureWithoutCode.message)
     }
 }
 

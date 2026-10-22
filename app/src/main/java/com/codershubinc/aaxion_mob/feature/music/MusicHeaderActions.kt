@@ -2,9 +2,7 @@ package com.codershubinc.aaxion_mob.feature.music
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -16,10 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
@@ -36,8 +31,6 @@ fun MusicHeaderActions(
     onAddTrack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val accentColor = LocalAccentColor.current
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -49,40 +42,41 @@ fun MusicHeaderActions(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // "Shuffle All" primary button
+            // "Shuffle (7)" primary filled emerald button
             GlassButton(
                 text = if (trackCount > 0) "Shuffle ($trackCount)" else "Shuffle All",
                 onClick = onShuffleAll,
                 icon = Icons.Default.Shuffle,
                 isPrimary = true,
-                cornerRadius = 12.dp,
-                accentColor = accentColor,
+                cornerRadius = CornerRadiusPill,
+                accentColor = AccentEmerald,
                 modifier = Modifier
                     .weight(1.2f)
                     .height(44.dp)
             )
 
-            // "Play All" sequential button
+            // "Play All" secondary button
             GlassButton(
                 text = "Play All",
                 onClick = onPlayAll,
                 icon = Icons.Default.PlayArrow,
                 isPrimary = false,
-                cornerRadius = 12.dp,
-                accentColor = accentColor,
+                cornerRadius = CornerRadiusPill,
+                accentColor = AccentEmerald,
                 modifier = Modifier
                     .weight(1f)
                     .height(44.dp)
             )
 
+            // "+ Add" button
             if (onAddTrack != null) {
                 GlassButton(
-                    text = "Add",
+                    text = "+ Add",
                     onClick = onAddTrack,
                     icon = Icons.Default.Add,
                     isPrimary = false,
-                    cornerRadius = 12.dp,
-                    accentColor = accentColor,
+                    cornerRadius = CornerRadiusPill,
+                    accentColor = AccentEmerald,
                     modifier = Modifier.height(44.dp)
                 )
             }
@@ -90,7 +84,7 @@ fun MusicHeaderActions(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Search Bar with instant filter
+        // Full-width rounded search input ("Filter songs by name...")
         TextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
@@ -122,11 +116,11 @@ fun MusicHeaderActions(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(CornerRadiusPill),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = AaxionCardBg,
-                unfocusedContainerColor = AaxionCardBg,
-                disabledContainerColor = AaxionCardBg,
+                focusedContainerColor = Surface2,
+                unfocusedContainerColor = Surface2,
+                disabledContainerColor = Surface2,
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
                 focusedTextColor = TextPrimary,
@@ -135,7 +129,7 @@ fun MusicHeaderActions(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(46.dp)
-                .border(0.5.dp, GlassHairline, RoundedCornerShape(12.dp))
+                .border(1.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill))
         )
     }
 }

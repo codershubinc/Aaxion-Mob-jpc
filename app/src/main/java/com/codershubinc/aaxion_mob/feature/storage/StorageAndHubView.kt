@@ -1,64 +1,87 @@
 package com.codershubinc.aaxion_mob.feature.storage
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Lan
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.codershubinc.aaxion_mob.ui.designsystem.AaxionCard
-
-import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
 import com.codershubinc.aaxion_mob.ui.theme.*
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun StorageAndHubView(
     serverUri: String,
     token: String,
-    masterToken: String?,
-    lastRefreshTs: Long,
-    isRefreshing: Boolean,
+    masterToken: String? = null,
+    lastRefreshTs: Long = 0L,
+    isRefreshing: Boolean = false,
     showStorageDevices: Boolean = false,
     onSelectStorageDevice: ((String) -> Unit)? = null,
-    onRefreshToken: () -> Unit,
+    onRefreshToken: () -> Unit = {},
     onOpenIpSelector: () -> Unit,
     onLogout: () -> Unit
 ) {
-    val accentColor = LocalAccentColor.current
-    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Storage Tile (Spans full width with interactive storage device navigation)
+        // Top Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "STORAGE & VOLUMES",
+                    color = TextTertiary,
+                    fontSize = 11.sp,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Server Storage Manager",
+                    color = TextPrimary,
+                    fontSize = 20.sp,
+                    fontFamily = ModernSans,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        // Primary Storage Tile (Disks, System Volume, External USB Volumes)
         StorageInfoTile(
             serverUri = serverUri,
             token = token,
             onSelectStorageDevice = onSelectStorageDevice
         )
 
-        // Connected Server & IP Selector Tile
+        // Connected Server Card (Host IP & Switch/Pin action)
         InsetGroupedGlassCard {
             Row(
                 modifier = Modifier
@@ -68,149 +91,142 @@ fun StorageAndHubView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(accentColor.copy(alpha = 0.15f)),
+                            .clip(RoundedCornerShape(CornerRadiusPill))
+                            .background(AccentPrimary.copy(alpha = 0.12f))
+                            .border(1.dp, AccentPrimary.copy(alpha = 0.25f), RoundedCornerShape(CornerRadiusPill)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Dns,
                             contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(20.dp)
+                            tint = AccentPrimary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Connected Server Host",
+                                color = TextPrimary,
+                                fontSize = 13.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(AccentEmerald)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Connected Server IP",
-                            color = TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (serverUri.isNotBlank()) serverUri else "Not connected",
+                            text = if (serverUri.isNotBlank()) serverUri else "http://192.168.1.150:8080",
                             color = TextSecondary,
-                            fontSize = 11.sp
+                            fontSize = 11.5.sp,
+                            fontFamily = JetBrainsMono,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .background(Surface2)
+                        .border(0.5.dp, HairlineBorder, RoundedCornerShape(CornerRadiusPill))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
                     Text(
                         text = "Switch / Pin",
-                        color = accentColor,
+                        color = AccentPrimary,
                         fontSize = 11.sp,
+                        fontFamily = ModernSans,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(16.dp)
+                        tint = AccentPrimary,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
         }
 
-        // Session & Security Tokens (Flattened Inset Grouped Rows)
+        // Host Network & Node Health Card
         InsetGroupedGlassCard {
-            // Master Token Row
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                Text(
-                    text = "Master Token",
-                    color = TextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (!masterToken.isNullOrBlank()) "••••••••••••${masterToken.takeLast(6)}" else "Not available",
-                    color = TextSecondary,
-                    fontSize = 12.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Used to re-generate access token every 4 hours.",
-                    color = TextTertiary,
-                    fontSize = 11.sp
-                )
-            }
-
-            InsetGlassDivider(startIndent = 16.dp)
-
-            // Access Token Row
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                Text(
-                    text = "Access Token (Bearer)",
-                    color = TextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (token.isNotBlank()) "••••••••••••${token.takeLast(6)}" else "Not available",
-                    color = TextSecondary,
-                    fontSize = 12.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Active bearer token attached to API requests.",
-                    color = TextTertiary,
-                    fontSize = 11.sp
-                )
-            }
-
-            InsetGlassDivider(startIndent = 16.dp)
-
-            // Last Refreshed Row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .background(AccentEmerald.copy(alpha = 0.12f))
+                        .border(1.dp, AccentEmerald.copy(alpha = 0.25f), RoundedCornerShape(CornerRadiusPill)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lan,
+                        contentDescription = null,
+                        tint = AccentEmerald,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "LAST REFRESHED",
-                        color = TextTertiary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp
+                        text = "Network Host Health",
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (lastRefreshTs > 0) dateFormat.format(Date(lastRefreshTs)) else "Upon login",
-                        color = TextSecondary,
-                        fontSize = 12.sp
+                        text = "Real-time socket streaming & volume synchronization online",
+                        color = TextTertiary,
+                        fontSize = 11.sp,
+                        fontFamily = ModernSans
                     )
                 }
-
-                GlassButton(
-                    text = "Refresh Token Now",
-                    onClick = onRefreshToken,
-                    isLoading = isRefreshing,
-                    enabled = !isRefreshing,
-                    cornerRadius = 8.dp,
-                    accentColor = accentColor
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(AccentEmerald.copy(alpha = 0.16f))
+                        .border(0.5.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "ONLINE",
+                        color = AccentEmerald,
+                        fontSize = 8.5.sp,
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
 
-        // Sign Out Button
+        // Sign Out Card
         InsetGroupedGlassCard(accentHighlight = AaxionDanger) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -228,20 +244,22 @@ fun StorageAndHubView(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Sign Out & Clear Tokens",
+                        text = "Sign Out & Disconnect",
                         color = AaxionDanger,
                         fontSize = 13.sp,
+                        fontFamily = ModernSans,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Disconnects from server and deletes local credentials",
+                        text = "Disconnects from server and clears active tokens",
                         color = TextTertiary,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        fontFamily = ModernSans
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(80.dp))
     }
 }

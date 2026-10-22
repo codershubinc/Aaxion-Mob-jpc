@@ -1,6 +1,15 @@
 package com.codershubinc.aaxion_mob.feature.drive
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -43,12 +52,14 @@ import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.media.VideoProgress
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
+import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
 import com.codershubinc.aaxion_mob.core.network.buildImageViewUrl
 import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
 import com.codershubinc.aaxion_mob.core.util.DownloadHelper
 import com.codershubinc.aaxion_mob.core.util.IntentUtils
 import com.codershubinc.aaxion_mob.feature.drive.viwerModals.*
+import com.codershubinc.aaxion_mob.feature.drive.viwerModals.code.CodeViewerModal
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
 import java.util.Locale
@@ -74,9 +85,25 @@ fun DriveFilesView(
     val tokenManager = androidx.compose.runtime.remember { TokenManager.getInstance(context) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var activeViewingFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
-    var pendingDownloadFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
+    var pendingOpenInAppFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
+    var forcedTextViewerFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
+    var forcedCodeViewerFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
     var pendingResumeVideo by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Triple<FileItem, String, VideoProgress>?>(null) }
     var showCreateFolderDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showVolumeSwitcher by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+
+    val selectedFiles = androidx.compose.runtime.remember { mutableStateListOf<FileItem>() }
+    val isSelectionMode = androidx.compose.runtime.remember { derivedStateOf { selectedFiles.isNotEmpty() } }
+
+    // Intercept Back button to clear selection when in multi-select mode
+    BackHandler(enabled = isSelectionMode.value) {
+        selectedFiles.clear()
+    }
+
+    // Auto-clear selection when navigating to a different directory
+    androidx.compose.runtime.LaunchedEffect(viewModel.currentPath) {
+        selectedFiles.clear()
+    }
 
     val filePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
@@ -158,6 +185,7 @@ fun DriveFilesView(
             isSidebarVisible = isSidebarVisible,
             onToggleSidebar = onToggleSidebar,
             onOpenConnectionManager = onOpenConnectionManager,
+            onOpenVolumeSwitcher = { showVolumeSwitcher = true },
             onUploadClick = { filePickerLauncher.launch(arrayOf("*/*")) },
             onCreateFolderClick = { showCreateFolderDialog = true },
             isTablet = isTablet,
@@ -212,49 +240,67 @@ fun DriveFilesView(
                     }
                 }
             } else if (isGridView) {
-                // Adaptive grid: clean icon + name below without background cards!
+                // 3-Column flagship grid on mobile (adaptive on tablet)
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 120.dp),
+                    columns = if (isTablet) GridCells.Adaptive(minSize = 110.dp) else GridCells.Fixed(3),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 10.dp, top = 10.dp, end = 10.dp, bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(
                         items = viewModel.filteredFiles,
                         key = { it.rawPath },
                         contentType = { if (it.isDir) "dir" else if (it.isImage) "image" else "file" }
                     ) { file ->
+                        val isSelected = selectedFiles.any { it.rawPath == file.rawPath }
                         FileGridItem(
                             file = file,
                             baseUrl = serverUri,
                             token = token,
+                            isSelected = isSelected,
+                            isSelectionMode = isSelectionMode.value,
                             onClick = {
-                                if (file.isDir) {
-                                    viewModel.navigateTo(serverUri, token, file.rawPath, tokenManager = tokenManager)
-                                } else if (file.isAudio) {
-                                    val streamUrl = file.buildStreamUrl(serverUri, token)
-                                    MediaPlayerManager.getInstance(context).play(
-                                        file = file,
-                                        streamUrl = streamUrl,
-                                        token = token,
-                                        baseUrl = serverUri,
-                                        siblingFiles = viewModel.files
-                                    )
-                                } else if (file.isVideo) {
-                                    val streamUrl = file.buildStreamUrl(serverUri, token)
-                                    val vlcManager = VlcPlayerManager.getInstance(context)
-                                    val progress = vlcManager.getProgress(file.rawPath)
-                                    if (progress != null && progress.positionMs >= 5000L) {
-                                        pendingResumeVideo = Triple(file, streamUrl, progress)
+                                if (isSelectionMode.value) {
+                                    if (isSelected) {
+                                        selectedFiles.removeAll { it.rawPath == file.rawPath }
                                     } else {
-                                        vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token)
+                                        selectedFiles.add(file)
                                     }
-                                } else if (canOpenFileInViewer(file)) {
-                                    activeViewingFile = file
                                 } else {
-                                    // Prompt confirmation dialog instead of downloading automatically
-                                    pendingDownloadFile = file
+                                    if (file.isDir) {
+                                        viewModel.navigateTo(serverUri, token, file.rawPath, tokenManager = tokenManager)
+                                    } else if (file.isAudio) {
+                                        val streamUrl = file.buildStreamUrl(serverUri, token)
+                                        MediaPlayerManager.getInstance(context).play(
+                                            file = file,
+                                            streamUrl = streamUrl,
+                                            token = token,
+                                            baseUrl = serverUri,
+                                            siblingFiles = viewModel.files
+                                        )
+                                    } else if (file.isVideo) {
+                                        val streamUrl = file.buildStreamUrl(serverUri, token)
+                                        val vlcManager = VlcPlayerManager.getInstance(context)
+                                        val progress = vlcManager.getProgress(file.rawPath)
+                                        if (progress != null && progress.positionMs >= 5000L) {
+                                            pendingResumeVideo = Triple(file, streamUrl, progress)
+                                        } else {
+                                            vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token)
+                                        }
+                                    } else if (canOpenFileInViewer(file)) {
+                                        activeViewingFile = file
+                                    } else {
+                                        // Open in App modal for unsupported in-built formats
+                                        pendingOpenInAppFile = file
+                                    }
+                                }
+                            },
+                            onLongClick = {
+                                if (isSelected) {
+                                    selectedFiles.removeAll { it.rawPath == file.rawPath }
+                                } else {
+                                    selectedFiles.add(file)
                                 }
                             }
                         )
@@ -264,7 +310,7 @@ fun DriveFilesView(
                 // Responsive full-width list
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(
@@ -272,39 +318,190 @@ fun DriveFilesView(
                         key = { it.rawPath },
                         contentType = { if (it.isDir) "dir" else if (it.isImage) "image" else "file" }
                     ) { file ->
+                        val isSelected = selectedFiles.any { it.rawPath == file.rawPath }
                         FileListItem(
                             file = file,
                             baseUrl = serverUri,
                             token = token,
+                            isSelected = isSelected,
+                            isSelectionMode = isSelectionMode.value,
                             onClick = {
-                                if (file.isDir) {
-                                    viewModel.navigateTo(serverUri, token, file.rawPath, tokenManager = tokenManager)
-                                } else if (file.isAudio) {
-                                    val streamUrl = file.buildStreamUrl(serverUri, token)
-                                    MediaPlayerManager.getInstance(context).play(
-                                        file = file,
-                                        streamUrl = streamUrl,
-                                        token = token,
-                                        baseUrl = serverUri,
-                                        siblingFiles = viewModel.files
-                                    )
-                                } else if (file.isVideo) {
-                                    val streamUrl = file.buildStreamUrl(serverUri, token)
-                                    val vlcManager = VlcPlayerManager.getInstance(context)
-                                    val progress = vlcManager.getProgress(file.rawPath)
-                                    if (progress != null && progress.positionMs >= 5000L) {
-                                        pendingResumeVideo = Triple(file, streamUrl, progress)
+                                if (isSelectionMode.value) {
+                                    if (isSelected) {
+                                        selectedFiles.removeAll { it.rawPath == file.rawPath }
                                     } else {
-                                        vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token)
+                                        selectedFiles.add(file)
                                     }
-                                } else if (canOpenFileInViewer(file)) {
-                                    activeViewingFile = file
                                 } else {
-                                    // Prompt confirmation dialog instead of downloading automatically
-                                    pendingDownloadFile = file
+                                    if (file.isDir) {
+                                        viewModel.navigateTo(serverUri, token, file.rawPath, tokenManager = tokenManager)
+                                    } else if (file.isAudio) {
+                                        val streamUrl = file.buildStreamUrl(serverUri, token)
+                                        MediaPlayerManager.getInstance(context).play(
+                                            file = file,
+                                            streamUrl = streamUrl,
+                                            token = token,
+                                            baseUrl = serverUri,
+                                            siblingFiles = viewModel.files
+                                        )
+                                    } else if (file.isVideo) {
+                                        val streamUrl = file.buildStreamUrl(serverUri, token)
+                                        val vlcManager = VlcPlayerManager.getInstance(context)
+                                        val progress = vlcManager.getProgress(file.rawPath)
+                                        if (progress != null && progress.positionMs >= 5000L) {
+                                            pendingResumeVideo = Triple(file, streamUrl, progress)
+                                        } else {
+                                            vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token)
+                                        }
+                                    } else if (canOpenFileInViewer(file)) {
+                                        activeViewingFile = file
+                                    } else {
+                                        // Open in App modal for unsupported in-built formats
+                                        pendingOpenInAppFile = file
+                                    }
+                                }
+                            },
+                            onLongClick = {
+                                if (isSelected) {
+                                    selectedFiles.removeAll { it.rawPath == file.rawPath }
+                                } else {
+                                    selectedFiles.add(file)
                                 }
                             }
                         )
+                    }
+                }
+            }
+
+            // Floating Multi-Select & Batch Download Bar
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isSelectionMode.value,
+                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .fillMaxWidth()
+            ) {
+                val downloadableFiles: List<FileItem> = remember(selectedFiles.toList()) {
+                    selectedFiles.filter { !it.isDir }
+                }
+                val totalDownloadBytes: Long = remember(downloadableFiles) {
+                    downloadableFiles.sumOf { it.size }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .border(1.dp, AaxionBorder, RoundedCornerShape(20.dp)),
+                    color = Color(0xF010141E),
+                    shadowElevation = 12.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            IconButton(
+                                onClick = { selectedFiles.clear() },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Cancel Selection",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            Column {
+                                Text(
+                                    text = "${selectedFiles.size} selected",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (downloadableFiles.isNotEmpty()) {
+                                    Text(
+                                        text = "${downloadableFiles.size} files • ${IntentUtils.formatFileSize(totalDownloadBytes)}",
+                                        color = TextTertiary,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val allCurrentSelected = viewModel.filteredFiles.isNotEmpty() &&
+                                    selectedFiles.size >= viewModel.filteredFiles.size
+                            TextButton(
+                                onClick = {
+                                    if (allCurrentSelected) {
+                                        selectedFiles.clear()
+                                    } else {
+                                        selectedFiles.clear()
+                                        selectedFiles.addAll(viewModel.filteredFiles)
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (allCurrentSelected) "Deselect All" else "Select All",
+                                    color = accentColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    if (downloadableFiles.isEmpty()) {
+                                        AaxionToast.show(context, "No downloadable files selected")
+                                    } else {
+                                        val items = downloadableFiles.map { f: FileItem ->
+                                            Pair(f.buildDownloadUrl(serverUri, token), f.name)
+                                        }
+                                        DownloadHelper.enqueueBatchDownload(
+                                            context = context,
+                                            items = items,
+                                            token = token
+                                        )
+                                        selectedFiles.clear()
+                                    }
+                                },
+                                enabled = downloadableFiles.isNotEmpty(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accentColor,
+                                    contentColor = Color.Black,
+                                    disabledContainerColor = accentColor.copy(alpha = 0.3f),
+                                    disabledContentColor = Color.Black.copy(alpha = 0.4f)
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Download (${downloadableFiles.size})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -319,18 +516,34 @@ fun DriveFilesView(
         onDismiss = { activeViewingFile = null }
     )
 
-    // Download Confirmation Dialog for non-previewable files
-    pendingDownloadFile?.let { file ->
-        DownloadConfirmModal(
+    // Open in App Modal for files without in-built preview or when handing off to external default apps
+    pendingOpenInAppFile?.let { file ->
+        OpenFileInAppModal(
             file = file,
             serverUri = serverUri,
             token = token,
-            onDismiss = { pendingDownloadFile = null },
-            onConfirmDownload = {
-                val downloadUrl = file.buildDownloadUrl(serverUri, token)
-                DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
-                pendingDownloadFile = null
-            }
+            onDismiss = { pendingOpenInAppFile = null },
+            onOpenAsText = { forcedTextViewerFile = file },
+            onOpenAsCode = { forcedCodeViewerFile = file }
+        )
+    }
+
+    // Forced Text & Code Viewers when requested via Open In App modal
+    forcedTextViewerFile?.let { file ->
+        TextViewerModal(
+            file = file,
+            serverUri = serverUri,
+            token = token,
+            onDismiss = { forcedTextViewerFile = null }
+        )
+    }
+
+    forcedCodeViewerFile?.let { file ->
+        CodeViewerModal(
+            file = file,
+            serverUri = serverUri,
+            token = token,
+            onDismiss = { forcedCodeViewerFile = null }
         )
     }
 
@@ -381,5 +594,160 @@ fun DriveFilesView(
                 }
             }
         )
+    }
+
+    if (showVolumeSwitcher) {
+        var storageInfo by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.codershubinc.aaxion_mob.core.model.StorageInfoResponse?>(null) }
+
+        androidx.compose.runtime.LaunchedEffect(serverUri, token) {
+            try {
+                val service = Fetcher.getInstance().getService(serverUri)
+                val resp = tokenManager.withAuthRetry(serverUri, token) { auth ->
+                    service.getStorageInfo("Bearer $auth")
+                }
+                if (resp.isSuccessful) {
+                    storageInfo = resp.body()
+                }
+            } catch (_: Exception) {}
+        }
+
+        GlassModalBottomSheet(
+            onDismissRequest = { showVolumeSwitcher = false },
+            accentHighlight = accentColor
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = "Switch Volume or Server",
+                    color = TextPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    text = "Quickly navigate between server volumes, mounted disks, or switch active server endpoint.",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+
+                InsetGroupedGlassCard {
+                    // Host Volume
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showVolumeSwitcher = false
+                                viewModel.navigateTo(serverUri, token, "/", tokenManager = tokenManager)
+                            }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(CornerRadiusPill))
+                                .background(AccentPrimary.copy(alpha = 0.15f))
+                                .border(1.dp, AccentPrimary.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusPill)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Dns, contentDescription = null, tint = AccentPrimary, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Host System Volume (/)", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (storageInfo != null) "${IntentUtils.formatFileSize(storageInfo!!.available)} free of ${IntentUtils.formatFileSize(storageInfo!!.total)}" else "Active root filesystem",
+                                color = TextTertiary,
+                                fontSize = 11.sp,
+                                fontFamily = JetBrainsMono
+                            )
+                        }
+                        if (viewModel.currentPath == "/") {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = AccentPrimary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    // External mounted devices
+                    storageInfo?.externalDevices?.forEach { dev ->
+                        InsetGlassDivider(startIndent = 54.dp)
+                        val devName = dev.device.substringAfterLast("/").ifBlank { "External Device" }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showVolumeSwitcher = false
+                                    viewModel.navigateTo(serverUri, token, dev.mountPoint.ifBlank { "/" }, tokenManager = tokenManager)
+                                }
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(CornerRadiusPill))
+                                    .background(AccentAmber.copy(alpha = 0.15f))
+                                    .border(1.dp, AccentAmber.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusPill)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Usb, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(devName, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = "${dev.mountPoint} • ${IntentUtils.formatFileSize(dev.total - dev.used)} free",
+                                    color = TextTertiary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono
+                                )
+                            }
+                            if (viewModel.currentPath.startsWith(dev.mountPoint) && dev.mountPoint.isNotBlank()) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+
+                // Server Connection Row
+                InsetGroupedGlassCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showVolumeSwitcher = false
+                                onOpenConnectionManager?.invoke()
+                            }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(CornerRadiusPill))
+                                    .background(Surface2)
+                                    .border(1.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Router, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text("Connected Host IP", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(serverUri.ifBlank { "No server" }, color = TextTertiary, fontSize = 11.sp, fontFamily = JetBrainsMono)
+                            }
+                        }
+                        Text("Switch IP >", color = AccentPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+        }
     }
 }

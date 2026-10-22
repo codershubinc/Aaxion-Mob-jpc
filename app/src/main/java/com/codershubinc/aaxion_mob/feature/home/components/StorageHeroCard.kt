@@ -52,37 +52,40 @@ fun StorageHeroCard(
 
     val healthTint = when {
         rawProgress >= 0.90f -> AaxionDanger
-        rawProgress >= 0.75f -> AaxionWarning
-        else -> accentColor
+        rawProgress >= 0.75f -> AccentAmber
+        else -> AccentPrimary
     }
 
     GlassCard(
         modifier = modifier.fillMaxWidth(),
-        cornerRadius = 22.dp,
+        cornerRadius = CornerRadiusCard,
         accentHighlight = healthTint,
-        isHighlighted = true,
-        contentPadding = PaddingValues(18.dp),
+        contentPadding = PaddingValues(16.dp),
         onClick = onOpenStorageHub
     ) {
+        // Top Row: Icon, Storage Summary & Big Percentage
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(healthTint.copy(alpha = 0.18f))
-                        .border(0.75.dp, healthTint.copy(alpha = 0.45f), RoundedCornerShape(13.dp)),
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .background(Surface2)
+                        .border(1.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Dns,
                         contentDescription = null,
-                        tint = healthTint,
-                        modifier = Modifier.size(21.dp)
+                        tint = AccentPrimary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -90,19 +93,21 @@ fun StorageHeroCard(
                     Text(
                         text = "System Storage",
                         color = TextPrimary,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = if (storageInfo != null) {
                             "${IntentUtils.formatFileSize(storageInfo.available)} available of ${IntentUtils.formatFileSize(storageInfo.total)}"
                         } else if (isLoading) {
                             "Syncing volume telemetry..."
                         } else {
-                            "Tap to view storage details"
+                            "Tap to inspect storage volumes"
                         },
                         color = TextSecondary,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -112,11 +117,12 @@ fun StorageHeroCard(
                     text = String.format(Locale.US, "%.0f%%", storageInfo.usagePercentage),
                     color = healthTint,
                     fontSize = 20.sp,
-                    fontWeight = FontWeight.Black
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold
                 )
             } else if (isLoading) {
                 CircularProgressIndicator(
-                    color = accentColor,
+                    color = AccentPrimary,
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(18.dp)
                 )
@@ -125,28 +131,69 @@ fun StorageHeroCard(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Animated Capsule Progress Bar
+        // Smooth Segmented Progress Bar
+        val extDevices = storageInfo?.externalDevices ?: emptyList()
+        val hasExt = extDevices.isNotEmpty()
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
+                .background(Surface2)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animatedProgress)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(healthTint.copy(alpha = 0.65f), healthTint)
-                        )
+            Row(modifier = Modifier.fillMaxSize()) {
+                // Host system progress segment
+                val hostWeight = if (hasExt) 0.65f else 1.0f
+                Box(
+                    modifier = Modifier
+                        .weight(hostWeight)
+                        .fillMaxHeight()
+                        .padding(end = if (hasExt) 2.dp else 0.dp)
+                        .clip(CircleShape)
+                        .background(Surface2)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedProgress)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(AccentPrimary.copy(alpha = 0.65f), AccentPrimary)
+                                )
+                            )
                     )
-            )
+                }
+
+                // External storage segment (amber)
+                if (hasExt) {
+                    val firstExt = extDevices.first()
+                    val extUsage = (firstExt.usagePercentage / 100.0).toFloat().coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .weight(0.35f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(Surface2)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(extUsage)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(AccentAmber.copy(alpha = 0.65f), AccentAmber)
+                                    )
+                                )
+                        )
+                    }
+                }
+            }
         }
 
-        // Mounted Volume Quick-Jump Pills
+        // Interactive volume pills below: Host (/) 72% in blue, sda1 36% in amber
         if (storageInfo != null) {
             Spacer(modifier = Modifier.height(14.dp))
             Row(
@@ -157,17 +204,17 @@ fun StorageHeroCard(
                     label = "Host (/)",
                     usedPct = String.format(Locale.US, "%.0f%%", storageInfo.usagePercentage),
                     icon = Icons.Default.Folder,
-                    tint = accentColor,
+                    tint = AccentPrimary,
                     onClick = { onSelectMountPoint("/") }
                 )
 
                 storageInfo.externalDevices?.take(2)?.forEach { ext ->
-                    val name = ext.device.substringAfterLast('/').ifBlank { "USB" }
+                    val name = ext.device.substringAfterLast('/').ifBlank { "sda1" }
                     VolumeQuickPill(
                         label = name,
                         usedPct = String.format(Locale.US, "%.0f%%", ext.usagePercentage),
                         icon = Icons.Default.Usb,
-                        tint = StreamerOrange,
+                        tint = AccentAmber,
                         onClick = { onSelectMountPoint(ext.mountPoint.ifBlank { "/" }) }
                     )
                 }
@@ -188,11 +235,11 @@ fun VolumeQuickPill(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.05f))
-            .border(0.6.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .clip(RoundedCornerShape(CornerRadiusPill))
+            .background(Surface2)
+            .border(1.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusPill))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Icon(
             imageVector = icon,
@@ -200,7 +247,7 @@ fun VolumeQuickPill(
             tint = tint,
             modifier = Modifier.size(13.dp)
         )
-        Spacer(modifier = Modifier.width(5.dp))
+        Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = label,
             color = TextPrimary,
@@ -208,11 +255,12 @@ fun VolumeQuickPill(
             fontWeight = FontWeight.Medium,
             maxLines = 1
         )
-        Spacer(modifier = Modifier.width(5.dp))
+        Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = usedPct,
             color = tint,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
+            fontFamily = JetBrainsMono,
             fontWeight = FontWeight.Bold
         )
     }

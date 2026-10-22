@@ -1,21 +1,15 @@
 package com.codershubinc.aaxion_mob.core.network
 
-
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
-import java.util.concurrent.TimeUnit
 
+/**
+ * Backward-compatible facade delegating to [HttpClientFactory] and [RequestManager].
+ * Preserved for seamless integration across existing ViewModels and components.
+ */
 class Fetcher private constructor() {
-    @Volatile
-    private var apiService: ApiService? = null
-    @Volatile
-    private var currentBaseUrl: String? = null
-    @Volatile
-    private var okHttpClient: OkHttpClient? = null
 
     companion object {
         @Volatile
@@ -28,41 +22,20 @@ class Fetcher private constructor() {
         }
     }
 
-    fun getClient(): OkHttpClient {
-        return okHttpClient ?: synchronized(this) {
-            okHttpClient ?: run {
-                val logging = SelectiveHttpLoggingInterceptor()
-                OkHttpClient.Builder()
-                    .connectTimeout(15, TimeUnit.SECONDS)
-                    .readTimeout(30, TimeUnit.SECONDS)
-                    .writeTimeout(30, TimeUnit.SECONDS)
-                    .addInterceptor(logging)
-                    .build()
-                    .also { okHttpClient = it }
-            }
-        }
-    }
+    /**
+     * Standard API OkHttpClient managed and pooled by [HttpClientFactory].
+     */
+    fun getClient(): OkHttpClient = HttpClientFactory.apiClient
 
-    fun getService(baseUrl: String): ApiService {
-        val formattedBaseUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+    /**
+     * Streaming upload OkHttpClient managed and pooled by [HttpClientFactory].
+     */
+    fun getUploadClient(): OkHttpClient = HttpClientFactory.uploadClient
 
-        if (apiService == null || currentBaseUrl != formattedBaseUrl) {
-            synchronized(this) {
-                if (apiService == null || currentBaseUrl != formattedBaseUrl) {
-                    currentBaseUrl = formattedBaseUrl
-
-                    val retrofit = Retrofit.Builder()
-                        .baseUrl(formattedBaseUrl)
-                        .addConverterFactory(GsonConverterFactory.create())
-                        .client(getClient())
-                        .build()
-
-                    apiService = retrofit.create(ApiService::class.java)
-                }
-            }
-        }
-        return apiService!!
-    }
+    /**
+     * Retrieves or instantiates the cached Retrofit [ApiService] for [baseUrl] via [RequestManager].
+     */
+    fun getService(baseUrl: String): ApiService = RequestManager.getApiService(baseUrl)
 }
 
 /**

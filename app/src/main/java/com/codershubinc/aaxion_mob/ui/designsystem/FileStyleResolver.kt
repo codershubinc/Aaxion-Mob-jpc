@@ -39,7 +39,7 @@ private val WORD_EXTS = setOf("doc", "docx", "odt")
 private val TEXT_EXTS = setOf("txt", "md", "rtf", "log", "conf", "cfg", "ini")
 private val CODE_EXTS = setOf(
     "json", "js", "ts", "jsx", "tsx", "go", "rs", "py", "java", "kt", "kts",
-    "cpp", "c", "h", "hpp", "cs", "html", "css", "scss", "sh", "bash", "zsh",
+    "cpp", "c", "h", "hpp", "cs", "html", "htm", "css", "scss", "sh", "bash", "zsh",
     "yaml", "yml", "xml", "sql", "php", "rb", "swift", "dart", "lua", "toml", "env"
 )
 private val KNOWN_CODE_FILENAMES = setOf(
@@ -324,7 +324,10 @@ internal fun computeFileStyle(
                 IconPackTheme.CYBER_NEON -> Icons.Default.Terminal
             }
             val codeTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF00E5FF) else Color(0xFF818CF8)
-            val badge = if (ext.isNotEmpty()) ext.uppercase().take(4) else lowerName.removePrefix(".").uppercase().take(4)
+            val badge = when (ext) {
+                "htm" -> "HTML"
+                else -> if (ext.isNotEmpty()) ext.uppercase().take(4) else lowerName.removePrefix(".").uppercase().take(4)
+            }
             val devicon = DeviconHelper.getDeviconUrl(file.name, ext)
             FileVisualStyle(
                 icon = codeIcon,

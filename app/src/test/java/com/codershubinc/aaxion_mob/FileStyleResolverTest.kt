@@ -62,4 +62,27 @@ class FileStyleResolverTest {
             assertNotNull("Standard folder '$dir' should have a special emblem or custom icon", style.folderEmblem ?: style.icon)
         }
     }
+
+    @Test
+    fun testHtmlAndHtmFilesGetSameIconAndDevicon() {
+        fun createFile(name: String) = FileItem(
+            name = name,
+            isDir = false,
+            size = 2048L,
+            path = "/var/www/$name",
+            rawPath = "/var/www/$name"
+        )
+
+        val htmlStyle = computeFileStyle(createFile("index.html"), accentColor, iconPack)
+        val htmStyle = computeFileStyle(createFile("about.htm"), accentColor, iconPack)
+
+        assertNotNull("HTML file should have a devicon", htmlStyle.deviconUrl)
+        assertNotNull("HTM file should have a devicon", htmStyle.deviconUrl)
+        org.junit.Assert.assertEquals("Both should use the HTML5 devicon", htmlStyle.deviconUrl, htmStyle.deviconUrl)
+        assertTrue(htmStyle.deviconUrl!!.contains("html5/html5-original.svg"))
+        org.junit.Assert.assertEquals("HTML", htmlStyle.badgeText)
+        org.junit.Assert.assertEquals("HTML", htmStyle.badgeText)
+        org.junit.Assert.assertEquals(htmlStyle.icon, htmStyle.icon)
+        org.junit.Assert.assertEquals(htmlStyle.tint, htmStyle.tint)
+    }
 }

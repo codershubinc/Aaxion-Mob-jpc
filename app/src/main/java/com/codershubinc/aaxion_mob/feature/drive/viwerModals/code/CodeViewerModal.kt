@@ -51,6 +51,9 @@ import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.core.util.TextContentOptimizer
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -77,6 +80,12 @@ fun CodeViewerModal(
     val deviconUrl = remember(file.name, file.extension) {
         DeviconHelper.getDeviconUrl(file.name, file.extension)
     }
+
+    val isHtml = remember(file.name, file.extension) {
+        val ext = file.extension.lowercase(Locale.ROOT)
+        ext == "html" || ext == "htm"
+    }
+    var isPreviewMode by remember { mutableStateOf(isHtml) }
 
     var codeContent by remember { mutableStateOf<String?>(null) }
     var lines by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -162,7 +171,7 @@ fun CodeViewerModal(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF09090D))
+                    .background(AaxionBg)
             ) {
             // Top Obsidian Navigation Surface
             Surface(
@@ -251,7 +260,9 @@ fun CodeViewerModal(
                             Spacer(modifier = Modifier.height(2.dp))
 
                             Text(
-                                text = if (codeContent != null) {
+                                text = if (isHtml && isPreviewMode) {
+                                    "Rendered Web Preview • ${IntentUtils.formatFileSize(file.size)}"
+                                } else if (codeContent != null) {
                                     "${lines.size} lines • ${IntentUtils.formatFileSize(file.size)}"
                                 } else {
                                     IntentUtils.formatFileSize(file.size)
@@ -263,44 +274,66 @@ fun CodeViewerModal(
 
                         Spacer(modifier = Modifier.width(4.dp))
 
-                        // Action 1: Toggle Search / Find
-                        IconButton(
-                            onClick = {
-                                showSearchBar = !showSearchBar
-                                if (!showSearchBar) searchQuery = ""
-                            },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (showSearchBar) accentColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Find in code",
-                                tint = if (showSearchBar) accentColor else TextSecondary,
-                                modifier = Modifier.size(17.dp)
-                            )
+                        // Action 0: Toggle HTML Rendered Preview vs Source Code
+                        if (isHtml) {
+                            IconButton(
+                                onClick = { isPreviewMode = !isPreviewMode },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isPreviewMode) accentColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
+                            ) {
+                                Icon(
+                                    imageVector = if (isPreviewMode) Icons.Default.Code else Icons.Default.Visibility,
+                                    contentDescription = if (isPreviewMode) "View Source Code" else "Preview Rendered HTML",
+                                    tint = if (isPreviewMode) accentColor else TextSecondary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(4.dp))
                         }
 
-                        Spacer(modifier = Modifier.width(4.dp))
+                        if (!isHtml || !isPreviewMode) {
+                            // Action 1: Toggle Search / Find
+                            IconButton(
+                                onClick = {
+                                    showSearchBar = !showSearchBar
+                                    if (!showSearchBar) searchQuery = ""
+                                },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (showSearchBar) accentColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = "Find in code",
+                                    tint = if (showSearchBar) accentColor else TextSecondary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
 
-                        // Action 2: Toggle Line Wrap
-                        IconButton(
-                            onClick = { wrapLines = !wrapLines },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (wrapLines) accentColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.WrapText,
-                                contentDescription = "Toggle Wrap",
-                                tint = if (wrapLines) accentColor else TextSecondary,
-                                modifier = Modifier.size(17.dp)
-                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+
+                            // Action 2: Toggle Line Wrap
+                            IconButton(
+                                onClick = { wrapLines = !wrapLines },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (wrapLines) accentColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.WrapText,
+                                    contentDescription = "Toggle Wrap",
+                                    tint = if (wrapLines) accentColor else TextSecondary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(4.dp))
                         }
-
-                        Spacer(modifier = Modifier.width(4.dp))
 
                         // Action 3: Copy Code
                         IconButton(
@@ -484,6 +517,33 @@ fun CodeViewerModal(
                         }
                     }
 
+                    isHtml && isPreviewMode && codeContent != null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.White)
+                        ) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    WebView(ctx).apply {
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        settings.loadWithOverviewMode = true
+                                        settings.useWideViewPort = true
+                                        settings.builtInZoomControls = true
+                                        settings.displayZoomControls = false
+                                        webViewClient = WebViewClient()
+                                        loadDataWithBaseURL(serverUri, codeContent!!, "text/html", "utf-8", null)
+                                    }
+                                },
+                                update = { webView ->
+                                    webView.loadDataWithBaseURL(serverUri, codeContent!!, "text/html", "utf-8", null)
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+
                     codeContent != null -> {
                         val lazyListState = rememberLazyListState()
                         val hScrollState = rememberScrollState()
@@ -524,12 +584,12 @@ fun CodeViewerModal(
                                         .padding(vertical = 1.5.dp),
                                     verticalAlignment = Alignment.Top
                                 ) {
-                                    // Line Number Gutter
+                                    // Fixed-width right-aligned line-number gutter (#4B5563 text, subtle right border)
                                     Text(
                                         text = "${index + 1}",
-                                        color = TextTertiary,
+                                        color = Color(0xFF4B5563),
                                         fontSize = 11.5.sp,
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = JetBrainsMono,
                                         textAlign = TextAlign.End,
                                         modifier = Modifier
                                             .width(gutterWidth)
@@ -539,18 +599,18 @@ fun CodeViewerModal(
                                     // Hairline Gutter Divider
                                     Box(
                                         modifier = Modifier
-                                            .width(0.75.dp)
+                                            .width(1.dp)
                                             .height(18.dp)
                                             .background(GlassHairline)
                                     )
 
                                     Spacer(modifier = Modifier.width(10.dp))
 
-                                    // Highlighted Code Line
+                                    // Highlighted Code Line using JetBrains Mono
                                     Text(
                                         text = highlightedLine,
                                         fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = JetBrainsMono,
                                         lineHeight = 18.sp,
                                         softWrap = wrapLines,
                                         modifier = Modifier

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -42,7 +43,9 @@ fun FileListItem(
     baseUrl: String,
     token: String,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    isSelected: Boolean = false,
+    isSelectionMode: Boolean = false
 ) {
     val context = LocalContext.current
     val accentColor = LocalAccentColor.current
@@ -114,10 +117,13 @@ fun FileListItem(
     val hasOmdbPoster = isEligibleForPoster && omdbItem != null && omdbItem.hasPoster
     val seasonBadge = if (isEligibleForPoster) parsedMedia?.seasonEpisodeBadge else null
 
+    val cardBg = if (isSelected) accentColor.copy(alpha = 0.16f) else AaxionSurfaceVariant
+    val cardBorder = if (isSelected) accentColor.copy(alpha = 0.65f) else if (isVideo) StreamerOrange.copy(alpha = 0.25f) else AaxionBorder
+
     AaxionCard(
         modifier = Modifier.fillMaxWidth(),
-        backgroundColor = AaxionSurfaceVariant,
-        borderColor = if (isVideo) StreamerOrange.copy(alpha = 0.25f) else AaxionBorder,
+        backgroundColor = cardBg,
+        borderColor = cardBorder,
         onClick = onClick,
         onLongClick = {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -132,6 +138,26 @@ fun FileListItem(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
+            if (isSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 10.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) accentColor else Color.Black.copy(alpha = 0.45f))
+                        .border(1.dp, if (isSelected) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.4f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Selected",
+                            tint = Color.Black,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
             // Icon or Poster Thumbnail
             if (hasOmdbPoster) {
                 Box(
@@ -344,52 +370,54 @@ fun FileListItem(
                 }
             }
 
-            if (isAudio) {
-                IconButton(
-                    onClick = { MediaPlayerManager.getInstance(context).play(file, streamUrl, token = token, baseUrl = baseUrl) },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play in Floating Island",
-                        tint = StreamerGreen,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            } else if (isVideo) {
-                IconButton(
-                    onClick = onClick,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play in VLC",
-                        tint = StreamerOrange,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Box {
-                IconButton(
-                    onClick = { menuExpanded = true },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "More",
-                        tint = TextTertiary,
-                        modifier = Modifier.size(18.dp)
-                    )
+            if (!isSelectionMode) {
+                if (isAudio) {
+                    IconButton(
+                        onClick = { MediaPlayerManager.getInstance(context).play(file, streamUrl, token = token, baseUrl = baseUrl) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Play in Floating Island",
+                            tint = StreamerGreen,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else if (isVideo) {
+                    IconButton(
+                        onClick = onClick,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Play in VLC",
+                            tint = StreamerOrange,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
 
-                FileActionMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    file = file,
-                    baseUrl = baseUrl,
-                    token = token
-                )
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "More",
+                            tint = TextTertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    FileActionMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        file = file,
+                        baseUrl = baseUrl,
+                        token = token
+                    )
+                }
             }
         }
     }

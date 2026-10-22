@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.util.IntentUtils
-import com.codershubinc.aaxion_mob.ui.designsystem.AaxionCard
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
 import com.codershubinc.aaxion_mob.ui.theme.*
 import java.util.Locale
@@ -82,398 +81,446 @@ fun StorageInfoTile(
     InsetGroupedGlassCard(
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(accentColor.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
+            // Header Bar
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Default.Storage,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Aaxion Drive Storage",
-                    color = TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = if (info != null) "Host Filesystem Active" else "Checking storage...",
-                    color = TextTertiary,
-                    fontSize = 11.sp
-                )
-            }
-            IconButton(
-                onClick = { refreshKey++ },
-                modifier = Modifier.size(28.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "Refresh",
-                    tint = TextTertiary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        if (isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(80.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(
-                    color = accentColor,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        } else if (error != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ErrorOutline,
-                    contentDescription = null,
-                    tint = AaxionDanger,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = error,
-                    color = AaxionDanger,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-            }
-        } else if (info != null) {
-            val safeUsage = if (info.usagePercentage.isNaN()) 0.0 else info.usagePercentage
-            val rawProgress = (safeUsage / 100f).toFloat().coerceIn(0f, 1f)
-            val animatedProgress by animateFloatAsState(
-                targetValue = rawProgress,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
-                label = "main_storage_progress"
-            )
-
-            // Semantic health color: Critical > 90%, Warning > 75%, else accentColor
-            val statusTint = when {
-                rawProgress >= 0.90f -> AaxionDanger
-                rawProgress >= 0.75f -> AaxionWarning
-                else -> accentColor
-            }
-
-            val systemVolumeShape = RoundedCornerShape(12.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(systemVolumeShape)
-                    .then(
-                        if (onSelectStorageDevice != null) {
-                            Modifier.clickable { onSelectStorageDevice("/") }
-                        } else Modifier
-                    )
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .background(AccentPrimary.copy(alpha = 0.12f))
+                        .border(1.dp, AccentPrimary.copy(alpha = 0.25f), RoundedCornerShape(CornerRadiusPill)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f, fill = false)
-                    ) {
-                        Text(
-                            text = "System Volume",
-                            color = TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(statusTint.copy(alpha = 0.16f))
-                                .padding(horizontal = 6.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = if (rawProgress >= 0.90f) "CRITICAL" else if (rawProgress >= 0.75f) "WARNING" else "HEALTHY",
-                                color = statusTint,
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = String.format(Locale.US, "%.1f%%", safeUsage),
-                        color = statusTint,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                    Icon(
+                        imageVector = Icons.Default.Storage,
+                        contentDescription = null,
+                        tint = AccentPrimary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Aaxion Drive Storage",
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (info != null) "Host Filesystem Active" else "Checking storage...",
+                        color = TextTertiary,
+                        fontSize = 11.sp,
+                        fontFamily = ModernSans
+                    )
+                }
+                IconButton(
+                    onClick = { refreshKey++ },
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Surface2)
+                        .border(0.5.dp, HairlineBorder, CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Refresh",
+                        tint = TextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
 
-                Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-                // Capsule Progress Bar (6.dp)
+            if (isLoading) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.07f))
+                        .height(88.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    val progressFraction = animatedProgress.coerceIn(0f, 1f)
-                    if (progressFraction > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progressFraction)
-                                .fillMaxHeight()
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(statusTint.copy(alpha = 0.65f), statusTint)
-                                    )
-                                )
-                        )
-                    }
+                    CircularProgressIndicator(
+                        color = AccentPrimary,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 3-Metric Summary Strip (Total, Used, Available)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val pillShape = RoundedCornerShape(12.dp)
-                val metrics = listOf(
-                    Triple("TOTAL", IntentUtils.formatFileSize(info.total), TextPrimary),
-                    Triple("USED", IntentUtils.formatFileSize(info.used), statusTint),
-                    Triple("AVAILABLE", IntentUtils.formatFileSize(info.available), if (rawProgress >= 0.90f) AaxionDanger else accentColor)
+            } else if (error != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ErrorOutline,
+                        contentDescription = null,
+                        tint = AaxionDanger,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = error,
+                        color = AaxionDanger,
+                        fontSize = 12.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                }
+            } else if (info != null) {
+                val safeUsage = if (info.usagePercentage.isNaN()) 0.0 else info.usagePercentage
+                val rawProgress = (safeUsage / 100f).toFloat().coerceIn(0f, 1f)
+                val animatedProgress by animateFloatAsState(
+                    targetValue = rawProgress,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+                    label = "main_storage_progress"
                 )
-                metrics.forEach { (label, value, tint) ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(pillShape)
-                            .background(GlassSurfaceLow)
-                            .border(0.5.dp, GlassHairline, pillShape)
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
+
+                // Semantic health color: Critical > 90%, Warning > 75%, else AccentEmerald
+                val statusTint = when {
+                    rawProgress >= 0.90f -> AaxionDanger
+                    rawProgress >= 0.75f -> AccentAmber
+                    else -> AccentEmerald
+                }
+
+                // System Volume Card Container
+                val sysModifier = if (onSelectStorageDevice != null) {
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .clickable { onSelectStorageDevice("/") }
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                }
+                Column(
+                    modifier = sysModifier
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
                             Text(
-                                text = label,
-                                color = TextTertiary,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = value,
-                                color = tint,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = "System Volume",
+                                color = TextPrimary,
+                                fontSize = 14.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(statusTint.copy(alpha = 0.16f))
+                                    .border(0.5.dp, statusTint.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = if (rawProgress >= 0.90f) "CRITICAL" else if (rawProgress >= 0.75f) "WARNING" else "HEALTHY",
+                                    color = statusTint,
+                                    fontSize = 8.5.sp,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = String.format(Locale.US, "%.1f%%", safeUsage),
+                            color = statusTint,
+                            fontSize = 14.sp,
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Segmented / Capsule Progress Bar
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(Surface2)
+                    ) {
+                        val progressFraction = animatedProgress.coerceIn(0f, 1f)
+                        if (progressFraction > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progressFraction)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(
+                                                statusTint.copy(alpha = 0.70f),
+                                                statusTint
+                                            )
+                                        )
+                                    )
                             )
                         }
                     }
                 }
-            }
 
-            val externalDevices = info.externalDevices ?: emptyList()
-            if (externalDevices.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = GlassHairline, thickness = 0.5.dp)
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Usb,
-                        contentDescription = null,
-                        tint = StreamerOrange,
-                        modifier = Modifier.size(16.dp)
+                // 3-Metric Summary Grid: TOTAL, USED, AVAILABLE in Monospace
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val pillShape = RoundedCornerShape(CornerRadiusPill)
+                    val metrics = listOf(
+                        Triple("TOTAL", IntentUtils.formatFileSize(info.total), TextPrimary),
+                        Triple("USED", IntentUtils.formatFileSize(info.used), statusTint),
+                        Triple("AVAILABLE", IntentUtils.formatFileSize(info.available), if (rawProgress >= 0.90f) AaxionDanger else AccentEmerald)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "EXTERNAL STORAGE (${externalDevices.size})",
-                        color = StreamerOrange,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp
-                    )
-                }
-
-                externalDevices.forEach { device ->
-                    Spacer(modifier = Modifier.height(10.dp))
-                    val devSafeUsage = if (device.usagePercentage.isNaN()) 0.0 else device.usagePercentage
-                    val devRawProgress = (devSafeUsage / 100f).toFloat().coerceIn(0f, 1f)
-                    val devAnimatedProgress by animateFloatAsState(
-                        targetValue = devRawProgress,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
-                        label = "ext_storage_progress_${device.device}"
-                    )
-                    val devStatusTint = when {
-                        devRawProgress >= 0.90f -> AaxionDanger
-                        devRawProgress >= 0.75f -> AaxionWarning
-                        else -> StreamerOrange
-                    }
-                    val devFreeBytes = (device.total - device.used).coerceAtLeast(0L)
-                    val devShape = RoundedCornerShape(14.dp)
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(devShape)
-                            .background(GlassBrushes.glassSurface(accent = devStatusTint, isHighlighted = false))
-                            .border(0.75.dp, GlassBrushes.specularBorder(devStatusTint.copy(alpha = 0.35f)), devShape)
-                            .then(
-                                if (onSelectStorageDevice != null) {
-                                    Modifier.clickable { onSelectStorageDevice(device.mountPoint.ifBlank { "/" }) }
-                                } else Modifier
-                            )
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Tier 1: Icon + Name & Badge + Percentage
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                    metrics.forEach { (label, value, tint) ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(pillShape)
+                                .background(Surface2)
+                                .border(0.5.dp, HairlineBorder, pillShape)
+                                .padding(vertical = 10.dp, horizontal = 6.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(devStatusTint.copy(alpha = 0.15f))
-                                    .border(0.5.dp, devStatusTint.copy(alpha = 0.35f), RoundedCornerShape(8.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Usb,
-                                    contentDescription = "USB Drive",
-                                    tint = devStatusTint,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = device.device.substringAfterLast("/").ifBlank { "External Drive" },
-                                        color = TextPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(devStatusTint.copy(alpha = 0.16f))
-                                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                                    ) {
-                                        Text(
-                                            text = "USB",
-                                            color = devStatusTint,
-                                            fontSize = 8.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = device.mountPoint,
+                                    text = label,
                                     color = TextTertiary,
-                                    fontSize = 10.sp,
+                                    fontSize = 9.sp,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = value,
+                                    color = tint,
+                                    fontSize = 12.sp,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = String.format(Locale.US, "%.0f%%", devSafeUsage),
-                                color = devStatusTint,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                        }
+                    }
+                }
+
+                // External Storage Devices Section
+                val externalDevices = info.externalDevices ?: emptyList()
+                if (externalDevices.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(18.dp))
+                    HorizontalDivider(color = HairlineBorder, thickness = 0.5.dp)
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Usb,
+                            contentDescription = null,
+                            tint = AccentAmber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "EXTERNAL STORAGE (${externalDevices.size})",
+                            color = AccentAmber,
+                            fontSize = 11.sp,
+                            fontFamily = ModernSans,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                    }
+
+                    externalDevices.forEach { device ->
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val devSafeUsage = if (device.usagePercentage.isNaN()) 0.0 else device.usagePercentage
+                        val devRawProgress = (devSafeUsage / 100f).toFloat().coerceIn(0f, 1f)
+                        val devAnimatedProgress by animateFloatAsState(
+                            targetValue = devRawProgress,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+                            label = "ext_storage_progress_${device.device}"
+                        )
+                        val devStatusTint = when {
+                            devRawProgress >= 0.90f -> AaxionDanger
+                            devRawProgress >= 0.75f -> AccentAmber
+                            else -> AccentAmber
+                        }
+                        val devFreeBytes = (device.total - device.used).coerceAtLeast(0L)
+                        val devShape = RoundedCornerShape(CornerRadiusPill)
+
+                        val devModifier = if (onSelectStorageDevice != null) {
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(devShape)
+                                .background(Surface2)
+                                .border(0.75.dp, HairlineBorder, devShape)
+                                .clickable { onSelectStorageDevice(device.mountPoint.ifBlank { "/" }) }
+                                .padding(12.dp)
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(devShape)
+                                .background(Surface2)
+                                .border(0.75.dp, HairlineBorder, devShape)
+                                .padding(12.dp)
                         }
 
-                        // Tier 2: Capsule Progress Bar (6.dp)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.07f))
+                        Column(
+                            modifier = devModifier,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val devProgressFraction = devAnimatedProgress.coerceIn(0f, 1f)
-                            if (devProgressFraction > 0f) {
+                            // Row 1: Icon + Name & USB Badge + Percentage
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(devProgressFraction)
-                                        .fillMaxHeight()
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(devStatusTint.copy(alpha = 0.65f), devStatusTint)
-                                            )
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(AccentAmber.copy(alpha = 0.15f))
+                                        .border(0.5.dp, AccentAmber.copy(alpha = 0.35f), RoundedCornerShape(8.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Usb,
+                                        contentDescription = "USB Drive",
+                                        tint = AccentAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = device.device.substringAfterLast("/").ifBlank { "sda1" },
+                                            color = TextPrimary,
+                                            fontSize = 13.sp,
+                                            fontFamily = ModernSans,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(AccentAmber.copy(alpha = 0.16f))
+                                                .border(0.5.dp, AccentAmber.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(
+                                                text = "USB",
+                                                color = AccentAmber,
+                                                fontSize = 8.sp,
+                                                fontFamily = JetBrainsMono,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = device.mountPoint,
+                                        color = TextTertiary,
+                                        fontSize = 10.sp,
+                                        fontFamily = JetBrainsMono,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = String.format(Locale.US, "%.0f%%", devSafeUsage),
+                                    color = devStatusTint,
+                                    fontSize = 13.sp,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
-                        }
 
-                        // Tier 3: Split Used / Free Footer
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${IntentUtils.formatFileSize(device.used)} used",
-                                color = TextSecondary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "${IntentUtils.formatFileSize(devFreeBytes)} free",
-                                color = TextTertiary,
-                                fontSize = 10.sp
-                            )
+                            // Row 2: Capsule Progress Bar in Amber
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Surface1)
+                            ) {
+                                val devProgressFraction = devAnimatedProgress.coerceIn(0f, 1f)
+                                if (devProgressFraction > 0f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(devProgressFraction)
+                                            .fillMaxHeight()
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    colors = listOf(
+                                                        AccentAmber.copy(alpha = 0.70f),
+                                                        AccentAmber
+                                                    )
+                                                )
+                                            )
+                                    )
+                                }
+                            }
+
+                            // Row 3: Split Used / Free in Monospace
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${IntentUtils.formatFileSize(device.used)} used",
+                                    color = TextSecondary,
+                                    fontSize = 10.sp,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "${IntentUtils.formatFileSize(devFreeBytes)} free",
+                                    color = TextTertiary,
+                                    fontSize = 10.sp,
+                                    fontFamily = JetBrainsMono
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
-}
 }

@@ -1,11 +1,5 @@
 package com.codershubinc.aaxion_mob.feature.home
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -24,9 +18,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,9 +41,9 @@ internal fun MarkedDirectoryTile(
     var showUnmarkDialog by remember { mutableStateOf(false) }
 
     val tileTint = when (mediaType) {
-        DirectoryMediaType.MOVIES -> StreamerOrange
-        DirectoryMediaType.SERIES -> StreamerPurple
-        else -> StreamerGreen
+        DirectoryMediaType.MOVIES -> AccentAmber
+        DirectoryMediaType.SERIES -> AccentViolet
+        else -> AccentEmerald
     }
 
     val typeBadgeText = when (mediaType) {
@@ -72,41 +63,16 @@ internal fun MarkedDirectoryTile(
         if (parent.isBlank()) "/" else parent
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "avail_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_alpha"
-    )
-
     GlassCard(
-        modifier = modifier.height(122.dp),
-        cornerRadius = 20.dp,
-        accentHighlight = tileTint.copy(alpha = if (isAvailable == false) 0.25f else 0.45f),
-        contentPadding = PaddingValues(13.dp),
+        modifier = modifier.height(118.dp),
+        cornerRadius = CornerRadiusCard,
+        accentHighlight = tileTint,
+        contentPadding = PaddingValues(14.dp),
         onClick = onClick,
         onLongClick = if (onRemoveClick != null) { { showUnmarkDialog = true } } else null
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                if (isAvailable == false) Color(0xFFEF4444).copy(alpha = 0.12f)
-                                else tileTint.copy(alpha = 0.16f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.88f, size.height * 0.18f),
-                            radius = size.maxDimension * 0.65f
-                        )
-                    )
-                },
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // Top Row: Media Type Icon & Pill Badges
@@ -121,10 +87,10 @@ internal fun MarkedDirectoryTile(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(tileTint.copy(alpha = 0.16f))
-                            .border(0.6.dp, tileTint.copy(alpha = 0.40f), RoundedCornerShape(10.dp)),
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(CornerRadiusPill))
+                            .background(Surface2)
+                            .border(1.dp, tileTint.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusPill)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -135,31 +101,33 @@ internal fun MarkedDirectoryTile(
                             },
                             contentDescription = typeBadgeText,
                             tint = tileTint,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
 
+                    // Refined micro-badge
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(tileTint.copy(alpha = 0.14f))
-                            .border(0.5.dp, tileTint.copy(alpha = 0.35f), RoundedCornerShape(50))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(tileTint.copy(alpha = 0.12f))
+                            .border(0.5.dp, tileTint.copy(alpha = 0.30f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = typeBadgeText,
                             color = tileTint,
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.4.sp
                         )
                     }
                 }
 
-                // Availability Status Indicator Pill
+                // Availability Status Indicator Pill (e.g. 15 items, 4 items)
                 val statusTint = when (isAvailable) {
-                    true -> Color(0xFF10B981)
-                    false -> Color(0xFFEF4444)
+                    true -> AccentEmerald
+                    false -> AaxionDanger
                     null -> TextTertiary
                 }
                 val statusText = when (isAvailable) {
@@ -170,10 +138,10 @@ internal fun MarkedDirectoryTile(
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(statusTint.copy(alpha = 0.12f))
-                        .border(0.5.dp, statusTint.copy(alpha = 0.35f), RoundedCornerShape(50))
-                        .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                        .border(0.5.dp, statusTint.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -183,23 +151,20 @@ internal fun MarkedDirectoryTile(
                             modifier = Modifier
                                 .size(5.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (isAvailable == true) statusTint.copy(alpha = pulseAlpha)
-                                    else statusTint
-                                )
+                                .background(statusTint)
                         )
                         Text(
                             text = statusText,
                             color = statusTint,
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.3.sp
+                            fontSize = 9.sp,
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
             }
 
-            // Bottom Area: Folder Name, Subtitle path/count, and navigation arrow
+            // Bottom Area: Folder Name and mount path in truncated monospace font
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -209,7 +174,7 @@ internal fun MarkedDirectoryTile(
                     Text(
                         text = folderName,
                         color = TextPrimary,
-                        fontSize = 14.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -219,19 +184,21 @@ internal fun MarkedDirectoryTile(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
                         contentDescription = "Open Directory",
-                        tint = if (isAvailable == false) TextTertiary.copy(alpha = 0.5f) else TextTertiary,
+                        tint = TextTertiary,
                         modifier = Modifier.size(11.dp)
                     )
                 }
 
+                // Truncated monospace mount path e.g. /run/media/swap/HDD
                 Text(
                     text = if (isAvailable == false) {
                         "Unmounted or path missing"
                     } else {
                         parentPath
                     },
-                    color = if (isAvailable == false) Color(0xFFF87171) else TextSecondary,
-                    fontSize = 10.5.sp,
+                    color = if (isAvailable == false) AaxionDanger else TextSecondary,
+                    fontSize = 10.sp,
+                    fontFamily = JetBrainsMono,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -250,7 +217,7 @@ internal fun MarkedDirectoryTile(
                         showUnmarkDialog = false
                         onRemoveClick()
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.textButtonColors(contentColor = AaxionDanger)
                 ) {
                     Text("Unmark", fontWeight = FontWeight.Bold)
                 }

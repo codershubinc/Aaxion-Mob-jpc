@@ -15,14 +15,25 @@ enum class FileViewerType {
     TEXT,
     CODE,
     PDF,
+    DOC,
     NONE
 }
+
+/**
+ * Office, document, spreadsheet, presentation, and e-book file extensions.
+ */
+private val DOC_VIEWER_EXTS = setOf(
+    "doc", "docx", "odt", "rtf",
+    "xls", "xlsx", "ods", "csv", "tsv",
+    "ppt", "pptx", "odp",
+    "epub"
+)
 
 /**
  * Plain text, Markdown, and log document file extensions.
  */
 private val TEXT_VIEWER_EXTS = setOf(
-    "txt", "md", "markdown", "log", "rtf", "csv", "tsv"
+    "txt", "md", "markdown", "log"
 )
 
 /**
@@ -63,6 +74,7 @@ fun resolveFileViewerType(file: FileItem): FileViewerType {
     return when {
         file.isImage -> FileViewerType.IMAGE
         ext == "pdf" -> FileViewerType.PDF
+        ext in DOC_VIEWER_EXTS -> FileViewerType.DOC
         ext in CODE_VIEWER_EXTS || lowerName in CODE_VIEWER_FILENAMES || isDotCode -> FileViewerType.CODE
         ext in TEXT_VIEWER_EXTS || lowerName in TEXT_VIEWER_FILENAMES -> FileViewerType.TEXT
         else -> FileViewerType.NONE
@@ -124,6 +136,15 @@ fun FileViewerModal(
 
         FileViewerType.PDF -> {
             PdfViewerModal(
+                file = file,
+                serverUri = serverUri,
+                token = token,
+                onDismiss = onDismiss
+            )
+        }
+
+        FileViewerType.DOC -> {
+            DocViewerModal(
                 file = file,
                 serverUri = serverUri,
                 token = token,

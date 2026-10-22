@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -37,14 +36,14 @@ fun HomeHeaderBar(
     modifier: Modifier = Modifier
 ) {
     val statusColor = when (isServerOnline) {
-        true -> AaxionSuccess
+        true -> AccentEmerald
         false -> AaxionDanger
         null -> TextTertiary
     }
-    val statusLabel = when (isServerOnline) {
-        true -> if (serverLatencyMs != null) "${serverLatencyMs}ms" else "Online"
-        false -> "Offline"
-        null -> "Checking..."
+    val latencyLabel = when (isServerOnline) {
+        true -> if (serverLatencyMs != null) "${serverLatencyMs}ms" else "online"
+        false -> "offline"
+        null -> "checking..."
     }
 
     Row(
@@ -53,63 +52,82 @@ fun HomeHeaderBar(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
+            // Compact greeting: 11px uppercase tracked muted text
             Text(
                 text = greeting.uppercase(Locale.US),
-                color = accentColor,
+                color = TextTertiary,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.4.sp
             )
             Spacer(modifier = Modifier.height(2.dp))
+
+            // Bold title: "Aaxion Hub" in 24px bold
             Text(
                 text = "Aaxion Hub",
                 color = TextPrimary,
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 28.sp)
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.4).sp
             )
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Interactive Server Status Capsule
+            // Inline live status pill (● aaxioncdn.codershubinc.com + 770ms in monospace emerald badge)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(GlassSurfaceMedium)
-                    .border(0.75.dp, GlassBrushes.specularBorder(statusColor.copy(alpha = 0.4f)), RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(CornerRadiusPill))
+                    .background(Surface2)
+                    .border(
+                        width = 1.dp,
+                        color = GlassHairline,
+                        shape = RoundedCornerShape(CornerRadiusPill)
+                    )
                     .clickable(onClick = onNavigateToConnectionManager)
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
+                // Live status dot
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(6.dp)
                         .clip(CircleShape)
                         .background(statusColor)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
+                // Host text
                 Text(
                     text = displayHost,
-                    color = TextPrimary,
+                    color = TextSecondary,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                // Monospace emerald badge for latency
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(statusColor.copy(alpha = 0.16f))
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(AccentEmerald.copy(alpha = 0.16f))
+                        .border(0.5.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
                 ) {
                     Text(
-                        text = statusLabel,
-                        color = statusColor,
+                        text = latencyLabel,
+                        color = AccentEmerald,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
         }
 
+        Spacer(modifier = Modifier.width(12.dp))
+
+        // Right side: Quick Refresh and Settings icon buttons
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -123,13 +141,14 @@ fun HomeHeaderBar(
                 tint = TextSecondary,
                 accentHighlight = accentColor
             )
+
             GlassPillIconButton(
                 onClick = onNavigateToSettings,
                 icon = Icons.Default.Settings,
                 contentDescription = "Settings",
                 size = 38.dp,
                 iconSize = 18.dp,
-                tint = TextPrimary,
+                tint = TextSecondary,
                 accentHighlight = accentColor
             )
         }
@@ -140,7 +159,7 @@ fun HomeHeaderBar(
 fun SectionHeader(
     title: String,
     actionText: String? = null,
-    accentColor: Color,
+    accentColor: Color = AccentPrimary,
     onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -155,6 +174,7 @@ fun SectionHeader(
             text = title,
             color = TextTertiary,
             fontSize = 11.sp,
+            fontFamily = ModernSans,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.9.sp
         )
@@ -163,6 +183,7 @@ fun SectionHeader(
                 text = actionText,
                 color = accentColor,
                 fontSize = 12.sp,
+                fontFamily = ModernSans,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
@@ -172,3 +193,4 @@ fun SectionHeader(
         }
     }
 }
+

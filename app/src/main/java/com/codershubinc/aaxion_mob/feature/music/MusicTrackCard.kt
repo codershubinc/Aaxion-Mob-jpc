@@ -2,7 +2,8 @@ package com.codershubinc.aaxion_mob.feature.music
 
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,8 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -22,7 +23,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -56,70 +56,47 @@ fun MusicTrackCard(
         ArtworkResolver.findArtworkUrl(track, siblingFiles, serverUri, token)
     }
 
-    // Dynamic accent color extracted from album artwork
     val cachedAccent = remember(artworkUrl) {
         ArtworkColorExtractor.getCachedColor(artworkUrl)
     }
     var dynamicAccent by remember(artworkUrl) {
-        mutableStateOf(cachedAccent ?: StreamerGreen)
+        mutableStateOf(cachedAccent ?: AccentEmerald)
     }
 
     val animatedAccent by animateColorAsState(
         targetValue = dynamicAccent,
-        animationSpec = tween(450, easing = FastOutSlowInEasing),
+        animationSpec = tween(350, easing = FastOutSlowInEasing),
         label = "card_artwork_dynamic_accent"
     )
 
     val cleanTitle = track.nameWithoutExtension.ifBlank { track.name }
-    val formatBadge = track.extension.uppercase().ifBlank { "AUDIO" }
+    val formatBadge = track.extension.uppercase().ifBlank { "MP3" }
 
-    // Pulsing glow border highlight for actively playing track
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse_border")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.90f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_alpha"
-    )
-
-    val cardShape = RoundedCornerShape(14.dp)
-    val cardBorderColor = if (isCurrentTrack) {
-        animatedAccent.copy(alpha = 0.30f)
-    } else {
-        GlassHairline
-    }
-
-    val cardBg = if (isCurrentTrack) {
-        animatedAccent.copy(alpha = 0.12f)
-    } else {
-        AaxionCardBg
-    }
-
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(cardShape)
-            .background(cardBg)
-            .border(0.5.dp, cardBorderColor, cardShape)
+            .clip(RoundedCornerShape(CornerRadiusPill))
+            .background(
+                if (isCurrentTrack) Surface2.copy(alpha = 0.85f)
+                else Color.Transparent
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Album Art or Audio waveform emblem with dynamic border glow
+            // 48x48px Squircle Album Artwork container
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(Surface2)
                     .border(
                         1.dp,
-                        animatedAccent.copy(alpha = if (isCurrentTrack) 0.85f else 0.40f),
+                        if (isCurrentTrack) animatedAccent.copy(alpha = 0.6f) else HairlineBorder,
                         RoundedCornerShape(10.dp)
                     ),
                 contentAlignment = Alignment.Center
@@ -140,7 +117,7 @@ fun MusicTrackCard(
                                 val extracted = ArtworkColorExtractor.extractAccent(
                                     bitmap = drawable.bitmap,
                                     cacheKey = artworkUrl,
-                                    fallback = StreamerGreen
+                                    fallback = AccentEmerald
                                 )
                                 dynamicAccent = extracted
                             }
@@ -150,20 +127,19 @@ fun MusicTrackCard(
                     Icon(
                         imageVector = if (isCurrentTrack && isPlaying) Icons.Default.GraphicEq else Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = if (isCurrentTrack) animatedAccent else animatedAccent.copy(alpha = 0.75f),
-                        modifier = Modifier.size(24.dp)
+                        tint = if (isCurrentTrack) animatedAccent else TextSecondary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
-                // If currently playing, show miniature equalizer badge overlay in dynamic color
                 if (isCurrentTrack && isPlaying) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(3.dp)
+                            .padding(2.dp)
                             .size(16.dp)
                             .clip(CircleShape)
-                            .background(animatedAccent.copy(alpha = 0.95f)),
+                            .background(animatedAccent),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -178,7 +154,7 @@ fun MusicTrackCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Track metadata: Title, dynamic format badge, and size
+            // Track metadata
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -187,27 +163,40 @@ fun MusicTrackCard(
                 Text(
                     text = cleanTitle,
                     color = if (isCurrentTrack) animatedAccent else TextPrimary,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
+                    fontFamily = ModernSans,
                     fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = track.path.substringBeforeLast('/', "Audio").substringAfterLast('/').ifBlank { "Audio" },
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    fontFamily = ModernSans,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Dynamic Format badge pill
+                    // Inline metadata format badge pill
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(animatedAccent.copy(alpha = 0.18f))
-                            .border(0.5.dp, animatedAccent.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                            .background(Surface2)
+                            .border(0.5.dp, HairlineBorder, RoundedCornerShape(4.dp))
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = formatBadge,
-                            color = animatedAccent,
+                            color = if (isCurrentTrack) animatedAccent else TextSecondary,
                             fontSize = 9.sp,
+                            fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -217,37 +206,43 @@ fun MusicTrackCard(
                     Text(
                         text = IntentUtils.formatFileSize(track.size),
                         color = TextTertiary,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMono
                     )
                 }
             }
 
-            // Quick Play/Pause Action Button
+            // Circular Play / Pause Button
             IconButton(
                 onClick = onPlayPauseToggle,
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isCurrentTrack && isPlaying) {
-                            animatedAccent.copy(alpha = 0.20f)
-                        } else {
-                            GlassSurfaceMedium
-                        }
+                        if (isCurrentTrack && isPlaying) animatedAccent.copy(alpha = 0.20f)
+                        else Surface2
                     )
                     .border(
                         0.5.dp,
-                        if (isCurrentTrack) animatedAccent.copy(alpha = 0.4f) else Color.Transparent,
+                        if (isCurrentTrack && isPlaying) animatedAccent.copy(alpha = 0.40f) else HairlineBorder,
                         CircleShape
                     )
             ) {
                 Icon(
                     imageVector = if (isCurrentTrack && isPlaying) Icons.Default.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (isCurrentTrack && isPlaying) "Pause" else "Play",
-                    tint = if (isCurrentTrack) animatedAccent else TextSecondary,
-                    modifier = Modifier.size(20.dp)
+                    tint = if (isCurrentTrack && isPlaying) animatedAccent else TextSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
+        }
+
+        if (!isCurrentTrack) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 72.dp, end = 12.dp),
+                thickness = 0.5.dp,
+                color = HairlineBorder.copy(alpha = 0.4f)
+            )
         }
     }
 }
@@ -268,32 +263,18 @@ fun MusicTrackCard(
         if (track.imagePath.isNotBlank()) track.buildArtworkUrl(serverUri, token) else null
     }
 
-    // Dynamic accent color extracted from album artwork
     val cachedAccent = remember(artworkUrl) {
         ArtworkColorExtractor.getCachedColor(artworkUrl)
     }
     var dynamicAccent by remember(artworkUrl) {
-        mutableStateOf(cachedAccent ?: StreamerGreen)
+        mutableStateOf(cachedAccent ?: AccentEmerald)
     }
 
     val animatedAccent by animateColorAsState(
         targetValue = dynamicAccent,
-        animationSpec = tween(450, easing = FastOutSlowInEasing),
+        animationSpec = tween(350, easing = FastOutSlowInEasing),
         label = "track_artwork_dynamic_accent"
     )
-
-    val cardShape = RoundedCornerShape(14.dp)
-    val cardBorderColor = if (isCurrentTrack) {
-        animatedAccent.copy(alpha = 0.30f)
-    } else {
-        GlassHairline
-    }
-
-    val cardBg = if (isCurrentTrack) {
-        animatedAccent.copy(alpha = 0.12f)
-    } else {
-        AaxionCardBg
-    }
 
     val formatBadge = track.filePath.substringAfterLast('.', "MP3").uppercase()
     val durSec = track.duration.toInt()
@@ -301,28 +282,31 @@ fun MusicTrackCard(
         String.format(java.util.Locale.US, "%d:%02d", durSec / 60, durSec % 60)
     } else ""
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(cardShape)
-            .background(cardBg)
-            .border(0.5.dp, cardBorderColor, cardShape)
+            .clip(RoundedCornerShape(CornerRadiusPill))
+            .background(
+                if (isCurrentTrack) Surface2.copy(alpha = 0.85f)
+                else Color.Transparent
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Album Art with dynamic border glow
+            // 48x48px Squircle Album Artwork container
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(Surface2)
                     .border(
                         1.dp,
-                        animatedAccent.copy(alpha = if (isCurrentTrack) 0.85f else 0.40f),
+                        if (isCurrentTrack) animatedAccent.copy(alpha = 0.6f) else HairlineBorder,
                         RoundedCornerShape(10.dp)
                     ),
                 contentAlignment = Alignment.Center
@@ -343,7 +327,7 @@ fun MusicTrackCard(
                                 val extracted = ArtworkColorExtractor.extractAccent(
                                     bitmap = drawable.bitmap,
                                     cacheKey = artworkUrl,
-                                    fallback = StreamerGreen
+                                    fallback = AccentEmerald
                                 )
                                 dynamicAccent = extracted
                             }
@@ -353,20 +337,19 @@ fun MusicTrackCard(
                     Icon(
                         imageVector = if (isCurrentTrack && isPlaying) Icons.Default.GraphicEq else Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = if (isCurrentTrack) animatedAccent else animatedAccent.copy(alpha = 0.75f),
-                        modifier = Modifier.size(24.dp)
+                        tint = if (isCurrentTrack) animatedAccent else TextSecondary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
-                // If currently playing, show miniature equalizer badge overlay in dynamic color
                 if (isCurrentTrack && isPlaying) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(3.dp)
+                            .padding(2.dp)
                             .size(16.dp)
                             .clip(CircleShape)
-                            .background(animatedAccent.copy(alpha = 0.95f)),
+                            .background(animatedAccent),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -381,7 +364,7 @@ fun MusicTrackCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Track metadata: Title, Artist & Album, Format & Duration
+            // Track metadata: Title, 1-line Artist & Album subtitle, Format & Duration
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -390,7 +373,8 @@ fun MusicTrackCard(
                 Text(
                     text = track.displayTitle,
                     color = if (isCurrentTrack) animatedAccent else TextPrimary,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
+                    fontFamily = ModernSans,
                     fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -407,26 +391,28 @@ fun MusicTrackCard(
                         }
                     },
                     color = TextSecondary,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
+                    fontFamily = ModernSans,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Dynamic Format badge pill
+                    // Inline metadata format badge pill
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(animatedAccent.copy(alpha = 0.18f))
-                            .border(0.5.dp, animatedAccent.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                            .background(Surface2)
+                            .border(0.5.dp, HairlineBorder, RoundedCornerShape(4.dp))
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = formatBadge,
-                            color = animatedAccent,
+                            color = if (isCurrentTrack) animatedAccent else TextSecondary,
                             fontSize = 9.sp,
+                            fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -436,7 +422,8 @@ fun MusicTrackCard(
                         Text(
                             text = durationText,
                             color = TextTertiary,
-                            fontSize = 11.sp
+                            fontSize = 11.sp,
+                            fontFamily = JetBrainsMono
                         )
                     }
 
@@ -445,39 +432,44 @@ fun MusicTrackCard(
                         Text(
                             text = track.releaseYear.toString(),
                             color = TextTertiary,
-                            fontSize = 11.sp
+                            fontSize = 11.sp,
+                            fontFamily = JetBrainsMono
                         )
                     }
                 }
             }
 
-            // Quick Play/Pause Action Button with dynamic accent
+            // Circular Play / Pause Action Button
             IconButton(
                 onClick = onPlayPauseToggle,
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isCurrentTrack && isPlaying) {
-                            animatedAccent.copy(alpha = 0.20f)
-                        } else {
-                            GlassSurfaceMedium
-                        }
+                        if (isCurrentTrack && isPlaying) animatedAccent.copy(alpha = 0.20f)
+                        else Surface2
                     )
                     .border(
                         0.5.dp,
-                        if (isCurrentTrack) animatedAccent.copy(alpha = 0.4f) else Color.Transparent,
+                        if (isCurrentTrack && isPlaying) animatedAccent.copy(alpha = 0.40f) else HairlineBorder,
                         CircleShape
                     )
             ) {
                 Icon(
                     imageVector = if (isCurrentTrack && isPlaying) Icons.Default.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (isCurrentTrack && isPlaying) "Pause" else "Play",
-                    tint = if (isCurrentTrack) animatedAccent else TextSecondary,
-                    modifier = Modifier.size(20.dp)
+                    tint = if (isCurrentTrack && isPlaying) animatedAccent else TextSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
+
+        if (!isCurrentTrack) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 72.dp, end = 12.dp),
+                thickness = 0.5.dp,
+                color = HairlineBorder.copy(alpha = 0.4f)
+            )
+        }
     }
 }
-

@@ -38,6 +38,8 @@ import com.codershubinc.aaxion_mob.core.data.DataStoreManager
 import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.model.AccentTheme
 import com.codershubinc.aaxion_mob.core.model.IconPackTheme
+import com.codershubinc.aaxion_mob.core.network.HttpClientFactory
+import com.codershubinc.aaxion_mob.core.network.NetworkManager
 import com.codershubinc.aaxion_mob.core.network.ServerDiscovery
 import com.codershubinc.aaxion_mob.feature.auth.LoginScreen
 import com.codershubinc.aaxion_mob.feature.drive.AaxionDriveScreen
@@ -167,26 +169,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val coilOkHttpClient = com.codershubinc.aaxion_mob.core.network.Fetcher.getInstance().getClient().newBuilder()
-            .addInterceptor { chain ->
-                val request = chain.request()
-                val token = TokenManager.getInstance(applicationContext).accessTokenState.value
-                val host = request.url.host.lowercase()
-                val isExternalHost = host.contains("media-amazon.com") ||
-                    host.contains("imdb.com") ||
-                    host.contains("omdbapi.com") ||
-                    host.contains("jsdelivr.net") ||
-                    host.contains("cloudfront.net")
-                val newRequest = if (!token.isNullOrBlank() && !isExternalHost) {
-                    request.newBuilder()
-                        .header("Authorization", "Bearer $token")
-                        .build()
-                } else {
-                    request
-                }
-                chain.proceed(newRequest)
-            }
-            .build()
+        HttpClientFactory.initialize(applicationContext)
+        NetworkManager.getInstance(applicationContext)
+
+        val coilOkHttpClient = HttpClientFactory.getMediaCoilClient(applicationContext)
 
         val imageLoader = ImageLoader.Builder(this)
             .okHttpClient(coilOkHttpClient)

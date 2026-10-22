@@ -39,7 +39,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
- * Root AMOLED background with a subtle top-left radial glow using the active accent color.
+ * Root AMOLED background with a subtle top-left ambient tint using the active accent color.
  */
 @Composable
 fun AmoledGlassBackground(
@@ -52,12 +52,12 @@ fun AmoledGlassBackground(
             .fillMaxSize()
             .background(AaxionBg)
             .drawBehind {
-                val glowRadius = size.maxDimension * 0.85f
+                val glowRadius = size.maxDimension * 0.70f
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            accentColor.copy(alpha = 0.07f),
-                            accentColor.copy(alpha = 0.02f),
+                            accentColor.copy(alpha = 0.04f),
+                            accentColor.copy(alpha = 0.01f),
                             Color.Transparent
                         ),
                         center = Offset.Zero,
@@ -73,14 +73,14 @@ fun AmoledGlassBackground(
 }
 
 /**
- * Spatial Glass Card with press-scale feedback, translucent diagonal gradient,
- * and a 1.dp specular rim-light border.
+ * Spatial Glass Card with press-scale feedback, AMOLED Surface 1 fill,
+ * and a subtle 1px hairline border with top-edge highlight.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = CornerRadiusLarge,
+    cornerRadius: Dp = CornerRadiusCard,
     accentHighlight: Color? = null,
     isHighlighted: Boolean = false,
     backgroundColor: Color? = null,
@@ -116,6 +116,7 @@ fun GlassCard(
         backgroundColor != AaxionBg &&
         backgroundColor != AaxionSurface &&
         backgroundColor != AaxionCardBg &&
+        backgroundColor != Surface1 &&
         backgroundColor != Color.Transparent
 
     val glassBackground = GlassBrushes.glassSurface(
@@ -148,7 +149,7 @@ fun GlassCard(
             interactionSource = interactionSource,
             indication = ripple(color = effectiveAccent ?: Color.White),
             onClick = { onClick?.invoke() },
-            onLongClick = onLongClick
+            onLongClick = { onLongClick?.invoke() }
         )
     } else {
         borderedModifier
@@ -161,19 +162,48 @@ fun GlassCard(
 }
 
 /**
- * Glassmorphic button supporting primary/secondary styles, specular rim lighting,
- * loading indicator, press animation, and dynamic accent gradients.
+ * Backward compatibility alias for AaxionCard
+ */
+@Composable
+fun AaxionCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = CornerRadiusCard,
+    accentHighlight: Color? = null,
+    isHighlighted: Boolean = false,
+    backgroundColor: Color? = null,
+    borderColor: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    GlassCard(
+        modifier = modifier,
+        cornerRadius = cornerRadius,
+        accentHighlight = accentHighlight,
+        isHighlighted = isHighlighted,
+        backgroundColor = backgroundColor,
+        borderColor = borderColor,
+        contentPadding = contentPadding,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        content = content
+    )
+}
+
+/**
+ * Flagship Action Button with 12px pill radius and specular top hairline.
  */
 @Composable
 fun GlassButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
     isPrimary: Boolean = true,
     isLoading: Boolean = false,
     enabled: Boolean = true,
-    icon: ImageVector? = null,
-    cornerRadius: Dp = CornerRadiusMedium,
+    cornerRadius: Dp = CornerRadiusPill,
     accentColor: Color = LocalAccentColor.current
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -184,42 +214,40 @@ fun GlassButton(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
         ),
-        label = "glass_button_scale"
+        label = "glass_btn_press_scale"
     )
 
     val shape = RoundedCornerShape(cornerRadius)
-
     val backgroundBrush = if (isPrimary) {
         if (enabled) {
-            Brush.linearGradient(
+            Brush.verticalGradient(
                 colors = listOf(
                     accentColor,
-                    accentColor.copy(alpha = 0.82f)
-                ),
-                start = Offset.Zero,
-                end = Offset.Infinite
+                    accentColor.copy(alpha = 0.85f)
+                )
             )
         } else {
-            Brush.linearGradient(
+            Brush.verticalGradient(
                 colors = listOf(
-                    accentColor.copy(alpha = 0.4f),
-                    accentColor.copy(alpha = 0.3f)
-                ),
-                start = Offset.Zero,
-                end = Offset.Infinite
+                    accentColor.copy(alpha = 0.35f),
+                    accentColor.copy(alpha = 0.25f)
+                )
             )
         }
     } else {
         if (enabled) {
-            GlassBrushes.glassSurface(accent = accentColor, isHighlighted = false)
-        } else {
-            Brush.linearGradient(
+            Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF16161F).copy(alpha = 0.4f),
+                    Surface2,
+                    Surface1
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Surface1.copy(alpha = 0.5f),
                     Color(0xFF08080C).copy(alpha = 0.5f)
-                ),
-                start = Offset.Zero,
-                end = Offset.Infinite
+                )
             )
         }
     }
@@ -227,7 +255,7 @@ fun GlassButton(
     val borderBrush = if (isPrimary) {
         GlassBrushes.specularBorder(Color.White.copy(alpha = if (enabled) 0.35f else 0.15f))
     } else {
-        GlassBrushes.specularBorder(if (enabled) accentColor.copy(alpha = 0.4f) else null)
+        GlassBrushes.specularBorder(if (enabled) accentColor.copy(alpha = 0.35f) else null)
     }
 
     val contentColor = if (isPrimary) {
@@ -251,12 +279,12 @@ fun GlassButton(
                 enabled = enabled && !isLoading,
                 onClick = onClick
             )
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         if (isLoading) {
             CircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
                 color = contentColor,
                 strokeWidth = 2.dp
             )
@@ -270,16 +298,16 @@ fun GlassButton(
                         imageVector = icon,
                         contentDescription = null,
                         tint = contentColor,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
                 Text(
                     text = text,
                     color = contentColor,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.3.sp
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.2.sp
                 )
             }
         }
@@ -311,7 +339,7 @@ fun GlassPillIconButton(
         label = "pill_icon_btn_scale"
     )
 
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(CornerRadiusPill)
     Box(
         modifier = modifier
             .size(size)
@@ -320,9 +348,9 @@ fun GlassPillIconButton(
                 scaleY = scale
             }
             .clip(shape)
-            .background(GlassBrushes.glassSurface(accent = accentHighlight ?: Color.Transparent))
+            .background(Surface2)
             .border(
-                width = 0.75.dp,
+                width = 1.dp,
                 brush = GlassBrushes.specularBorder(accentHighlight),
                 shape = shape
             )
@@ -344,7 +372,7 @@ fun GlassPillIconButton(
 
 /**
  * Spatial Glass Dialog popup with translucent fill, specular rim border,
- * centered title support, and horizontal button action row.
+ * dark scrim overlay (rgba(0, 0, 0, 0.75)), and horizontal button action row.
  */
 @Composable
 fun GlassDialog(
@@ -362,19 +390,19 @@ fun GlassDialog(
         properties = properties
     ) {
         SyncDialogWindow()
-        val shape = RoundedCornerShape(22.dp)
+        val shape = RoundedCornerShape(CornerRadiusCard)
         Column(
             modifier = modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .clip(shape)
-                .background(GlassSurfaceHigh)
+                .background(Surface1)
                 .border(
-                    width = 0.8.dp,
+                    width = 1.dp,
                     brush = GlassBrushes.specularBorder(accentHighlight),
                     shape = shape
                 )
-                .padding(24.dp)
+                .padding(20.dp)
         ) {
             if (title != null) {
                 Text(
@@ -384,11 +412,11 @@ fun GlassDialog(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
             }
             content()
             if (confirmButton != null || dismissButton != null) {
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -408,7 +436,8 @@ fun GlassDialog(
 }
 
 /**
- * Spatial Glass Modal Bottom Sheet with frosted drag handle and specular rim border.
+ * Spatial Glass Modal Bottom Sheet with solid blurred sheet (SurfaceSheetSolid at 92% opacity)
+ * and dark scrim overlay (rgba(0, 0, 0, 0.75)).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -417,15 +446,15 @@ fun GlassModalBottomSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(),
     accentHighlight: Color? = null,
-    scrimColor: Color = Color.Black.copy(alpha = 0.75f),
+    scrimColor: Color = ScrimDark,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val topShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val topShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         modifier = modifier.widthIn(max = 560.dp),
-        containerColor = Color(0xFF0C0C10).copy(alpha = 0.98f),
+        containerColor = SurfaceSheetSolid.copy(alpha = 0.94f),
         scrimColor = scrimColor,
         shape = topShape,
         dragHandle = null,
@@ -434,19 +463,20 @@ fun GlassModalBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .border(
-                        width = 0.8.dp,
+                        width = 1.dp,
                         brush = GlassBrushes.specularBorder(accentHighlight),
                         shape = topShape
                     )
             ) {
+                // Sleek Drag Handle
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .padding(top = 12.dp, bottom = 8.dp)
+                        .padding(top = 12.dp, bottom = 10.dp)
                         .width(36.dp)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(2.5.dp))
-                        .background(Color.White.copy(alpha = 0.24f))
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.25f))
                 )
                 content()
             }
@@ -455,13 +485,14 @@ fun GlassModalBottomSheet(
 }
 
 /**
- * Inset grouped container with rounded corners and edge-to-edge layout for internal rows.
+ * Inset grouped container with 20px radius and 1px hairline border.
  */
 @Composable
 fun InsetGroupedGlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = CornerRadiusCard,
     accentHighlight: Color? = null,
+    backgroundColor: Color = Surface1,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
@@ -471,9 +502,9 @@ fun InsetGroupedGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(GlassBrushes.glassSurface(accent = accentHighlight ?: Color.Transparent))
+            .background(backgroundColor)
             .border(
-                width = 0.8.dp,
+                width = 1.dp,
                 brush = borderBrush,
                 shape = shape
             ),
@@ -493,44 +524,41 @@ fun InsetGlassDivider(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = startIndent)
-            .height(0.5.dp)
+            .height(1.dp)
             .background(GlassHairline)
     )
 }
 
 /**
- * Floating spatial glass context menu wrapper with rounded corners, translucent surface,
- * and specular rim border.
+ * Clean Popup Menu Surface with specular border and elevation.
  */
 @Composable
 fun GlassContextMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    offset: DpOffset = DpOffset(0.dp, 0.dp),
     accentHighlight: Color? = null,
-    properties: PopupProperties = PopupProperties(focusable = true),
+    offset: DpOffset = DpOffset(0.dp, 4.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    val borderBrush = GlassBrushes.specularBorder(accentHighlight)
-
+    val shape = RoundedCornerShape(CornerRadiusPill)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         offset = offset,
-        properties = properties,
-        shape = shape,
-        containerColor = GlassSurfaceHigh,
-        border = BorderStroke(0.8.dp, borderBrush),
-        modifier = modifier,
+        modifier = modifier
+            .clip(shape)
+            .background(Surface2)
+            .border(
+                width = 1.dp,
+                brush = GlassBrushes.specularBorder(accentHighlight),
+                shape = shape
+            ),
+        properties = PopupProperties(focusable = true),
         content = content
     )
 }
 
-/**
- * Hairline divider for floating context menus.
- */
 @Composable
 fun GlassMenuDivider(
     modifier: Modifier = Modifier
@@ -541,3 +569,43 @@ fun GlassMenuDivider(
         color = GlassHairline
     )
 }
+
+@Composable
+fun SectionHeader(
+    title: String,
+    actionText: String? = null,
+    accentColor: Color = AccentPrimary,
+    onActionClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            color = TextTertiary,
+            fontSize = 11.sp,
+            fontFamily = ModernSans,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.9.sp
+        )
+        if (actionText != null && onActionClick != null) {
+            Text(
+                text = actionText,
+                color = accentColor,
+                fontSize = 12.sp,
+                fontFamily = ModernSans,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onActionClick)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+

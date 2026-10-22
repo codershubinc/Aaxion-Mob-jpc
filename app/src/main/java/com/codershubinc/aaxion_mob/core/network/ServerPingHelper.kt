@@ -17,19 +17,10 @@ import kotlin.coroutines.resume
  */
 object ServerPingHelper {
 
-    private val fastPingClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
-            .connectTimeout(1500, TimeUnit.MILLISECONDS)
-            .readTimeout(1500, TimeUnit.MILLISECONDS)
-            .writeTimeout(1500, TimeUnit.MILLISECONDS)
-            .callTimeout(2000, TimeUnit.MILLISECONDS)
-            .retryOnConnectionFailure(false)
-            .build()
-    }
+    val fastPingClient: OkHttpClient get() = HttpClientFactory.pingClient
 
     suspend fun pingServer(
-        client: OkHttpClient = fastPingClient,
+        client: OkHttpClient = HttpClientFactory.pingClient,
         uri: String
     ): Long? {
         if (uri.isBlank()) return null
@@ -83,7 +74,7 @@ object ServerPingHelper {
      * Executes ping request against /api/v1/ping and parses the PingResponse payload.
      */
     suspend fun fetchPing(
-        client: OkHttpClient = fastPingClient,
+        client: OkHttpClient = HttpClientFactory.pingClient,
         uri: String
     ): Pair<Long, com.codershubinc.aaxion_mob.core.model.PingResponse>? {
         if (uri.isBlank()) return null

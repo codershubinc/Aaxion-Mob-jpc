@@ -53,6 +53,9 @@ import com.codershubinc.aaxion_mob.core.media.RecentMediaItem
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassCard
 import com.codershubinc.aaxion_mob.ui.designsystem.formatTimeMs
+import androidx.compose.material3.CircularProgressIndicator
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCard
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -158,8 +161,8 @@ fun RecentMediaGlassCard(
                     )
                 }
             },
-        cornerRadius = 24.dp,
-        accentHighlight = mediaTint.copy(alpha = if (isActiveSession) 0.65f else 0.25f),
+        cornerRadius = CornerRadiusCard,
+        accentHighlight = mediaTint.copy(alpha = if (isActiveSession) 0.50f else 0.20f),
         isHighlighted = isActiveSession,
         contentPadding = PaddingValues(0.dp),
         onClick = onPlayClick,
@@ -168,13 +171,13 @@ fun RecentMediaGlassCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(CornerRadiusCard))
         ) {
-            // Background Artwork Backdrop spanning the full tile with progressive blur (0 to <10dp)
+            // Background Artwork Backdrop spanning the full tile with progressive blur
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(CornerRadiusCard))
             ) {
                 if (resolvedArtworkSource != null) {
                     // Layer 1: Base sharp artwork spanning the full tile (blur = 0)
@@ -309,22 +312,36 @@ fun RecentMediaGlassCard(
                         }
                     }
 
-                    // Floating Glass Play/Pause Button
+                    // Floating Glass Play/Pause Button with circular progress ring
                     Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.70f))
-                            .border(1.2.dp, mediaTint, CircleShape)
-                            .clickable(onClick = onPlayClick),
+                        modifier = Modifier.size(44.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (isActiveSession) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isActiveSession) "Pause" else "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        if (animatedProgress > 0f) {
+                            CircularProgressIndicator(
+                                progress = { animatedProgress },
+                                modifier = Modifier.size(44.dp),
+                                color = mediaTint,
+                                trackColor = Color.White.copy(alpha = 0.12f),
+                                strokeWidth = 2.dp
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.75f))
+                                .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                                .clickable(onClick = onPlayClick),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isActiveSession) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (isActiveSession) "Pause" else "Play",
+                                tint = Color.White,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
                 }
 
@@ -386,7 +403,8 @@ fun RecentMediaGlassCard(
                                 }
                             }
 
-                            if (videoMeta?.resolutionLabel?.isNotEmpty() == true) {
+                            val resText = videoMeta?.resolutionLabel?.takeIf { it.isNotEmpty() } ?: if (item.isVideo) "1080p FHD" else null
+                            if (resText != null) {
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
@@ -395,7 +413,7 @@ fun RecentMediaGlassCard(
                                         .padding(horizontal = 5.dp, vertical = 1.5.dp)
                                 ) {
                                     Text(
-                                        text = videoMeta.resolutionLabel,
+                                        text = resText,
                                         color = Color.White.copy(alpha = 0.9f),
                                         fontSize = 8.sp,
                                         fontWeight = FontWeight.SemiBold

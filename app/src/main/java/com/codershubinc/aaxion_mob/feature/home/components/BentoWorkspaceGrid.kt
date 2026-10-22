@@ -16,9 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -41,34 +38,35 @@ fun BentoWorkspaceGrid(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SectionHeader(
             title = "WORKSPACES",
             actionText = "Browse Root",
-            accentColor = accentColor,
+            accentColor = AccentPrimary,
             onActionClick = { onNavigateToDrive("/") }
         )
 
+        // 2x2 Bento Grid with 12px gap
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             BentoWorkspaceTile(
                 title = "My Drive",
-                subtitle = "Explore host filesystem",
+                subtitle = "Host filesystem & files",
                 badge = "FILES",
                 icon = Icons.Default.Folder,
-                tint = accentColor,
+                tint = AccentPrimary,
                 onClick = { onNavigateToDrive(null) },
                 modifier = Modifier.weight(1f)
             )
             BentoWorkspaceTile(
                 title = "Music Library",
-                subtitle = "Stream audio & playlists",
+                subtitle = "Audio streamer & tracks",
                 badge = "AUDIO",
                 icon = Icons.Default.Headphones,
-                tint = StreamerGreen,
+                tint = AccentEmerald,
                 onClick = onNavigateToMusic,
                 modifier = Modifier.weight(1f)
             )
@@ -80,19 +78,19 @@ fun BentoWorkspaceGrid(
         ) {
             BentoWorkspaceTile(
                 title = "Storage & Hub",
-                subtitle = "Volumes & auth tokens",
+                subtitle = "Disks, volumes & telemetry",
                 badge = "SYSTEM",
                 icon = Icons.Default.Storage,
-                tint = StreamerPurple,
+                tint = AccentViolet,
                 onClick = onNavigateToStorage,
                 modifier = Modifier.weight(1f)
             )
             BentoWorkspaceTile(
                 title = "Network & Host",
                 subtitle = displayHost,
-                badge = if (isServerOnline == true) "ACTIVE" else "SETUP",
+                badge = if (isServerOnline == true) "ACTIVE" else "OFFLINE",
                 icon = Icons.Default.Dns,
-                tint = StreamerOrange,
+                tint = if (isServerOnline == true) AccentEmerald else AccentAmber,
                 onClick = onNavigateToConnectionManager,
                 modifier = Modifier.weight(1f)
             )
@@ -112,25 +110,16 @@ fun BentoWorkspaceTile(
 ) {
     GlassCard(
         modifier = modifier.height(118.dp),
-        cornerRadius = 20.dp,
+        cornerRadius = CornerRadiusCard,
         accentHighlight = tint,
         contentPadding = PaddingValues(14.dp),
         onClick = onClick
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(tint.copy(alpha = 0.16f), Color.Transparent),
-                            center = Offset(size.width * 0.85f, size.height * 0.2f),
-                            radius = size.maxDimension * 0.65f
-                        )
-                    )
-                },
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
+            // Top Row: Squircle Icon container + Status Pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -138,36 +127,40 @@ fun BentoWorkspaceTile(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(tint.copy(alpha = 0.16f))
-                        .border(0.6.dp, tint.copy(alpha = 0.40f), RoundedCornerShape(10.dp)),
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .background(Surface2)
+                        .border(1.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusPill)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
                         tint = tint,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
+                // Refined micro-badge
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(tint.copy(alpha = 0.14f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(tint.copy(alpha = 0.12f))
+                        .border(0.5.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = badge,
                         color = tint,
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.4.sp
                     )
                 }
             }
 
+            // Bottom Row: Title, concise subtitle, and subtle chevron
             Column {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

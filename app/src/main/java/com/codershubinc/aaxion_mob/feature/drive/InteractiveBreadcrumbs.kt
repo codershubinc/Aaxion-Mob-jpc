@@ -91,14 +91,14 @@ fun InteractiveBreadcrumbs(
         scrollState.animateScrollTo(scrollState.maxValue)
     }
 
-    val breadcrumbShape = RoundedCornerShape(8.dp)
+    val breadcrumbShape = RoundedCornerShape(CornerRadiusPill)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
             .clip(breadcrumbShape)
-            .background(GlassSurfaceLow)
-            .border(1.dp, GlassBrushes.specularBorder(), breadcrumbShape)
+            .background(Surface2)
+            .border(1.dp, GlassHairline, breadcrumbShape)
             .combinedClickable(
                 onClick = {},
                 onLongClick = { 
@@ -214,14 +214,16 @@ fun InteractiveBreadcrumbs(
         // Item count pill
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color(0xFF141414))
-                .padding(horizontal = 5.dp, vertical = 2.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Surface1)
+                .border(0.5.dp, GlassHairline, RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
             Text(
                 text = "$itemCount",
-                color = TextTertiary,
+                color = TextSecondary,
                 fontSize = 10.sp,
+                fontFamily = JetBrainsMono,
                 fontWeight = FontWeight.SemiBold
             )
         }

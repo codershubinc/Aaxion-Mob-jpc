@@ -1,13 +1,10 @@
 package com.codershubinc.aaxion_mob.feature.settings
 
-import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.filled.Storage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,24 +21,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.Coil
-import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.data.DataStoreManager
 import com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb
+import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager
-import com.codershubinc.aaxion_mob.core.network.OmdbClient
 import com.codershubinc.aaxion_mob.core.model.AccentTheme
 import com.codershubinc.aaxion_mob.core.model.IconPackTheme
+import com.codershubinc.aaxion_mob.core.network.OmdbClient
 import com.codershubinc.aaxion_mob.core.util.IntentUtils
-import com.codershubinc.aaxion_mob.ui.designsystem.AaxionCard
 import com.codershubinc.aaxion_mob.ui.designsystem.*
-import com.codershubinc.aaxion_mob.ui.designsystem.previewFolderIcon
 import com.codershubinc.aaxion_mob.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -58,6 +58,7 @@ fun SettingsScreen(
 ) {
     val accentColor = LocalAccentColor.current
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val tokenManager = remember { TokenManager.getInstance(context) }
     val dataStoreManager = remember { DataStoreManager(context) }
@@ -74,15 +75,13 @@ fun SettingsScreen(
         IconPackTheme.fromId(savedIconPackId)
     }
 
-
-    val savedTunnelUri by dataStoreManager.tunnelServerUri.collectAsState(initial = "")
-    var tunnelUriInput by remember(savedTunnelUri) { mutableStateOf(savedTunnelUri ?: "") }
-    var isEditingTunnel by remember { mutableStateOf(false) }
-
     val isRefreshingToken by tokenManager.isRefreshing.collectAsState()
     val lastRefreshTs by tokenManager.lastRefreshTimestamp.collectAsState()
     val activeMasterToken by tokenManager.masterTokenState.collectAsState()
     val activeAccessToken by tokenManager.accessTokenState.collectAsState()
+
+    var showMasterToken by remember { mutableStateOf(false) }
+    var showAccessToken by remember { mutableStateOf(false) }
 
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
 
@@ -92,6 +91,23 @@ fun SettingsScreen(
     val designatedDirs by mediaDirManager.directoryTypes.collectAsState()
     var currentOmdbKey by remember { mutableStateOf(OmdbClient.getApiKey(context)) }
     var showApiKeyDialog by remember { mutableStateOf(false) }
+
+    val initialCacheSize = remember {
+        val diskSize = Coil.imageLoader(context).diskCache?.size
+        if (diskSize != null) IntentUtils.formatFileSize(diskSize) else null
+    }
+    var cacheSizeString by remember { mutableStateOf(initialCacheSize ?: "Calculating...") }
+    LaunchedEffect(Unit) {
+        if (initialCacheSize == null) {
+            withContext(Dispatchers.IO) {
+                val cacheDir = context.cacheDir.resolve("image_cache")
+                val sizeBytes = if (cacheDir.exists()) {
+                    cacheDir.walkTopDown().filter { it.isFile }.map { it.length() }.sum()
+                } else 0L
+                cacheSizeString = IntentUtils.formatFileSize(sizeBytes)
+            }
+        }
+    }
 
     val content = @Composable {
         Scaffold(
@@ -104,6 +120,7 @@ fun SettingsScreen(
                             text = "Settings",
                             color = TextPrimary,
                             fontSize = 18.sp,
+                            fontFamily = ModernSans,
                             fontWeight = FontWeight.Bold
                         )
                     },
@@ -111,10 +128,11 @@ fun SettingsScreen(
                         IconButton(
                             onClick = onBackClick,
                             modifier = Modifier
-                                .padding(start = 6.dp)
+                                .padding(start = 8.dp)
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .background(AaxionCardBg)
+                                .background(Surface2)
+                                .border(0.5.dp, HairlineBorder, CircleShape)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -135,81 +153,292 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // SECTION: Server & Connection
+                // 1. SECTION: SERVER & CONNECTION
                 SettingsSectionHeader("SERVER & CONNECTION")
                 InsetGroupedGlassCard {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        SettingsRow(
-                            icon = Icons.Default.Dns,
-                            iconTint = accentColor,
-                            title = "Target Server Host",
-                            subtitle = serverUri.ifBlank { "Auto-discovered Host" }
+                    // Target Server Host
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigateToConnectionManager() }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AccentPrimary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Dns,
+                                    contentDescription = null,
+                                    tint = AccentPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Target Server Host",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (serverUri.isNotBlank()) serverUri else "http://192.168.1.150:8080",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Switch Server",
+                            tint = TextTertiary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    InsetGlassDivider(startIndent = 56.dp)
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        SettingsRow(
-                            icon = Icons.Default.CheckCircle,
-                            iconTint = AaxionSuccess,
-                            title = "Connection State",
-                            subtitle = "Connected & Active"
-                        )
+
+                    InsetGlassDivider(startIndent = 62.dp)
+
+                    // Connection State
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(AccentEmerald.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = AccentEmerald,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Connection State",
+                                color = TextPrimary,
+                                fontSize = 13.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(AccentEmerald)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Connected & Active",
+                                    color = AccentEmerald,
+                                    fontSize = 11.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                     }
                 }
 
-                // SECTION: Security & Tokens
+                // 2. SECTION: SECURITY & TOKEN ENGINE
                 SettingsSectionHeader("SECURITY & TOKEN ENGINE")
                 InsetGroupedGlassCard {
-                    // Row 1: Master Token
-                    Column(
+                    // Master Token
+                    val effectiveMasterToken = activeMasterToken ?: ""
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        SettingsRow(
-                            icon = Icons.Default.Lock,
-                            iconTint = StreamerOrange,
-                            title = "Master Token",
-                            subtitle = if (!activeMasterToken.isNullOrBlank()) "••••••••••••${activeMasterToken!!.takeLast(6)}" else "Available"
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Used automatically to regenerate access tokens every 4 hours.",
-                            color = TextTertiary,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(start = 44.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AccentAmber.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = AccentAmber,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Master Token",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (effectiveMasterToken.isNotBlank()) {
+                                        if (showMasterToken) effectiveMasterToken
+                                        else "••••••••••••${effectiveMasterToken.takeLast(6)}"
+                                    } else "Not available",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (effectiveMasterToken.isNotBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { showMasterToken = !showMasterToken },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (showMasterToken) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = "Toggle Visibility",
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        clipboardManager.setText(AnnotatedString(effectiveMasterToken))
+                                        AaxionToast.show(context, "Master token copied to clipboard")
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = "Copy Token",
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
 
-                    InsetGlassDivider(startIndent = 56.dp)
+                    InsetGlassDivider(startIndent = 62.dp)
 
-                    // Row 2: Bearer Access Token
-                    Column(
+                    // Bearer Access Token
+                    val effectiveBearerToken = if (activeAccessToken.isNullOrBlank()) token else activeAccessToken!!
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        SettingsRow(
-                            icon = Icons.Default.Key,
-                            iconTint = accentColor,
-                            title = "Bearer Access Token",
-                            subtitle = if (!activeAccessToken.isNullOrBlank()) "••••••••••••${activeAccessToken!!.takeLast(6)}" else "Active"
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Attached to all Drive file operations, media streams, and image requests.",
-                            color = TextTertiary,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(start = 44.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AccentPrimary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Key,
+                                    contentDescription = null,
+                                    tint = AccentPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Bearer Access Token",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (effectiveBearerToken.isNotBlank()) {
+                                        if (showAccessToken) effectiveBearerToken
+                                        else "••••••••••••${effectiveBearerToken.takeLast(6)}"
+                                    } else "Active session",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (effectiveBearerToken.isNotBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { showAccessToken = !showAccessToken },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (showAccessToken) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = "Toggle Visibility",
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        clipboardManager.setText(AnnotatedString(effectiveBearerToken))
+                                        AaxionToast.show(context, "Bearer access token copied")
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = "Copy Token",
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
 
-                    InsetGlassDivider(startIndent = 56.dp)
+                    InsetGlassDivider(startIndent = 62.dp)
 
-                    // Row 3: Last Token Refresh
+                    // Last Refresh & Refresh Now
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -217,17 +446,20 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Last Token Refresh",
                                 color = TextPrimary,
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.SemiBold
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (lastRefreshTs > 0) dateFormat.format(Date(lastRefreshTs)) else "Upon sign-in",
                                 color = TextTertiary,
-                                fontSize = 11.sp
+                                fontSize = 11.sp,
+                                fontFamily = JetBrainsMono
                             )
                         }
 
@@ -242,212 +474,157 @@ fun SettingsScreen(
                             },
                             isLoading = isRefreshingToken,
                             enabled = !isRefreshingToken,
-                            cornerRadius = 8.dp,
-                            accentColor = accentColor
+                            cornerRadius = 10.dp,
+                            accentColor = AccentPrimary
                         )
                     }
                 }
 
-                // SECTION: Appearance & Display
-                SettingsSectionHeader("APPEARANCE")
+                // 3. SECTION: APPEARANCE & DISPLAY
+                SettingsSectionHeader("APPEARANCE & DISPLAY")
                 InsetGroupedGlassCard {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        SettingsRow(
-                            icon = Icons.Default.DarkMode,
-                            iconTint = Color(currentAccent.colorHex),
-                            title = "Theme",
-                            subtitle = "AMOLED True Black (#000000)"
-                        )
-                    }
-                    InsetGlassDivider(startIndent = 56.dp)
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        SettingsRow(
-                            icon = Icons.Default.Fullscreen,
-                            iconTint = Color(currentAccent.colorHex),
-                            title = "Immersive Mode",
-                            subtitle = "Status bar and navigation bar hidden"
-                        )
-                    }
-                }
-
-                // SECTION: Accent Color Customization
-                SettingsSectionHeader("ACCENT COLOR")
-                InsetGroupedGlassCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Choose UI Accent Color",
-                        color = TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Applies to buttons, highlights, badges, and brand elements across Drive",
-                        color = TextTertiary,
-                        fontSize = 11.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    androidx.compose.foundation.lazy.LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(AccentTheme.values().size) { idx ->
-                            val accent = AccentTheme.values()[idx]
-                            val isSelected = currentAccent == accent
-                            val color = Color(accent.colorHex)
-
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        scope.launch {
-                                            dataStoreManager.setAccentTheme(accent.id)
-                                            AaxionToast.show(context, "Accent set to ${accent.title}")
-                                        }
-                                    }
-                                    .padding(4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(color)
-                                        .border(
-                                            width = if (isSelected) 3.dp else 1.dp,
-                                            color = if (isSelected) Color.White else AaxionBorder,
-                                            shape = CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = accent.title.substringBefore(" "),
-                                    color = if (isSelected) Color.White else TextTertiary,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-                // SECTION: Icon Pack Style
-                SettingsSectionHeader("ICON PACK THEME")
-                InsetGroupedGlassCard {
-                    IconPackTheme.values().forEachIndexed { index, pack ->
-                        val isSelected = currentIconPack == pack
-                        val packAccentColor = Color(currentAccent.colorHex)
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    scope.launch {
-                                        dataStoreManager.setIconPack(pack.id)
-                                        AaxionToast.show(context, "Icon pack set to ${pack.title}")
-                                    }
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(packAccentColor.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = pack.previewFolderIcon(),
-                                    contentDescription = null,
-                                    tint = packAccentColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = pack.title,
-                                    color = if (isSelected) Color.White else TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                )
-                                Text(
-                                    text = pack.description,
-                                    color = TextTertiary,
-                                    fontSize = 11.sp
-                                )
-                            }
-
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = packAccentColor,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-
-                        if (index < IconPackTheme.values().size - 1) {
-                            InsetGlassDivider(startIndent = 56.dp)
-                        }
-                    }
-                }
-
-                // SECTION: Sign Out
-
-                // SECTION: Server Connections
-                SettingsSectionHeader("SERVER CONNECTIONS")
-                InsetGroupedGlassCard {
+                    // Theme Selector
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onNavigateToConnectionManager() }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Surface2),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DarkMode,
+                                    contentDescription = null,
+                                    tint = TextPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Theme Canvas",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "AMOLED True Black (#000000)",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(AccentEmerald.copy(alpha = 0.16f))
+                                .border(0.5.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
                             Text(
-                                text = "Connection Manager",
-                                color = TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "Manage pinned local IP and remote Tunnel URL",
-                                color = TextTertiary,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(top = 2.dp)
+                                text = "ACTIVE",
+                                color = AccentEmerald,
+                                fontSize = 8.5.sp,
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Bold
                             )
                         }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = "Open Connection Manager",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(22.dp)
-                        )
                     }
-                }
 
-                // SECTION: Display Settings
-                SettingsSectionHeader("DISPLAY SETTINGS")
-                InsetGroupedGlassCard {
+                    InsetGlassDivider(startIndent = 62.dp)
+
+                    // Accent Color Row
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Text(
+                            text = "Accent Color",
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            fontFamily = ModernSans,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Interactive highlights, status indicators, and micro-badges",
+                            color = TextTertiary,
+                            fontSize = 11.sp,
+                            fontFamily = ModernSans
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(AccentTheme.values().size) { idx ->
+                                val themeItem = AccentTheme.values()[idx]
+                                val isSelected = currentAccent == themeItem
+                                val color = Color(themeItem.colorHex)
+
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(CornerRadiusPill))
+                                        .clickable {
+                                            scope.launch {
+                                                dataStoreManager.setAccentTheme(themeItem.id)
+                                                AaxionToast.show(context, "Accent set to ${themeItem.title}")
+                                            }
+                                        }
+                                        .padding(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(color)
+                                            .border(
+                                                width = if (isSelected) 2.5.dp else 0.5.dp,
+                                                color = if (isSelected) Color.White else HairlineBorder,
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = themeItem.title.substringBefore(" "),
+                                        color = if (isSelected) Color.White else TextTertiary,
+                                        fontSize = 10.sp,
+                                        fontFamily = ModernSans,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    InsetGlassDivider(startIndent = 16.dp)
+
+                    // Hide Status Bar
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -459,30 +636,35 @@ fun SettingsScreen(
                             Text(
                                 text = "Hide Status Bar",
                                 color = TextPrimary,
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
+                                fontFamily = ModernSans,
                                 fontWeight = FontWeight.Medium
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Hide notification bar by default",
+                                text = "Maximize screen real estate by collapsing top system bar",
                                 color = TextTertiary,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(top = 2.dp)
+                                fontSize = 11.sp,
+                                fontFamily = ModernSans
                             )
                         }
                         Switch(
                             checked = hideStatusBar,
-                            onCheckedChange = { 
+                            onCheckedChange = {
                                 scope.launch { dataStoreManager.setHideStatusBar(it) }
                             },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color(currentAccent.colorHex),
-                                checkedTrackColor = Color(currentAccent.colorHex).copy(alpha = 0.5f)
+                                checkedTrackColor = Color(currentAccent.colorHex).copy(alpha = 0.45f),
+                                uncheckedThumbColor = TextTertiary,
+                                uncheckedTrackColor = Surface2
                             )
                         )
                     }
 
                     InsetGlassDivider(startIndent = 16.dp)
 
+                    // Hide Navigation Bar
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -494,48 +676,37 @@ fun SettingsScreen(
                             Text(
                                 text = "Hide Navigation Bar",
                                 color = TextPrimary,
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
+                                fontFamily = ModernSans,
                                 fontWeight = FontWeight.Medium
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Hide system navigation bar by default",
+                                text = "Enable immersive full-bleed edge-to-edge gestures",
                                 color = TextTertiary,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(top = 2.dp)
+                                fontSize = 11.sp,
+                                fontFamily = ModernSans
                             )
                         }
                         Switch(
                             checked = hideNavBar,
-                            onCheckedChange = { 
+                            onCheckedChange = {
                                 scope.launch { dataStoreManager.setHideNavigationBar(it) }
                             },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color(currentAccent.colorHex),
-                                checkedTrackColor = Color(currentAccent.colorHex).copy(alpha = 0.5f)
+                                checkedTrackColor = Color(currentAccent.colorHex).copy(alpha = 0.45f),
+                                uncheckedThumbColor = TextTertiary,
+                                uncheckedTrackColor = Surface2
                             )
                         )
                     }
                 }
 
-                // SECTION: Storage & Cache
-                SettingsSectionHeader("STORAGE & CACHE")
-                val initialCacheSize = remember {
-                    val diskSize = Coil.imageLoader(context).diskCache?.size
-                    if (diskSize != null) IntentUtils.formatFileSize(diskSize) else null
-                }
-                var cacheSizeString by remember { mutableStateOf(initialCacheSize ?: "Calculating...") }
-                LaunchedEffect(Unit) {
-                    if (initialCacheSize == null) {
-                        withContext(Dispatchers.IO) {
-                            val cacheDir = context.cacheDir.resolve("image_cache")
-                            val sizeBytes = if (cacheDir.exists()) {
-                                cacheDir.walkTopDown().filter { it.isFile }.map { it.length() }.sum()
-                            } else 0L
-                            cacheSizeString = IntentUtils.formatFileSize(sizeBytes)
-                        }
-                    }
-                }
+                // 4. SECTION: STORAGE, CACHE & METADATA
+                SettingsSectionHeader("STORAGE, CACHE & METADATA")
                 InsetGroupedGlassCard {
+                    // Thumbnail & Image Cache
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -543,13 +714,45 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SettingsRow(
-                            icon = Icons.Default.Storage,
-                            iconTint = StreamerOrange,
-                            title = "Thumbnail & Image Cache",
-                            subtitle = "$cacheSizeString used"
-                        )
-                        TextButton(
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AccentAmber.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Storage,
+                                    contentDescription = null,
+                                    tint = AccentAmber,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Thumbnail & Image Cache",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "$cacheSizeString used",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono
+                                )
+                            }
+                        }
+
+                        GlassButton(
+                            text = "Clear",
                             onClick = {
                                 val imageLoader = Coil.imageLoader(context)
                                 imageLoader.memoryCache?.clear()
@@ -561,20 +764,18 @@ fun SettingsScreen(
                                     }
                                     withContext(Dispatchers.Main) {
                                         cacheSizeString = "0 B"
-                                        AaxionToast.show(context, "Memory and disk cache cleared")
+                                        AaxionToast.show(context, "Image cache cleared")
                                     }
                                 }
-                            }
-                        ) {
-                            Text("CLEAR", color = StreamerOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
+                            },
+                            cornerRadius = 10.dp,
+                            accentColor = AccentAmber
+                        )
                     }
-                }
 
-                // SECTION: Media & OMDB Metadata
-                SettingsSectionHeader("MEDIA & OMDB METADATA")
-                InsetGroupedGlassCard {
-                    // Row 1: OMDB API Key
+                    InsetGlassDivider(startIndent = 62.dp)
+
+                    // OMDB API Key
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -583,29 +784,58 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            SettingsRow(
-                                icon = Icons.Default.VpnKey,
-                                iconTint = StreamerOrange,
-                                title = "OMDB API Key",
-                                subtitle = if (currentOmdbKey == OmdbClient.DEFAULT_OMDB_KEY) {
-                                    "Default Community Key ($currentOmdbKey)"
-                                } else {
-                                    "Custom Key (••••${currentOmdbKey.takeLast(4)})"
-                                }
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AccentAmber.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.VpnKey,
+                                    contentDescription = null,
+                                    tint = AccentAmber,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "OMDB API Key",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (currentOmdbKey == OmdbClient.DEFAULT_OMDB_KEY) {
+                                        "Default Community Key ($currentOmdbKey)"
+                                    } else {
+                                        "Custom Key (••••${currentOmdbKey.takeLast(4)})"
+                                    },
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono
+                                )
+                            }
                         }
+
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit OMDB Key",
-                            tint = TextSecondary,
+                            tint = TextTertiary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
 
-                    InsetGlassDivider(startIndent = 56.dp)
+                    InsetGlassDivider(startIndent = 62.dp)
 
-                    // Row 2: OMDB Metadata Cache
+                    // OMDB Posters & Info Cache
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -613,14 +843,46 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SettingsRow(
-                            icon = Icons.Default.Movie,
-                            iconTint = StreamerOrange,
-                            title = "OMDB Posters & Info Cache",
-                            subtitle = "${cachedOmdbItems.size} titles cached in SQLite"
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AccentViolet.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Movie,
+                                    contentDescription = null,
+                                    tint = AccentViolet,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "OMDB Posters & Info Cache",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "${cachedOmdbItems.size} titles cached in SQLite",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono
+                                )
+                            }
+                        }
+
                         if (cachedOmdbItems.isNotEmpty()) {
-                            TextButton(
+                            GlassButton(
+                                text = "Clear",
                                 onClick = {
                                     scope.launch(Dispatchers.IO) {
                                         omdbDb.clear()
@@ -628,32 +890,57 @@ fun SettingsScreen(
                                             AaxionToast.show(context, "OMDB cache cleared")
                                         }
                                     }
-                                }
-                            ) {
-                                Text("CLEAR", color = StreamerOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
+                                },
+                                cornerRadius = 10.dp,
+                                accentColor = AccentViolet
+                            )
                         }
                     }
 
-                    InsetGlassDivider(startIndent = 56.dp)
+                    InsetGlassDivider(startIndent = 62.dp)
 
-                    // Row 3: Designated Directories
+                    // Designated Media Directories
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SettingsRow(
-                            icon = Icons.Default.FolderSpecial,
-                            iconTint = StreamerPurple,
-                            title = "Designated Media Directories",
-                            subtitle = if (designatedDirs.isEmpty()) "No directories designated" else "${designatedDirs.size} active designations"
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(AccentViolet.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FolderSpecial,
+                                contentDescription = null,
+                                tint = AccentViolet,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Designated Media Directories",
+                                color = TextPrimary,
+                                fontSize = 13.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (designatedDirs.isEmpty()) "No directories designated" else "${designatedDirs.size} active designations",
+                                color = TextSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = ModernSans
+                            )
+                        }
                     }
                 }
 
-                // SECTION: Account
+                // 5. SECTION: ACCOUNT / TERMINATE
                 SettingsSectionHeader("ACCOUNT")
                 InsetGroupedGlassCard(accentHighlight = AaxionDanger) {
                     Row(
@@ -667,7 +954,7 @@ fun SettingsScreen(
                             imageVector = Icons.AutoMirrored.Filled.Logout,
                             contentDescription = null,
                             tint = AaxionDanger,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
@@ -675,18 +962,21 @@ fun SettingsScreen(
                                 text = "Sign Out & Terminate Session",
                                 color = AaxionDanger,
                                 fontSize = 13.sp,
+                                fontFamily = ModernSans,
                                 fontWeight = FontWeight.Bold
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Clears master token, access token, and cache",
+                                text = "Clears master token, access token, and local cache",
                                 color = TextTertiary,
-                                fontSize = 11.sp
+                                fontSize = 11.sp,
+                                fontFamily = ModernSans
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(80.dp))
             }
         }
     }
@@ -704,29 +994,37 @@ fun SettingsScreen(
 
         GlassDialog(
             onDismissRequest = { showApiKeyDialog = false },
-            accentHighlight = accentColor
+            accentHighlight = AccentAmber
         ) {
-            Text("OMDB API Key", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(
+                "OMDB API Key",
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                fontFamily = ModernSans
+            )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 "Used to automatically fetch high-res posters, IMDb ratings, and movie synopsis. You can get a free personal key at omdbapi.com/apikey.aspx",
                 color = TextTertiary,
                 fontSize = 12.sp,
+                fontFamily = ModernSans,
                 lineHeight = 16.sp
             )
             Spacer(modifier = Modifier.height(14.dp))
             OutlinedTextField(
                 value = keyInput,
                 onValueChange = { keyInput = it },
-                label = { Text("API Key") },
+                label = { Text("API Key", fontFamily = ModernSans) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = accentColor,
-                    unfocusedBorderColor = AaxionBorder,
+                    focusedBorderColor = AccentAmber,
+                    unfocusedBorderColor = HairlineBorder,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
-                    focusedLabelColor = accentColor,
+                    focusedLabelColor = AccentAmber,
                     unfocusedLabelColor = TextTertiary
                 )
             )
@@ -745,7 +1043,7 @@ fun SettingsScreen(
                         AaxionToast.show(context, "Reset to default OMDB key")
                     }
                 ) {
-                    Text("USE DEFAULT", color = TextSecondary, fontSize = 12.sp)
+                    Text("USE DEFAULT", color = TextSecondary, fontSize = 12.sp, fontFamily = ModernSans)
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 GlassButton(
@@ -761,7 +1059,7 @@ fun SettingsScreen(
                             AaxionToast.show(context, "Key cannot be empty")
                         }
                     },
-                    accentColor = accentColor
+                    accentColor = AccentAmber
                 )
             }
         }
@@ -772,52 +1070,11 @@ fun SettingsScreen(
 private fun SettingsSectionHeader(text: String) {
     Text(
         text = text,
-        color = TextSecondary,
+        color = TextTertiary,
         fontSize = 12.sp,
+        fontFamily = JetBrainsMono,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(start = 16.dp, bottom = 6.dp)
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)
     )
-}
-
-@Composable
-private fun SettingsRow(
-    icon: ImageVector,
-    iconTint: Color,
-    title: String,
-    subtitle: String
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(iconTint.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column {
-            Text(
-                text = title,
-                color = TextPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = subtitle,
-                color = TextTertiary,
-                fontSize = 11.sp
-            )
-        }
-    }
 }

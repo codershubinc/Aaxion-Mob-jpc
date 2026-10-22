@@ -26,7 +26,8 @@ object DownloadHelper {
         context: Context,
         downloadUrl: String,
         fileName: String,
-        token: String? = null
+        token: String? = null,
+        showToast: Boolean = true
     ): Long {
         try {
             val parsedUri = Uri.parse(downloadUrl)
@@ -48,15 +49,42 @@ object DownloadHelper {
             val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val downloadId = manager.enqueue(request)
 
-            AaxionToast.show(context, "Download started: $fileName")
+            if (showToast) {
+                AaxionToast.show(context, "Download started: $fileName")
+            }
             registerCompletionReceiverIfNeeded(context.applicationContext)
             return downloadId
         } catch (e: Exception) {
             // Fallback to browser download intent if DownloadManager fails or is disabled
-            AaxionToast.show(context, "Starting via browser...")
+            if (showToast) {
+                AaxionToast.show(context, "Starting via browser...")
+            }
             IntentUtils.launchDownloadIntent(context, downloadUrl)
             return -1L
         }
+    }
+
+    /**
+     * Enqueues multiple file downloads in batch using system DownloadManager.
+     * Displays a single consolidated toast message.
+     */
+    fun enqueueBatchDownload(
+        context: Context,
+        items: List<Pair<String, String>>,
+        token: String? = null
+    ): Int {
+        if (items.isEmpty()) return 0
+        var successCount = 0
+        for ((downloadUrl, fileName) in items) {
+            val id = enqueueDownload(context, downloadUrl, fileName, token, showToast = false)
+            if (id != -1L) successCount++
+        }
+        if (successCount > 0) {
+            AaxionToast.show(context, "Started downloading $successCount file${if (successCount > 1) "s" else ""}")
+        } else {
+            AaxionToast.show(context, "Failed to start downloads")
+        }
+        return successCount
     }
 
     private fun registerCompletionReceiverIfNeeded(context: Context) {

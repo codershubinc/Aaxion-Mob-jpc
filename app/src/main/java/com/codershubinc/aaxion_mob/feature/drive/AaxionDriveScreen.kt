@@ -64,6 +64,8 @@ import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_mob.core.network.Fetcher
+import com.codershubinc.aaxion_mob.core.network.NetworkManager
+import com.codershubinc.aaxion_mob.core.network.ConnectionStatus
 import com.codershubinc.aaxion_mob.core.network.ServerPingHelper
 import com.codershubinc.aaxion_mob.core.util.IntentUtils
 import com.codershubinc.aaxion_mob.feature.settings.SettingsScreen
@@ -116,91 +118,35 @@ fun AaxionDriveScreen(
     val playerManager = remember { MediaPlayerManager.getInstance(context) }
     val playerState by playerManager.state.collectAsState()
 
-    // Live server ping and latency
-    var serverLatencyMs by remember { mutableStateOf<Long?>(null) }
-    var isServerOnline by remember { mutableStateOf<Boolean?>(null) }
-    var isLocalConnection by remember { mutableStateOf(true) }
-    var activeServerUri by remember(serverUri) { mutableStateOf(serverUri) }
+    // Live server ping and latency managed centrally by NetworkManager
+    val networkManager = remember(context) { NetworkManager.getInstance(context) }
+    val connectionStatus by networkManager.connectionStatus.collectAsState()
+    val managedActiveUri by networkManager.activeServerUri.collectAsState()
+    val managedLatency by networkManager.currentLatencyMs.collectAsState()
 
-    LaunchedEffect(serverUri) {
-        if (serverUri.isNotBlank()) {
-            activeServerUri = serverUri
+    val isServerOnline = remember(connectionStatus) {
+        when (connectionStatus) {
+            ConnectionStatus.ONLINE_LOCAL, ConnectionStatus.ONLINE_TUNNEL -> true
+            ConnectionStatus.OFFLINE -> false
+            ConnectionStatus.CHECKING -> null
         }
     }
+    val activeServerUri = managedActiveUri.ifBlank { serverUri }
+    val isLocalConnection = remember(connectionStatus, activeServerUri) {
+        if (connectionStatus == ConnectionStatus.ONLINE_LOCAL) true
+        else if (connectionStatus == ConnectionStatus.ONLINE_TUNNEL) false
+        else networkManager.isLocalConnection(activeServerUri)
+    }
+    val serverLatencyMs = managedLatency
 
-    // Intercept system Back button: Close player if expanded, close sidebar drawer, clear active search, return to Drive tab, or navigate back in dir tree
-    BackHandler(
-        enabled = playerState.isExpanded ||
-                (isSidebarVisible && !isDesktop) ||
-                viewModel.searchQuery.isNotBlank() ||
-                (currentTab == 1 && viewModel.canNavigateUp) ||
-                currentTab != 0
-    ) {
-        if (playerState.isExpanded) {
-            playerManager.setExpanded(false)
-        } else if (isSidebarVisible && !isDesktop) {
-            isSidebarVisible = false
-        } else if (viewModel.searchQuery.isNotBlank()) {
-            viewModel.searchQuery = ""
-        } else if (currentTab == 1 && viewModel.canNavigateUp) {
-            viewModel.navigateUp(activeServerUri, effectiveToken, tokenManager = tokenManager)
-        } else if (currentTab != 0) {
-            currentTab = 0
-        }
+    // Sync discovered LAN endpoints with NetworkManager
+    LaunchedEffect(discoveredUris) {
+        discoveredUris.forEach { networkManager.addDiscoveredUri(it) }
     }
 
-    LaunchedEffect(prioritizedServerUris, discoveredUris, tunnelUri) {
-        while (isActive) {
-            var found = false
-            // 1. Try Prioritized URIs in order
-            for (uri in prioritizedServerUris) {
-                if (uri.isBlank()) continue
-                val lat = ServerPingHelper.pingServer(uri = uri)
-                if (lat != null) {
-                    isServerOnline = true
-                    isLocalConnection = true
-                    serverLatencyMs = lat
-                    activeServerUri = uri
-                    found = true
-                    break
-                }
-            }
-
-            // 2. Try Discovered URIs
-            if (!found) {
-                val remainingUris = discoveredUris.filter { !prioritizedServerUris.contains(it) && it.isNotBlank() }
-                for (uri in remainingUris) {
-                    val lat = ServerPingHelper.pingServer(uri = uri)
-                    if (lat != null) {
-                        isServerOnline = true
-                        isLocalConnection = true
-                        serverLatencyMs = lat
-                        activeServerUri = uri
-                        found = true
-                        break
-                    }
-                }
-            }
-
-            // 3. Try Tunnel URI
-            if (!found && !tunnelUri.isNullOrBlank()) {
-                val lat = ServerPingHelper.pingServer(uri = tunnelUri!!)
-                if (lat != null) {
-                    isServerOnline = true
-                    isLocalConnection = false
-                    serverLatencyMs = lat
-                    activeServerUri = tunnelUri
-                    found = true
-                }
-            }
-
-            if (!found) {
-                isServerOnline = false
-                serverLatencyMs = null
-            }
-
-            delay(8000L)
-        }
+    // Start background network monitoring with zero-latency Wi-Fi/Cellular failover
+    LaunchedEffect(Unit) {
+        networkManager.startMonitoring(this)
     }
 
     // Initial load
@@ -310,25 +256,25 @@ fun AaxionDriveScreen(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
-                    val dockShape = RoundedCornerShape(28.dp)
+                    val dockShape = RoundedCornerShape(32.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .height(64.dp)
                             .clip(dockShape)
-                            .background(GlassBrushes.glassSurface())
+                            .background(Color(0xFF121721).copy(alpha = 0.88f))
                             .border(
-                                width = 0.8.dp,
-                                brush = GlassBrushes.specularBorder(accentColor),
+                                width = 1.dp,
+                                brush = GlassBrushes.specularBorder(),
                                 shape = dockShape
                             )
                     ) {
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(62.dp)
-                                .padding(horizontal = 8.dp),
+                                .fillMaxSize()
+                                .padding(horizontal = 6.dp),
                             horizontalArrangement = Arrangement.SpaceAround,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -342,7 +288,13 @@ fun AaxionDriveScreen(
 
                             tabs.forEach { (title, icon, index) ->
                                 val isSelected = currentTab == index
-                                val tabColor = if (index == 2) StreamerGreen else accentColor
+                                val tabColor = when (index) {
+                                    0 -> AccentPrimary
+                                    1 -> AccentPrimary
+                                    2 -> AccentEmerald
+                                    3 -> AccentViolet
+                                    else -> accentColor
+                                }
 
                                 val scale by animateFloatAsState(
                                     targetValue = if (isSelected) 1.05f else 1f,
@@ -354,7 +306,7 @@ fun AaxionDriveScreen(
                                 )
 
                                 val pillAlpha by animateFloatAsState(
-                                    targetValue = if (isSelected) 0.16f else 0f,
+                                    targetValue = if (isSelected) 0.15f else 0f,
                                     animationSpec = spring(
                                         dampingRatio = Spring.DampingRatioNoBouncy,
                                         stiffness = Spring.StiffnessMediumLow
@@ -365,12 +317,12 @@ fun AaxionDriveScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .padding(vertical = 6.dp, horizontal = 4.dp)
+                                        .padding(vertical = 6.dp, horizontal = 2.dp)
                                         .graphicsLayer {
                                             scaleX = scale
                                             scaleY = scale
                                         }
-                                        .clip(RoundedCornerShape(18.dp))
+                                        .clip(RoundedCornerShape(CornerRadiusPill))
                                         .background(tabColor.copy(alpha = pillAlpha))
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
@@ -488,35 +440,37 @@ fun AaxionDriveScreen(
                 }
             }
         }
-        Sidebar(
-            isVisible = isSidebarVisible,
-            isDesktop = isDesktop,
-            serverUri = activeServerUri,
-            activeServerUri = activeServerUri,
-            effectiveToken = effectiveToken,
-            prioritizedServerUris = prioritizedServerUris,
-            currentTab = currentTab,
-            onTabSelected = { tab ->
-                currentTab = tab
-                if (!isDesktop) {
-                    isSidebarVisible = false
+        if (!isMobile) {
+            Sidebar(
+                isVisible = isSidebarVisible,
+                isDesktop = isDesktop,
+                serverUri = activeServerUri,
+                activeServerUri = activeServerUri,
+                effectiveToken = effectiveToken,
+                prioritizedServerUris = prioritizedServerUris,
+                currentTab = currentTab,
+                onTabSelected = { tab ->
+                    currentTab = tab
+                    if (!isDesktop) {
+                        isSidebarVisible = false
+                    }
+                },
+                onCloseSidebar = { isSidebarVisible = false },
+                onNavigateToConnectionManager = {
+                    if (!isDesktop) {
+                        isSidebarVisible = false
+                    }
+                    onNavigateToConnectionManager()
+                },
+                onSelectStorageDevice = { targetPath ->
+                    currentTab = 1
+                    if (!isDesktop) {
+                        isSidebarVisible = false
+                    }
+                    viewModel.navigateTo(activeServerUri, effectiveToken, targetPath, tokenManager = tokenManager)
                 }
-            },
-            onCloseSidebar = { isSidebarVisible = false },
-            onNavigateToConnectionManager = {
-                if (!isDesktop) {
-                    isSidebarVisible = false
-                }
-                onNavigateToConnectionManager()
-            },
-            onSelectStorageDevice = { targetPath ->
-                currentTab = 1
-                if (!isDesktop) {
-                    isSidebarVisible = false
-                }
-                viewModel.navigateTo(activeServerUri, effectiveToken, targetPath, tokenManager = tokenManager)
-            }
-        )
+            )
+        }
 
         // Mobile & collapsed floating upload status pill
         if (isMobile || !isSidebarVisible) {

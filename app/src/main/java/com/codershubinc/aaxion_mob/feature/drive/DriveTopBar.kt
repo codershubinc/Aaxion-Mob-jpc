@@ -47,6 +47,7 @@ fun DriveTopBar(
     isSidebarVisible: Boolean,
     onToggleSidebar: () -> Unit,
     onOpenConnectionManager: (() -> Unit)? = null,
+    onOpenVolumeSwitcher: (() -> Unit)? = null,
     onUploadClick: (() -> Unit)? = null,
     onCreateFolderClick: (() -> Unit)? = null,
     isTablet: Boolean,
@@ -72,26 +73,32 @@ fun DriveTopBar(
                 .statusBarsPadding()
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
-            // Row 1: Sidebar Toggle (if collapsed), Breadcrumb Navigation, Grid/List Toggle, and Connection Status
+            // Row 1: Quick Volume/Server Switcher, Breadcrumb Navigation, Action Icons & Connection Status
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // Show sidebar toggle button if sidebar is collapsed
-                if (!isSidebarVisible) {
-                    IconButton(
-                        onClick = onToggleSidebar,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = "Show Sidebar",
-                            tint = accentColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
+                // Top-left header action repurposed for quick server/volume switching
+                IconButton(
+                    onClick = {
+                        if (isTablet && isSidebarVisible) {
+                            onToggleSidebar()
+                        } else if (onOpenVolumeSwitcher != null) {
+                            onOpenVolumeSwitcher()
+                        } else {
+                            onOpenConnectionManager?.invoke()
+                        }
+                    },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isTablet && isSidebarVisible) Icons.Default.MenuOpen else Icons.Default.Dns,
+                        contentDescription = "Quick Server / Volume Switcher",
+                        tint = accentColor,
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
+                Spacer(modifier = Modifier.width(4.dp))
 
                 // Interactive Breadcrumbs taking the flexible center space
                 Box(modifier = Modifier.weight(1f)) {

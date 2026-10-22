@@ -9,6 +9,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -46,7 +47,9 @@ fun FileGridItem(
     baseUrl: String,
     token: String,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    isSelected: Boolean = false,
+    isSelectionMode: Boolean = false
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -109,24 +112,35 @@ fun FileGridItem(
     val hasOmdbPoster = isEligibleForPoster && omdbItem != null && omdbItem.hasPoster
     val seasonBadge = if (isEligibleForPoster) parsedMedia?.seasonEpisodeBadge else null
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val accentColor = LocalAccentColor.current
+    val selectionBg = if (isSelected) accentColor.copy(alpha = 0.16f) else Color.Transparent
+    val selectionBorder = if (isSelected) accentColor.copy(alpha = 0.65f) else Color.Transparent
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (onLongClick != null) {
-                        onLongClick()
-                    } else {
-                        showActionModal = true
-                    }
-                }
-            )
-            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(selectionBg)
+            .border(if (isSelected) 1.dp else 0.dp, selectionBorder, RoundedCornerShape(10.dp))
     ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (onLongClick != null) {
+                            onLongClick()
+                        } else {
+                            showActionModal = true
+                        }
+                    }
+                )
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+        ) {
         if (hasOmdbPoster) {
             // High-resolution OMDB 2:3 Movie / Series Poster Card
             Box(
@@ -335,7 +349,30 @@ fun FileGridItem(
         }
     }
 
-    if (showActionModal) {
+    if (isSelectionMode) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(5.dp)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(if (isSelected) accentColor else Color.Black.copy(alpha = 0.55f))
+                .border(1.dp, if (isSelected) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.45f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isSelected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Selected",
+                    tint = Color.Black,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+    }
+}
+
+if (showActionModal) {
         FileActionModal(
             file = file,
             baseUrl = baseUrl,

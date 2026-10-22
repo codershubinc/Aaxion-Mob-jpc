@@ -66,6 +66,9 @@ fun SyncDialogWindow(
         dialogWindow?.let { win ->
             if (clearDimBehind) {
                 win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            } else {
+                win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                win.setDimAmount(0.75f)
             }
             WindowCompat.setDecorFitsSystemWindows(win, false)
             val insetsController = WindowCompat.getInsetsController(win, win.decorView)

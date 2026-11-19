@@ -126,6 +126,10 @@ fun DriveFilesView(
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
     val currentDirType by viewModel.currentDirectoryMediaType.collectAsState()
+    val dirManager = androidx.compose.runtime.remember(context) { com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager.getInstance(context) }
+    val dirTypesMap by dirManager.directoryTypes.collectAsState()
+    val omdbDb = androidx.compose.runtime.remember(context) { com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb.getInstance(context) }
+    val omdbMap by omdbDb.cachedItems.collectAsState()
 
     // Sync directory media type when path changes
     androidx.compose.runtime.LaunchedEffect(viewModel.currentPath) {
@@ -242,7 +246,7 @@ fun DriveFilesView(
             } else if (isGridView) {
                 // 3-Column flagship grid on mobile (adaptive on tablet)
                 LazyVerticalGrid(
-                    columns = if (isTablet) GridCells.Adaptive(minSize = 110.dp) else GridCells.Fixed(3),
+                    columns = if (isTablet) GridCells.Adaptive(minSize = 136.dp) else GridCells.Fixed(3),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 96.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -260,6 +264,8 @@ fun DriveFilesView(
                             token = token,
                             isSelected = isSelected,
                             isSelectionMode = isSelectionMode.value,
+                            dirTypesMap = dirTypesMap,
+                            omdbMap = omdbMap,
                             onClick = {
                                 if (isSelectionMode.value) {
                                     if (isSelected) {
@@ -325,6 +331,8 @@ fun DriveFilesView(
                             token = token,
                             isSelected = isSelected,
                             isSelectionMode = isSelectionMode.value,
+                            dirTypesMap = dirTypesMap,
+                            omdbMap = omdbMap,
                             onClick = {
                                 if (isSelectionMode.value) {
                                     if (isSelected) {

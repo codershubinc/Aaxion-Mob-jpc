@@ -49,6 +49,7 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
 
     private val _cachedItems = MutableStateFlow<Map<String, OmdbMediaItem>>(emptyMap())
     val cachedItems: StateFlow<Map<String, OmdbMediaItem>> = _cachedItems.asStateFlow()
+    private val _byPathMap = java.util.concurrent.ConcurrentHashMap<String, OmdbMediaItem>()
 
     init {
         loadAllIntoMemory()
@@ -130,6 +131,9 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
                         lastUpdatedTs = c.getLong(luIdx)
                     )
                     map[key] = item
+                    if (item.rawPath.isNotBlank()) {
+                        _byPathMap[item.rawPath] = item
+                    }
                 }
             }
             _cachedItems.value = map
@@ -150,8 +154,8 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
     }
 
     fun getByPath(rawPath: String): OmdbMediaItem? {
-        val items = _cachedItems.value
-        return items.values.firstOrNull { it.rawPath == rawPath }
+        if (rawPath.isBlank()) return null
+        return _byPathMap[rawPath] ?: _cachedItems.value.values.firstOrNull { it.rawPath == rawPath }
     }
 
     /**
@@ -206,7 +210,11 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
                 SQLiteDatabase.CONFLICT_REPLACE
             )
             val updated = _cachedItems.value.toMutableMap()
-            updated[normalizedKey] = item.copy(queryKey = normalizedKey)
+            val savedItem = item.copy(queryKey = normalizedKey)
+            updated[normalizedKey] = savedItem
+            if (savedItem.rawPath.isNotBlank()) {
+                _byPathMap[savedItem.rawPath] = savedItem
+            }
             _cachedItems.value = updated
         } catch (_: Exception) {
         }

@@ -45,7 +45,9 @@ fun FileListItem(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     isSelected: Boolean = false,
-    isSelectionMode: Boolean = false
+    isSelectionMode: Boolean = false,
+    dirTypesMap: Map<String, com.codershubinc.aaxion_mob.core.media.DirectoryMediaType>? = null,
+    omdbMap: Map<String, com.codershubinc.aaxion_mob.core.data.OmdbMediaItem>? = null
 ) {
     val context = LocalContext.current
     val accentColor = LocalAccentColor.current
@@ -75,16 +77,16 @@ fun FileListItem(
     val fileStyle = resolveFileStyle(file)
 
     val dirManager = remember(context) { com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager.getInstance(context) }
-    val dirTypesMap by dirManager.directoryTypes.collectAsState()
-    val designatedType = remember(dirTypesMap, file.rawPath) {
+    val effectiveDirTypes = dirTypesMap ?: dirManager.directoryTypes.collectAsState().value
+    val designatedType = remember(effectiveDirTypes, file.rawPath, file.isDir) {
         if (file.isDir) dirManager.resolveDirectoryType(file.rawPath) else com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE
     }
-    val explicitType = remember(dirTypesMap, file.rawPath) {
+    val explicitType = remember(effectiveDirTypes, file.rawPath, file.isDir) {
         if (file.isDir) dirManager.getExplicitType(file.rawPath) else com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE
     }
 
     // Only parse media metadata for video files or TV Series folders (never for movie directories or generic folders)
-    val parsedMedia = remember(file.name, file.isDir, designatedType, explicitType) {
+    val parsedMedia = remember(file.name, file.isDir, file.isVideo, designatedType, explicitType) {
         when {
             file.isVideo -> com.codershubinc.aaxion_mob.core.media.MediaTitleParser.parse(
                 file.name,
@@ -97,8 +99,8 @@ fun FileListItem(
     }
 
     val omdbDb = remember(context) { com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb.getInstance(context) }
-    val omdbMap by omdbDb.cachedItems.collectAsState()
-    val omdbItem = remember(omdbMap, file.rawPath, parsedMedia) {
+    val effectiveOmdbMap = omdbMap ?: omdbDb.cachedItems.collectAsState().value
+    val omdbItem = remember(effectiveOmdbMap, file.rawPath, parsedMedia) {
         if (parsedMedia != null) omdbDb.getForMedia(parsedMedia, file.rawPath) else null
     }
 

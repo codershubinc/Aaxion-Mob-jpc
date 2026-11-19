@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_mob.feature.drive
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,6 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -77,7 +79,10 @@ fun TabletSidebarItem(
                     )
                 } else Modifier
             )
-            .clickable { onClick() }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = true, color = selectedColor)
+            ) { onClick() }
             .padding(horizontal = 10.dp, vertical = 7.dp)
     ) {
         Box(
@@ -318,7 +323,7 @@ fun BoxScope.Sidebar(
         AnimatedVisibility(
             visible = isVisible,
             enter = fadeIn(animationSpec = tween(150)),
-            exit = fadeOut(animationSpec = tween(150))
+            exit = fadeOut(animationSpec = tween(120, easing = FastOutLinearInEasing))
         ) {
             Box(
                 modifier = Modifier
@@ -341,8 +346,8 @@ fun BoxScope.Sidebar(
         ) + fadeIn(animationSpec = tween(150)),
         exit = slideOutHorizontally(
             targetOffsetX = { -it },
-            animationSpec = tween(durationMillis = 200)
-        ) + fadeOut(animationSpec = tween(150)),
+            animationSpec = tween(durationMillis = 150, easing = FastOutLinearInEasing)
+        ) + fadeOut(animationSpec = tween(120)),
         modifier = modifier.align(Alignment.CenterStart)
     ) {
         SidebarContent(

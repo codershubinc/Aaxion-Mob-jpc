@@ -78,7 +78,7 @@ fun ConnectionManagerScreen(
                     }
                 }
             }
-            delay(3000.milliseconds)
+            delay(30000.milliseconds)
         }
     }
 

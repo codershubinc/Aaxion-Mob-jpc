@@ -98,11 +98,12 @@ fun HomeScreen(
             onRefresh = { refreshTrigger++ }
         )
 
-        // 2. Hero Storage & Volume Telemetry Card
+        // 2. Hero Storage & Volume Telemetry Section
         StorageHeroCard(
             storageInfo = storageInfo,
             isLoading = isLoadingStorage,
             accentColor = accentColor,
+            isTablet = isTablet,
             onOpenStorageHub = onNavigateToStorage,
             onSelectMountPoint = { path -> onNavigateToDrive(path) }
         )

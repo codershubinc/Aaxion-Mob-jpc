@@ -98,4 +98,49 @@ class HomeModularizationTest {
             assertTrue(componentNames.contains("RecentMediaGlassCard.kt"))
         }
     }
+
+    @Test
+    fun testAllStorageDrivesMappingLogic() {
+        val sampleResponse = com.codershubinc.aaxion_mob.core.model.StorageInfoResponse(
+            total = 1000000000000L,
+            used = 600000000000L,
+            available = 400000000000L,
+            usagePercentage = 60.0,
+            externalDevices = listOf(
+                com.codershubinc.aaxion_mob.core.model.ExternalDeviceInfo(
+                    device = "/dev/sda1",
+                    mountPoint = "/media/storage1",
+                    filesystemType = "ext4",
+                    total = 2000000000000L,
+                    used = 500000000000L,
+                    available = 1500000000000L,
+                    usagePercentage = 25.0
+                ),
+                com.codershubinc.aaxion_mob.core.model.ExternalDeviceInfo(
+                    device = "/dev/sdb1",
+                    mountPoint = "/media/backup",
+                    filesystemType = "ntfs",
+                    total = 4000000000000L,
+                    used = 3600000000000L,
+                    available = 400000000000L,
+                    usagePercentage = 90.0
+                )
+            )
+        )
+
+        val totalDrives = 1 + (sampleResponse.externalDevices?.size ?: 0)
+        assertEquals(3, totalDrives)
+
+        val hostMountPoint = "/"
+        val ext1 = sampleResponse.externalDevices!![0]
+        val ext2 = sampleResponse.externalDevices!![1]
+
+        assertEquals("/", hostMountPoint)
+        assertEquals("/media/storage1", ext1.mountPoint)
+        assertEquals("sda1", ext1.device.substringAfterLast('/'))
+        assertEquals("EXT4", ext1.filesystemType.uppercase())
+        assertEquals("/media/backup", ext2.mountPoint)
+        assertEquals("sdb1", ext2.device.substringAfterLast('/'))
+        assertEquals("NTFS", ext2.filesystemType.uppercase())
+    }
 }

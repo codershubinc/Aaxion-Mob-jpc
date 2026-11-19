@@ -64,6 +64,7 @@ class NetworkManager private constructor(private val context: Context) {
 
     companion object {
         private const val TAG = "NetworkManager"
+        const val DEFAULT_PING_INTERVAL_MS = 30_000L // 30 seconds
 
         @Volatile
         private var instance: NetworkManager? = null
@@ -225,7 +226,7 @@ class NetworkManager private constructor(private val context: Context) {
      * Starts periodic ping monitoring and registers a system network callback
      * to trigger immediate zero-latency route failover on Wi-Fi/Cellular transitions.
      */
-    fun startMonitoring(scope: CoroutineScope, intervalMs: Long = 8000L) {
+    fun startMonitoring(scope: CoroutineScope, intervalMs: Long = DEFAULT_PING_INTERVAL_MS) {
         registerNetworkCallback(scope)
         periodicPingJob?.cancel()
         periodicPingJob = scope.launch(Dispatchers.IO) {

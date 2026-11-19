@@ -373,4 +373,9 @@ class NetworkArchitectureTest {
         assertTrue(statuses.contains(ConnectionStatus.OFFLINE))
         assertTrue(statuses.contains(ConnectionStatus.CHECKING))
     }
+
+    @Test
+    fun testDefaultPingIntervalIs30Seconds() {
+        assertEquals(30_000L, NetworkManager.DEFAULT_PING_INTERVAL_MS)
+    }
 }

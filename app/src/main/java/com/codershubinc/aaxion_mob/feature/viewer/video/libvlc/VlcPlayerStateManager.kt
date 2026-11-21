@@ -114,6 +114,11 @@ class VlcPlayerStateManager(
             file = currentFile,
             fallbackArtworkUrl = resolveArtworkCandidate()
         )
+        val dirManager = com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager.getInstance(context)
+        val dirType = dirManager.resolveDirectoryType(currentFile.rawPath)
+        val inCustomDir = dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES ||
+            dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES
+
         _uiState.update {
             it.copy(
                 title = initialCurated.title,
@@ -122,7 +127,8 @@ class VlcPlayerStateManager(
                 curatedPosterUrl = initialCurated.posterUrl,
                 omdbItem = initialCurated.omdbItem,
                 rawPath = currentFile.rawPath,
-                fileSize = currentFile.size
+                fileSize = currentFile.size,
+                isInCustomMediaDir = inCustomDir
             )
         }
 
@@ -561,6 +567,11 @@ class VlcPlayerStateManager(
                 fallbackArtworkUrl = resolveArtworkCandidate()
             )
 
+            val dirManager = com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager.getInstance(context)
+            val dirType = dirManager.resolveDirectoryType(newFile.rawPath)
+            val inCustomDir = dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES ||
+                dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES
+
             _uiState.update { current ->
                 current.copy(
                     title = curated.title,
@@ -578,6 +589,7 @@ class VlcPlayerStateManager(
                     errorMessage = null,
                     audioTracks = emptyList(),
                     subtitleTracks = emptyList(),
+                    isInCustomMediaDir = inCustomDir,
                     episodes = current.episodes.map { ep ->
                         ep.copy(isCurrent = ep.file.rawPath == newFile.rawPath)
                     }
@@ -671,11 +683,18 @@ class VlcPlayerStateManager(
 
             // 50% Watch Library auto-scrobble check
             if (!hasAutoScrobbledCurrentMedia && duration > 10_000L && currentMs >= (duration * 0.50f)) {
+                val dirManager = com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager.getInstance(context)
+                val dirType = dirManager.resolveDirectoryType(activeFile.rawPath)
+                val isInCustomDir = dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES ||
+                    dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES
+
                 val parsed = MediaTitleParser.parse(activeFile.name)
                 val omdb = _uiState.value.omdbItem
                 val isIgnored = _uiState.value.isNeverAddToWatchLibrary ||
                     WatchLibraryManager.isNeverAddToWatchLibrary(context, omdb?.imdbId, omdb?.title ?: parsed.cleanTitle)
-                if (!isIgnored && WatchLibraryManager.isAutoScrobbleEnabled(context) && WatchLibraryManager.getApiKey(context).isNotBlank()) {
+
+                // Only auto-scrobble if the video is inside a designated Movies/Series custom directory
+                if (isInCustomDir && !isIgnored && WatchLibraryManager.isAutoScrobbleEnabled(context) && WatchLibraryManager.getApiKey(context).isNotBlank()) {
                     hasAutoScrobbledCurrentMedia = true
                     scrobbleToWatchLibrary(isManual = false)
                 }
@@ -708,6 +727,11 @@ class VlcPlayerStateManager(
      * Checks whether the current media exists in the Watch Library backend, updating UI state.
      */
     fun checkWatchLibraryStatus(explicitImdbId: String? = null) {
+        val dirManager = com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager.getInstance(context)
+        val dirType = dirManager.resolveDirectoryType(currentFile.rawPath)
+        val inCustomDir = dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES ||
+            dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES
+
         val parsed = MediaTitleParser.parse(currentFile.name)
         val omdb = OmdbMetadataCacheDb.getInstance(context).getForMedia(parsed, currentFile.rawPath)
         val title = omdb?.title?.takeIf { it.isNotBlank() } ?: parsed.cleanTitle
@@ -716,7 +740,7 @@ class VlcPlayerStateManager(
             ?: parsed.cleanTitle
 
         val isIgnored = WatchLibraryManager.isNeverAddToWatchLibrary(context, identifier, title)
-        _uiState.update { it.copy(isNeverAddToWatchLibrary = isIgnored) }
+        _uiState.update { it.copy(isNeverAddToWatchLibrary = isIgnored, isInCustomMediaDir = inCustomDir) }
 
         val baseUrl = WatchLibraryManager.getBaseUrl(context)
         if (baseUrl.isBlank()) {

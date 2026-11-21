@@ -597,6 +597,7 @@ private fun WatchLibraryStatusPill(
                 }
                 else -> {
                     // NotInLibrary or Idle
+                    val isInCustomDir = state.isInCustomMediaDir
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -604,7 +605,7 @@ private fun WatchLibraryStatusPill(
                         Icon(
                             imageVector = Icons.Default.BookmarkAdd,
                             contentDescription = "Add to Watch Library",
-                            tint = AccentAmber,
+                            tint = if (isInCustomDir) AccentAmber else Color(0xFF90CAF9),
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
@@ -622,20 +623,24 @@ private fun WatchLibraryStatusPill(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(AccentAmber.copy(alpha = 0.20f))
-                                .border(0.5.dp, AccentAmber.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                .background(if (isInCustomDir) AccentAmber.copy(alpha = 0.20f) else Color(0xFF1E3A5F).copy(alpha = 0.55f))
+                                .border(
+                                    0.5.dp,
+                                    if (isInCustomDir) AccentAmber.copy(alpha = 0.55f) else Color(0xFF64B5F6).copy(alpha = 0.55f),
+                                    RoundedCornerShape(4.dp)
+                                )
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Text(
-                                text = "TO ADD",
-                                color = AccentAmber,
+                                text = if (isInCustomDir) "TO ADD" else "MANUAL",
+                                color = if (isInCustomDir) AccentAmber else Color(0xFF90CAF9),
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMono
                             )
                         }
                         Text(
-                            text = "Tap for info",
+                            text = if (isInCustomDir) "Tap for info" else "Add manually",
                             color = TextSecondary,
                             fontSize = 11.sp
                         )

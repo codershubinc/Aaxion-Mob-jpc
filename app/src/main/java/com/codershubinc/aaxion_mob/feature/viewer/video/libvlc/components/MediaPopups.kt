@@ -573,16 +573,24 @@ fun WatchLibraryPopupContent(
                                     color = TextSecondary,
                                     fontSize = 11.sp
                                 )
+
+                                if (!state.isInCustomMediaDir) {
+                                    Text(
+                                        text = "Folder is not designated as Movies/Series. Auto-scrobble is disabled.",
+                                        color = Color(0xFF90CAF9),
+                                        fontSize = 10.5.sp
+                                    )
+                                }
                             }
                         }
 
                         GlassButton(
-                            text = if (state.isScrobbling) "Adding..." else "+ Add to Watch Library",
+                            text = if (state.isScrobbling) "Adding..." else if (!state.isInCustomMediaDir) "+ Add Manually to Watch Library" else "+ Add to Watch Library",
                             onClick = onScrobble,
                             isLoading = state.isScrobbling,
                             enabled = !state.isScrobbling,
                             cornerRadius = 8.dp,
-                            accentColor = AccentAmber,
+                            accentColor = if (state.isInCustomMediaDir) AccentAmber else Color(0xFF1976D2),
                             modifier = Modifier.fillMaxWidth().height(36.dp)
                         )
                     }

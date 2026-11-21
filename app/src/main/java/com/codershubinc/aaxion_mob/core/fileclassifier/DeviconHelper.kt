@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob.ui.designsystem
+package com.codershubinc.aaxion_mob.core.fileclassifier
 
 import android.content.Context
 import coil.ImageLoader

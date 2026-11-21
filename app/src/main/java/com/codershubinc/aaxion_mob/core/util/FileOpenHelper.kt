@@ -23,70 +23,10 @@ object FileOpenHelper {
 
     /**
      * Resolves the MIME type for [fileName] using [MimeTypeMap] and comprehensive fallback mappings.
+     * Delegates to [com.codershubinc.aaxion_mob.core.fileclassifier.resolveMimeType].
      */
-    fun resolveMimeType(fileName: String): String {
-        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        if (ext.isBlank()) return "*/*"
-
-        // 1. Android system MimeTypeMap lookup
-        val systemMime = try {
-            MimeTypeMap.getSingleton()?.getMimeTypeFromExtension(ext)
-        } catch (_: Exception) {
-            null
-        }
-        if (!systemMime.isNullOrBlank()) return systemMime
-
-        // 2. Comprehensive fallback for Office, documents, archives, and binaries
-        return when (ext) {
-            // Word & Text Documents
-            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            "doc" -> "application/msword"
-            "odt" -> "application/vnd.oasis.opendocument.text"
-            "rtf" -> "application/rtf"
-            "txt", "log" -> "text/plain"
-            "md", "markdown" -> "text/markdown"
-            "csv" -> "text/csv"
-            "tsv" -> "text/tab-separated-values"
-
-            // Spreadsheets
-            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            "xls" -> "application/vnd.ms-excel"
-            "ods" -> "application/vnd.oasis.opendocument.spreadsheet"
-
-            // Presentations
-            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-            "ppt" -> "application/vnd.ms-powerpoint"
-            "odp" -> "application/vnd.oasis.opendocument.presentation"
-
-            // PDF & E-Books
-            "pdf" -> "application/pdf"
-            "epub" -> "application/epub+zip"
-            "mobi" -> "application/x-mobipocket-ebook"
-
-            // Packages & Archives
-            "apk" -> "application/vnd.android.package-archive"
-            "zip" -> "application/zip"
-            "rar" -> "application/x-rar-compressed"
-            "7z" -> "application/x-7z-compressed"
-            "tar" -> "application/x-tar"
-            "gz" -> "application/gzip"
-            "bz2" -> "application/x-bzip2"
-            "xz" -> "application/x-xz"
-            "iso" -> "application/x-iso9660-image"
-
-            // Web & markup
-            "html", "htm" -> "text/html"
-            "json" -> "application/json"
-            "xml" -> "application/xml"
-
-            // Audio & Video
-            "mp4", "mkv", "avi", "mov", "webm", "flv" -> "video/*"
-            "mp3", "flac", "wav", "m4a", "aac", "ogg", "opus" -> "audio/*"
-            "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg" -> "image/*"
-
-            else -> "*/*"
-        }
-    }
+    fun resolveMimeType(fileName: String): String =
+        com.codershubinc.aaxion_mob.core.fileclassifier.resolveMimeType(fileName)
 
     /**
      * Downloads or retrieves the cached local copy of [file].

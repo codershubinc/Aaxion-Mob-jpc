@@ -1,8 +1,6 @@
-package com.codershubinc.aaxion_mob.ui.designsystem
+package com.codershubinc.aaxion_mob.core.fileclassifier
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
+import android.webkit.MimeTypeMap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.automirrored.outlined.*
@@ -10,23 +8,14 @@ import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.times
-import coil.compose.SubcomposeAsyncImage
-import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.IconPackTheme
 import com.codershubinc.aaxion_mob.ui.theme.*
+import java.util.Locale
 
 // Top-level immutable file extension sets to avoid allocations during list rendering
 private val ARCHIVE_EXTS = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "iso", "xz", "zst", "dmg")
@@ -92,7 +81,7 @@ data class FileVisualStyle(
     val deviconUrl: String? = null
 )
 
-private fun brushForTint(tint: Color): Brush {
+fun brushForTint(tint: Color): Brush {
     return Brush.linearGradient(
         colors = listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.06f)),
         start = Offset.Zero,
@@ -101,28 +90,82 @@ private fun brushForTint(tint: Color): Brush {
 }
 
 /**
- * Resolves visual representation (icon glyph, tint, container brush, and badge)
- * based on file type, extension, active accent color, and chosen IconPackTheme.
- * Memoized across recompositions to eliminate allocations during fast scrolling.
+ * Resolves standard MIME type for a given filename based on system mapping
+ * with comprehensive fallback for Office documents, code files, archives, and multimedia.
  */
-@Composable
-fun resolveFileStyle(
-    file: FileItem,
-    accentColor: Color = LocalAccentColor.current,
-    iconPack: IconPackTheme = LocalIconPack.current
-): FileVisualStyle {
-    return remember(file.rawPath, file.isDir, accentColor, iconPack) {
-        computeFileStyle(file, accentColor, iconPack)
+fun resolveMimeType(fileName: String): String {
+    val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    if (ext.isEmpty()) return "*/*"
+
+    val systemMime = try {
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+    } catch (_: Exception) {
+        null
+    }
+    if (!systemMime.isNullOrBlank()) return systemMime
+
+    return when (ext) {
+        // Word & Text Documents
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "doc" -> "application/msword"
+        "odt" -> "application/vnd.oasis.opendocument.text"
+        "rtf" -> "application/rtf"
+        "txt", "log" -> "text/plain"
+        "md", "markdown" -> "text/markdown"
+        "csv" -> "text/csv"
+        "tsv" -> "text/tab-separated-values"
+
+        // Spreadsheets
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "xls" -> "application/vnd.ms-excel"
+        "ods" -> "application/vnd.oasis.opendocument.spreadsheet"
+
+        // Presentations
+        "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "ppt" -> "application/vnd.ms-powerpoint"
+        "odp" -> "application/vnd.oasis.opendocument.presentation"
+
+        // PDF & E-Books
+        "pdf" -> "application/pdf"
+        "epub" -> "application/epub+zip"
+        "mobi" -> "application/x-mobipocket-ebook"
+
+        // Packages & Archives
+        "apk" -> "application/vnd.android.package-archive"
+        "zip" -> "application/zip"
+        "rar" -> "application/x-rar-compressed"
+        "7z" -> "application/x-7z-compressed"
+        "tar" -> "application/x-tar"
+        "gz" -> "application/gzip"
+        "bz2" -> "application/x-bzip2"
+        "xz" -> "application/x-xz"
+        "iso" -> "application/x-iso9660-image"
+
+        // Web & markup
+        "html", "htm" -> "text/html"
+        "json" -> "application/json"
+        "xml" -> "application/xml"
+
+        // Audio & Video
+        "mp4", "mkv", "avi", "mov", "webm", "flv" -> "video/*"
+        "mp3", "flac", "wav", "m4a", "aac", "ogg", "opus" -> "audio/*"
+        "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg" -> "image/*"
+
+        else -> "*/*"
     }
 }
 
-internal fun computeFileStyle(
+/**
+ * Computes visual classification attributes (icon glyph, tint, container brush, and badge)
+ * based on file type, extension, active accent color, and chosen IconPackTheme.
+ */
+fun computeFileStyle(
     file: FileItem,
     accentColor: Color,
     iconPack: IconPackTheme
 ): FileVisualStyle {
-    val ext = file.extension.lowercase(java.util.Locale.ROOT)
-    val lowerName = file.name.lowercase(java.util.Locale.ROOT)
+    val ext = file.extension.lowercase(Locale.ROOT)
+    val lowerName = file.name.lowercase(Locale.ROOT)
     val isDotCode = lowerName.startsWith('.') && (lowerName.endsWith("rc") || lowerName.endsWith("profile") || lowerName in setOf(".gitignore", ".gitattributes", ".gitmodules", ".env", ".editorconfig", ".prettierrc", ".eslintrc", ".npmrc", ".dockerignore"))
     val isCode = ext in CODE_EXTS || lowerName in KNOWN_CODE_FILENAMES || isDotCode
     val isMarkdown = ext in setOf("md", "markdown") || lowerName.startsWith("readme")
@@ -420,82 +463,6 @@ fun IconPackTheme.previewFolderIcon(): ImageVector = when (this) {
 }
 
 /**
- * Renders the file or directory iconography.
- * For directories with emblems (e.g. Downloads, Series, Pictures, Videos), it renders an authentic
- * folder icon silhouette with the specific category emblem centered on its front flap.
- */
-@Composable
-fun FileVisualIcon(
-    fileStyle: FileVisualStyle,
-    iconSize: Dp,
-    modifier: Modifier = Modifier
-) {
-    if (fileStyle.isFolder && fileStyle.folderEmblem != null) {
-        val currentIconPack = LocalIconPack.current
-        val emblemSize = if (currentIconPack == IconPackTheme.OUTLINE) iconSize * 0.38f else iconSize * 0.44f
-        val emblemOffsetY = iconSize * 0.08f
-        val emblemColor = when (currentIconPack) {
-            IconPackTheme.OUTLINE -> fileStyle.tint
-            else -> Color(0xFF0B0B0F).copy(alpha = 0.88f)
-        }
-
-        Box(
-            modifier = modifier.size(iconSize),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = fileStyle.icon,
-                contentDescription = null,
-                modifier = Modifier.size(iconSize),
-                tint = fileStyle.tint
-            )
-            Icon(
-                imageVector = fileStyle.folderEmblem,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(emblemSize)
-                    .offset(y = emblemOffsetY),
-                tint = emblemColor
-            )
-        }
-    } else if (fileStyle.deviconUrl != null) {
-        val context = LocalContext.current
-        SubcomposeAsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(fileStyle.deviconUrl)
-                .crossfade(true)
-                .build(),
-            imageLoader = DeviconHelper.getImageLoader(context),
-            contentDescription = null,
-            modifier = modifier.size(iconSize),
-            loading = {
-                Icon(
-                    imageVector = fileStyle.icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(iconSize),
-                    tint = fileStyle.tint
-                )
-            },
-            error = {
-                Icon(
-                    imageVector = fileStyle.icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(iconSize),
-                    tint = fileStyle.tint
-                )
-            }
-        )
-    } else {
-        Icon(
-            imageVector = fileStyle.icon,
-            contentDescription = null,
-            modifier = modifier.size(iconSize),
-            tint = fileStyle.tint
-        )
-    }
-}
-
-/**
  * Checks directory names and resolves special folder iconography, emblems, and accent tints.
  * Ensures directories always retain an authentic folder silhouette.
  */
@@ -505,7 +472,7 @@ private fun resolveDirectoryStyle(
     iconPack: IconPackTheme
 ): FileVisualStyle {
     val rawName = file.name.trim()
-    val cleanName = rawName.lowercase(java.util.Locale.ROOT)
+    val cleanName = rawName.lowercase(Locale.ROOT)
     val genericFolderIcon = iconPack.previewFolderIcon()
     val defaultFolderTint = if (iconPack == IconPackTheme.CYBER_NEON) Color(0xFF38BDF8) else accentColor
 
@@ -812,4 +779,17 @@ private fun resolveDirectoryStyle(
         folderEmblem = folderEmblem,
         isFolder = true
     )
+}
+
+/**
+ * Singleton gateway for file classification and MIME type resolution.
+ */
+object FileStyleResolver {
+    fun computeFileStyle(
+        file: FileItem,
+        accentColor: Color,
+        iconPack: IconPackTheme
+    ): FileVisualStyle = com.codershubinc.aaxion_mob.core.fileclassifier.computeFileStyle(file, accentColor, iconPack)
+
+    fun resolveMimeType(fileName: String): String = com.codershubinc.aaxion_mob.core.fileclassifier.resolveMimeType(fileName)
 }

@@ -30,10 +30,10 @@ import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
 import com.codershubinc.aaxion_mob.core.network.buildThumbUrl
-import com.codershubinc.aaxion_mob.core.util.IntentUtils
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionCard
-import com.codershubinc.aaxion_mob.ui.designsystem.FileVisualIcon
-import com.codershubinc.aaxion_mob.ui.designsystem.resolveFileStyle
+import com.codershubinc.aaxion_mob.ui.designsystem.components.FileVisualIcon
+import com.codershubinc.aaxion_mob.ui.designsystem.components.resolveFileStyle
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

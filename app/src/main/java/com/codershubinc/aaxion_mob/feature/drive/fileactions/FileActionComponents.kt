@@ -32,10 +32,10 @@ import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.core.media.ParsedMediaInfo
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.buildImageViewUrl
-import com.codershubinc.aaxion_mob.core.util.IntentUtils
-import com.codershubinc.aaxion_mob.ui.designsystem.FileVisualStyle
-import com.codershubinc.aaxion_mob.ui.designsystem.FileVisualIcon
+import com.codershubinc.aaxion_mob.core.fileclassifier.FileVisualStyle
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
+import com.codershubinc.aaxion_mob.ui.designsystem.components.FileVisualIcon
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 @Composable

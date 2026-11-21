@@ -3,7 +3,7 @@ package com.codershubinc.aaxion_mob
 import androidx.compose.ui.graphics.Color
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.IconPackTheme
-import com.codershubinc.aaxion_mob.ui.designsystem.computeFileStyle
+import com.codershubinc.aaxion_mob.core.fileclassifier.computeFileStyle
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

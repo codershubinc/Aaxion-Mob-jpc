@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,14 +46,19 @@ fun VideoTopBar(
     onTitleClick: () -> Unit = {},
     onScrobbleClick: () -> Unit = {},
     onToggleNeverAdd: (Boolean) -> Unit = {},
+    onPopupActiveChanged: (Boolean) -> Unit = {},
     accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
     var showTitlePopup by remember { mutableStateOf(false) }
     var showWlPopup by remember { mutableStateOf(false) }
 
+    LaunchedEffect(showTitlePopup, showWlPopup) {
+        onPopupActiveChanged(showTitlePopup || showWlPopup)
+    }
+
     LaunchedEffect(state.areControlsVisible) {
-        if (!state.areControlsVisible) {
+        if (!state.areControlsVisible && !showTitlePopup && !showWlPopup) {
             showTitlePopup = false
             showWlPopup = false
         }
@@ -93,10 +99,15 @@ fun VideoTopBar(
 
                 Spacer(modifier = Modifier.width(10.dp))
 
+                var titlePillHeightPx by remember { mutableIntStateOf(0) }
                 Box(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .clip(RoundedCornerShape(12.dp))
+                        .onSizeChanged { titlePillHeightPx = it.height }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
@@ -192,13 +203,15 @@ fun VideoTopBar(
                                 )
                             }
                         }
+                        }
                     }
 
-                    // Anchored Title Popup directly below Title Pill
+                    // Anchored Title Popup directly below Title Pill with comfortable spacing
                     if (showTitlePopup) {
+                        val spacingPx = with(LocalDensity.current) { 10.dp.roundToPx() }
                         Popup(
                             alignment = Alignment.TopStart,
-                            offset = IntOffset(x = 0, y = with(LocalDensity.current) { 50.dp.roundToPx() }),
+                            offset = IntOffset(x = 0, y = titlePillHeightPx + spacingPx),
                             onDismissRequest = { showTitlePopup = false },
                             properties = PopupProperties(
                                 focusable = true,
@@ -218,7 +231,8 @@ fun VideoTopBar(
                 // Watch Library Pill with Anchored Popup directly below it (styled identically to Title Pill)
                 if (state.watchLibraryStatus !is WatchLibraryMediaStatus.Unconfigured) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    Box {
+                    var wlPillHeightPx by remember { mutableIntStateOf(0) }
+                    Box(modifier = Modifier.onSizeChanged { wlPillHeightPx = it.height }) {
                         WatchLibraryStatusPill(
                             state = state,
                             onClick = {
@@ -228,11 +242,12 @@ fun VideoTopBar(
                             accentColor = accentColor
                         )
 
-                        // Anchored Watch Library Popup directly below WL Pill
+                        // Anchored Watch Library Popup directly below WL Pill with comfortable spacing
                         if (showWlPopup) {
+                            val spacingPx = with(LocalDensity.current) { 10.dp.roundToPx() }
                             Popup(
                                 alignment = Alignment.TopStart,
-                                offset = IntOffset(x = 0, y = with(LocalDensity.current) { 50.dp.roundToPx() }),
+                                offset = IntOffset(x = 0, y = wlPillHeightPx + spacingPx),
                                 onDismissRequest = { showWlPopup = false },
                                 properties = PopupProperties(
                                     focusable = true,

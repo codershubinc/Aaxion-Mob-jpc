@@ -306,6 +306,7 @@ fun FullScreenVideoPlayer(
                         onOpenEpisodesClick = { showEpisodesSheet = true },
                         onScrobbleClick = { stateManager.scrobbleToWatchLibrary(isManual = true) },
                         onToggleNeverAdd = { neverAdd -> stateManager.toggleNeverAddToWatchLibrary(neverAdd) },
+                        onPopupActiveChanged = { active -> stateManager.setPopupActive(active) },
                         accentColor = accentColor,
                         modifier = Modifier.align(Alignment.TopCenter)
                     )

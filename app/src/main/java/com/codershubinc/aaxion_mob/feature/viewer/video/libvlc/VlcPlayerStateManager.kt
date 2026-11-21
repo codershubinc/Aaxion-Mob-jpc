@@ -72,6 +72,17 @@ class VlcPlayerStateManager(
 
     private val handler: VlcPlayerHandler = VlcPlayerHandler(context, this)
     private var controlsHideJob: Job? = null
+    private var isPopupActive: Boolean = false
+
+    fun setPopupActive(active: Boolean) {
+        isPopupActive = active
+        if (active) {
+            controlsHideJob?.cancel()
+            _uiState.update { it.copy(areControlsVisible = true) }
+        } else {
+            scheduleControlsAutoHide()
+        }
+    }
     private var gestureHideJob: Job? = null
     private var skipBadgeJob: Job? = null
     private var lastRecordedProgressMs: Long = 0L
@@ -622,9 +633,10 @@ class VlcPlayerStateManager(
 
     private fun scheduleControlsAutoHide() {
         controlsHideJob?.cancel()
+        if (isPopupActive) return
         controlsHideJob = scope.launch {
             delay(4000)
-            if (_uiState.value.isPlaying) {
+            if (_uiState.value.isPlaying && !isPopupActive) {
                 _uiState.update { it.copy(areControlsVisible = false) }
             }
         }
@@ -632,7 +644,9 @@ class VlcPlayerStateManager(
 
     fun resetControlsTimer() {
         _uiState.update { it.copy(areControlsVisible = true) }
-        scheduleControlsAutoHide()
+        if (!isPopupActive) {
+            scheduleControlsAutoHide()
+        }
     }
 
     private fun scheduleGestureAutoHide() {

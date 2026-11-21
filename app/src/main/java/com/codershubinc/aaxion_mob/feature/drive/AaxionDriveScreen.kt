@@ -67,7 +67,7 @@ import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.NetworkManager
 import com.codershubinc.aaxion_mob.core.network.ConnectionStatus
 import com.codershubinc.aaxion_mob.core.network.ServerPingHelper
-import com.codershubinc.aaxion_mob.core.util.IntentUtils
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.feature.settings.SettingsScreen
 import com.codershubinc.aaxion_mob.feature.music.MusicView
 import com.codershubinc.aaxion_mob.feature.home.HomeScreen
@@ -189,12 +189,10 @@ fun AaxionDriveScreen(
                             serverLatencyMs = serverLatencyMs,
                             isTablet = true
                         )
-                        1 -> DriveFilesView(
+                        1 -> DriveScreen(
                             serverUri = activeServerUri,
                             token = effectiveToken,
                             viewModel = viewModel,
-                            isGridView = isGridView,
-                            onToggleView = { isGridView = !isGridView },
                             isSidebarVisible = isSidebarVisible,
                             onToggleSidebar = { isSidebarVisible = !isSidebarVisible },
                             onOpenSettings = {
@@ -381,12 +379,10 @@ fun AaxionDriveScreen(
                             serverLatencyMs = serverLatencyMs,
                             isTablet = false
                         )
-                        1 -> DriveFilesView(
+                        1 -> DriveScreen(
                             serverUri = activeServerUri,
                             token = effectiveToken,
                             viewModel = viewModel,
-                            isGridView = isGridView,
-                            onToggleView = { isGridView = !isGridView },
                             isSidebarVisible = isSidebarVisible,
                             onToggleSidebar = { isSidebarVisible = !isSidebarVisible },
                             onOpenSettings = {

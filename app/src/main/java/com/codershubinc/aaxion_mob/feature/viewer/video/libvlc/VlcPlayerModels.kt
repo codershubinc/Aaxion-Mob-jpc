@@ -124,6 +124,7 @@ data class VlcPlayerState(
     val directoryName: String = "",
     val isLoadingEpisodes: Boolean = false,
     val watchLibraryStatus: WatchLibraryMediaStatus = WatchLibraryMediaStatus.Idle,
+    val isNeverAddToWatchLibrary: Boolean = false,
     val isScrobbling: Boolean = false
 ) {
     val progressFraction: Float

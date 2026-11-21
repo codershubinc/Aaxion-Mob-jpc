@@ -1070,6 +1070,64 @@ fun SettingsScreen(
                         )
                     }
 
+                    // Ignored Titles (Never Add to Watch Library)
+                    var ignoredCount by remember { mutableIntStateOf(WatchLibraryManager.getIgnoredCount(context)) }
+                    if (ignoredCount > 0) {
+                        InsetGlassDivider(startIndent = 62.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                GlassPillIconButton(
+                                    onClick = {},
+                                    icon = Icons.Default.Block,
+                                    contentDescription = null,
+                                    size = 32.dp,
+                                    iconSize = 16.dp,
+                                    tint = Color(0xFFEF5350)
+                                )
+                                Column {
+                                    Text(
+                                        text = "Excluded Titles",
+                                        color = Color.White,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        fontFamily = ModernSans
+                                    )
+                                    Text(
+                                        text = "$ignoredCount title(s) set to never add",
+                                        color = TextSecondary,
+                                        fontSize = 11.sp,
+                                        fontFamily = ModernSans
+                                    )
+                                }
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    WatchLibraryManager.clearAllIgnored(context)
+                                    ignoredCount = 0
+                                    AaxionToast.show(context, "Cleared excluded titles")
+                                }
+                            ) {
+                                Text(
+                                    text = "Reset",
+                                    color = Color(0xFFEF5350),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
                     InsetGlassDivider(startIndent = 62.dp)
 
                     // OMDB API Key

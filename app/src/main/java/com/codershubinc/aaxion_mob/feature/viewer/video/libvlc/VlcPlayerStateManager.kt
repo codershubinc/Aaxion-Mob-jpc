@@ -657,7 +657,11 @@ class VlcPlayerStateManager(
 
             // 50% Watch Library auto-scrobble check
             if (!hasAutoScrobbledCurrentMedia && duration > 10_000L && currentMs >= (duration * 0.50f)) {
-                if (WatchLibraryManager.isAutoScrobbleEnabled(context) && WatchLibraryManager.getApiKey(context).isNotBlank()) {
+                val parsed = MediaTitleParser.parse(activeFile.name)
+                val omdb = _uiState.value.omdbItem
+                val isIgnored = _uiState.value.isNeverAddToWatchLibrary ||
+                    WatchLibraryManager.isNeverAddToWatchLibrary(context, omdb?.imdbId, omdb?.title ?: parsed.cleanTitle)
+                if (!isIgnored && WatchLibraryManager.isAutoScrobbleEnabled(context) && WatchLibraryManager.getApiKey(context).isNotBlank()) {
                     hasAutoScrobbledCurrentMedia = true
                     scrobbleToWatchLibrary(isManual = false)
                 }
@@ -690,6 +694,16 @@ class VlcPlayerStateManager(
      * Checks whether the current media exists in the Watch Library backend, updating UI state.
      */
     fun checkWatchLibraryStatus(explicitImdbId: String? = null) {
+        val parsed = MediaTitleParser.parse(currentFile.name)
+        val omdb = OmdbMetadataCacheDb.getInstance(context).getForMedia(parsed, currentFile.rawPath)
+        val title = omdb?.title?.takeIf { it.isNotBlank() } ?: parsed.cleanTitle
+        val identifier = explicitImdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
+            ?: omdb?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
+            ?: parsed.cleanTitle
+
+        val isIgnored = WatchLibraryManager.isNeverAddToWatchLibrary(context, identifier, title)
+        _uiState.update { it.copy(isNeverAddToWatchLibrary = isIgnored) }
+
         val baseUrl = WatchLibraryManager.getBaseUrl(context)
         if (baseUrl.isBlank()) {
             _uiState.update { it.copy(watchLibraryStatus = WatchLibraryMediaStatus.Unconfigured) }
@@ -700,12 +714,6 @@ class VlcPlayerStateManager(
             withContext(Dispatchers.Main) {
                 _uiState.update { it.copy(watchLibraryStatus = WatchLibraryMediaStatus.Checking) }
             }
-
-            val parsed = MediaTitleParser.parse(currentFile.name)
-            val omdb = OmdbMetadataCacheDb.getInstance(context).getForMedia(parsed, currentFile.rawPath)
-            val identifier = explicitImdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
-                ?: omdb?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
-                ?: parsed.cleanTitle
 
             val res = WatchLibraryManager.checkMediaExists(context, identifier)
             withContext(Dispatchers.Main) {
@@ -722,6 +730,26 @@ class VlcPlayerStateManager(
                     current.copy(watchLibraryStatus = newStatus)
                 }
             }
+        }
+    }
+
+    /**
+     * Toggles the "Never add to Watch Library" local preference for the current media title/show.
+     */
+    fun toggleNeverAddToWatchLibrary(neverAdd: Boolean) {
+        val omdb = _uiState.value.omdbItem
+        val parsed = MediaTitleParser.parse(currentFile.name)
+        val title = omdb?.title?.takeIf { it.isNotBlank() } ?: parsed.cleanTitle
+        val imdbId = omdb?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
+
+        WatchLibraryManager.setNeverAddToWatchLibrary(context, imdbId, title, neverAdd)
+        _uiState.update { it.copy(isNeverAddToWatchLibrary = neverAdd) }
+
+        if (neverAdd) {
+            AaxionToast.info("Title excluded from Watch Library (saved locally)")
+        } else {
+            AaxionToast.info("Title unblocked for Watch Library")
+            checkWatchLibraryStatus(imdbId)
         }
     }
 

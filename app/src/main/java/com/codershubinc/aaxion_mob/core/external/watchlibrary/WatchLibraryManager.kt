@@ -23,6 +23,7 @@ object WatchLibraryManager {
     private const val KEY_BASE_URL = "watch_library_base_url"
     private const val KEY_API_KEY = "watch_library_api_key"
     private const val KEY_AUTO_SCROBBLE = "watch_library_auto_scrobble"
+    private const val KEY_IGNORED_TITLES = "watch_library_ignored_titles"
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -62,6 +63,73 @@ object WatchLibraryManager {
     fun setAutoScrobbleEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putBoolean(KEY_AUTO_SCROBBLE, enabled).apply()
+    }
+
+    private fun normalizeKey(identifier: String): String =
+        identifier.trim().lowercase()
+
+    /**
+     * Checks if a title or IMDb ID is marked as "Never add to Watch Library" in local preferences.
+     */
+    fun isNeverAddToWatchLibrary(context: Context, imdbId: String?, title: String?): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val set = prefs.getStringSet(KEY_IGNORED_TITLES, null) ?: return false
+        if (set.isEmpty()) return false
+
+        if (!imdbId.isNullOrBlank() && imdbId != "NOT_FOUND") {
+            if (set.contains(normalizeKey(imdbId))) return true
+        }
+        if (!title.isNullOrBlank()) {
+            if (set.contains(normalizeKey(title))) return true
+        }
+        return false
+    }
+
+    /**
+     * Adds or removes a title and/or IMDb ID from the local "Never add to Watch Library" preference set.
+     */
+    fun setNeverAddToWatchLibrary(
+        context: Context,
+        imdbId: String?,
+        title: String?,
+        neverAdd: Boolean
+    ) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val currentSet = prefs.getStringSet(KEY_IGNORED_TITLES, null) ?: emptySet()
+        val newSet = HashSet(currentSet)
+
+        val keys = mutableListOf<String>()
+        if (!imdbId.isNullOrBlank() && imdbId != "NOT_FOUND") {
+            keys.add(normalizeKey(imdbId))
+        }
+        if (!title.isNullOrBlank()) {
+            keys.add(normalizeKey(title))
+        }
+
+        if (keys.isEmpty()) return
+
+        if (neverAdd) {
+            newSet.addAll(keys)
+        } else {
+            newSet.removeAll(keys.toSet())
+        }
+        prefs.edit().putStringSet(KEY_IGNORED_TITLES, newSet).apply()
+    }
+
+    /**
+     * Returns the number of titles/identifiers currently marked as "Never add to Watch Library".
+     */
+    fun getIgnoredCount(context: Context): Int {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getStringSet(KEY_IGNORED_TITLES, null)?.size ?: 0
+    }
+
+    /**
+     * Clears all local "Never add to Watch Library" preferences.
+     */
+    fun clearAllIgnored(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().remove(KEY_IGNORED_TITLES).apply()
     }
 
     /**

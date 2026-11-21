@@ -44,6 +44,7 @@ fun VideoTopBar(
     onOpenEpisodesClick: () -> Unit = {},
     onTitleClick: () -> Unit = {},
     onScrobbleClick: () -> Unit = {},
+    onToggleNeverAdd: (Boolean) -> Unit = {},
     accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
@@ -244,6 +245,7 @@ fun VideoTopBar(
                                     onScrobble = {
                                         onScrobbleClick()
                                     },
+                                    onToggleNeverAdd = onToggleNeverAdd,
                                     onDismiss = { showWlPopup = false },
                                     accentColor = accentColor
                                 )
@@ -332,6 +334,7 @@ private fun WatchLibraryStatusPill(
     val status = state.watchLibraryStatus
     if (status is WatchLibraryMediaStatus.Unconfigured) return
 
+    val isNeverAdd = state.isNeverAddToWatchLibrary
     val isAdded = status is WatchLibraryMediaStatus.InLibrary
     val isChecking = status is WatchLibraryMediaStatus.Checking
     val isScrobbling = state.isScrobbling
@@ -386,6 +389,51 @@ private fun WatchLibraryStatusPill(
                         color = TextSecondary,
                         fontSize = 11.sp
                     )
+                }
+                isNeverAdd -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Block,
+                            contentDescription = "Never Add to Watch Library",
+                            tint = Color(0xFFEF5350),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Watch Library",
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFFEF5350).copy(alpha = 0.20f))
+                                .border(0.5.dp, Color(0xFFEF5350).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = "NEVER ADD",
+                                color = Color(0xFFEF5350),
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = JetBrainsMono
+                            )
+                        }
+                        Text(
+                            text = "Excluded",
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
                 }
                 isAdded -> {
                     val item = (status as WatchLibraryMediaStatus.InLibrary).item

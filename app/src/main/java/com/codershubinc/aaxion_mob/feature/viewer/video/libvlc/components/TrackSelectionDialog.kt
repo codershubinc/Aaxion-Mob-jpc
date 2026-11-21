@@ -50,182 +50,214 @@ fun TrackSelectionDialog(
     onDismiss: () -> Unit,
     accentColor: Color = LocalAccentColor.current
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var isDelayExpanded by remember { mutableStateOf(false) }
-    val dialogShape = RoundedCornerShape(20.dp)
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = 390.dp)
-                .fillMaxWidth(0.92f)
-                .clip(dialogShape)
-                .background(GlassBrushes.elevatedPopupSurface(accentColor))
-                .border(1.dp, GlassBrushes.specularBorder(accentColor.copy(alpha = 0.35f)), dialogShape)
-                .padding(18.dp)
+        TrackSelectionPopupContent(
+            audioTracks = audioTracks,
+            selectedAudioId = selectedAudioId,
+            subtitleTracks = subtitleTracks,
+            selectedSubtitleId = selectedSubtitleId,
+            audioDelayUs = audioDelayUs,
+            subtitleDelayUs = subtitleDelayUs,
+            onSelectAudio = onSelectAudio,
+            onSelectSubtitle = onSelectSubtitle,
+            onAdjustAudioDelay = onAdjustAudioDelay,
+            onAdjustSubtitleDelay = onAdjustSubtitleDelay,
+            onDismiss = onDismiss,
+            accentColor = accentColor
+        )
+    }
+}
+
+/**
+ * Anchored popup card for audio and subtitle track switching positioned directly
+ * beneath the Top Bar audio/subtitle button.
+ */
+@Composable
+fun TrackSelectionPopupContent(
+    audioTracks: List<AudioTrack>,
+    selectedAudioId: Int,
+    subtitleTracks: List<SubtitleTrack>,
+    selectedSubtitleId: Int,
+    audioDelayUs: Long,
+    subtitleDelayUs: Long,
+    onSelectAudio: (Int) -> Unit,
+    onSelectSubtitle: (Int) -> Unit,
+    onAdjustAudioDelay: (Long) -> Unit,
+    onAdjustSubtitleDelay: (Long) -> Unit,
+    onDismiss: () -> Unit,
+    accentColor: Color = LocalAccentColor.current,
+    modifier: Modifier = Modifier
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var isDelayExpanded by remember { mutableStateOf(false) }
+    val popupShape = RoundedCornerShape(16.dp)
+
+    Box(
+        modifier = modifier
+            .widthIn(min = 300.dp, max = 360.dp)
+            .clip(popupShape)
+            .background(GlassBrushes.elevatedPopupSurface(accentColor))
+            .border(1.dp, GlassBrushes.specularBorder(accentColor.copy(alpha = 0.35f)), popupShape)
+            .padding(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // Header
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = "Audio & Subtitles",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                GlassPillIconButton(
+                    onClick = onDismiss,
+                    icon = Icons.Default.Close,
+                    contentDescription = "Close",
+                    size = 26.dp,
+                    iconSize = 13.dp,
+                    tint = Color.White
+                )
+            }
+
+            // Filter out any internal -1 tracks so they don't conflict with manual Off option
+            val actualAudioTracks = remember(audioTracks) {
+                audioTracks.filter { it.id != -1 }
+            }
+            val actualSubtitleTracks = remember(subtitleTracks) {
+                subtitleTracks.filter { it.id != -1 }
+            }
+
+            // Segmented Tabs: [Audio (N)] [Subtitles (N)]
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Surface2)
+                    .padding(3.dp)
+            ) {
+                val activeSubLabel = if (selectedSubtitleId == -1) "Off" else "${actualSubtitleTracks.size}"
+                TabPill(
+                    text = "Audio (${actualAudioTracks.size})",
+                    icon = Icons.AutoMirrored.Filled.VolumeUp,
+                    isSelected = selectedTab == 0,
+                    accentColor = accentColor,
+                    onClick = { selectedTab = 0 },
+                    modifier = Modifier.weight(1f)
+                )
+                TabPill(
+                    text = "Subtitles ($activeSubLabel)",
+                    icon = Icons.Default.Subtitles,
+                    isSelected = selectedTab == 1,
+                    accentColor = accentColor,
+                    onClick = { selectedTab = 1 },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Content
+            if (selectedTab == 0) {
+                // Audio Tracks
+                if (actualAudioTracks.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(90.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Tune,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(20.dp)
-                        )
                         Text(
-                            text = "Audio & Subtitles",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
+                            text = "No additional audio tracks found",
+                            color = TextTertiary,
+                            fontSize = 12.sp
                         )
                     }
-
-                    GlassPillIconButton(
-                        onClick = onDismiss,
-                        icon = Icons.Default.Close,
-                        contentDescription = "Close",
-                        size = 30.dp,
-                        iconSize = 16.dp,
-                        tint = Color.White
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Filter out any internal -1 tracks so they don't conflict with manual Off option
-                val actualAudioTracks = remember(audioTracks) {
-                    audioTracks.filter { it.id != -1 }
-                }
-                val actualSubtitleTracks = remember(subtitleTracks) {
-                    subtitleTracks.filter { it.id != -1 }
-                }
-
-                // Segmented Tabs: [Audio (N)] [Subtitles (N)]
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Surface2)
-                        .padding(3.dp)
-                ) {
-                    val activeSubLabel = if (selectedSubtitleId == -1) "Off" else "${actualSubtitleTracks.size}"
-                    TabPill(
-                        text = "Audio (${actualAudioTracks.size})",
-                        icon = Icons.AutoMirrored.Filled.VolumeUp,
-                        isSelected = selectedTab == 0,
-                        accentColor = accentColor,
-                        onClick = { selectedTab = 0 },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TabPill(
-                        text = "Subtitles ($activeSubLabel)",
-                        icon = Icons.Default.Subtitles,
-                        isSelected = selectedTab == 1,
-                        accentColor = accentColor,
-                        onClick = { selectedTab = 1 },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Content
-                if (selectedTab == 0) {
-                    // Audio Tracks
-                    if (actualAudioTracks.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(120.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "No additional audio tracks found",
-                                color = TextTertiary,
-                                fontSize = 13.sp
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 240.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(actualAudioTracks, key = { it.id }) { track ->
-                                val isSelected = track.id == selectedAudioId
-                                SimplifiedTrackRow(
-                                    title = track.name,
-                                    isSelected = isSelected,
-                                    accentColor = accentColor,
-                                    onClick = { onSelectAudio(track.id) }
-                                )
-                            }
-                        }
-                    }
-
-                    // Optional Delay Expander
-                    Spacer(modifier = Modifier.height(10.dp))
-                    DelayExpanderSection(
-                        isExpanded = isDelayExpanded,
-                        onToggle = { isDelayExpanded = !isDelayExpanded },
-                        currentDelayUs = audioDelayUs,
-                        label = "Audio Delay",
-                        accentColor = accentColor,
-                        onAdjust = onAdjustAudioDelay
-                    )
                 } else {
-                    // Subtitles
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 240.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .heightIn(max = 200.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        // Subtitles Off Item
-                        item(key = "subtitles_off") {
-                            SimplifiedTrackRow(
-                                title = "Off (Disable Subtitles)",
-                                isSelected = selectedSubtitleId == -1,
-                                accentColor = accentColor,
-                                onClick = { onSelectSubtitle(-1) }
-                            )
-                        }
-
-                        items(actualSubtitleTracks, key = { it.id }) { track ->
-                            val isSelected = track.id == selectedSubtitleId
+                        items(actualAudioTracks, key = { it.id }) { track ->
+                            val isSelected = track.id == selectedAudioId
                             SimplifiedTrackRow(
                                 title = track.name,
                                 isSelected = isSelected,
                                 accentColor = accentColor,
-                                onClick = { onSelectSubtitle(track.id) }
+                                onClick = { onSelectAudio(track.id) }
                             )
                         }
                     }
-
-                    // Optional Delay Expander
-                    Spacer(modifier = Modifier.height(10.dp))
-                    DelayExpanderSection(
-                        isExpanded = isDelayExpanded,
-                        onToggle = { isDelayExpanded = !isDelayExpanded },
-                        currentDelayUs = subtitleDelayUs,
-                        label = "Subtitle Delay",
-                        accentColor = accentColor,
-                        onAdjust = onAdjustSubtitleDelay
-                    )
                 }
+
+                // Delay Expander
+                DelayExpanderSection(
+                    isExpanded = isDelayExpanded,
+                    onToggle = { isDelayExpanded = !isDelayExpanded },
+                    currentDelayUs = audioDelayUs,
+                    label = "Audio Delay",
+                    accentColor = accentColor,
+                    onAdjust = onAdjustAudioDelay
+                )
+            } else {
+                // Subtitles
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 200.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    // Subtitles Off Item
+                    item(key = "subtitles_off") {
+                        SimplifiedTrackRow(
+                            title = "Off (Disable Subtitles)",
+                            isSelected = selectedSubtitleId == -1,
+                            accentColor = accentColor,
+                            onClick = { onSelectSubtitle(-1) }
+                        )
+                    }
+
+                    items(actualSubtitleTracks, key = { it.id }) { track ->
+                        val isSelected = track.id == selectedSubtitleId
+                        SimplifiedTrackRow(
+                            title = track.name,
+                            isSelected = isSelected,
+                            accentColor = accentColor,
+                            onClick = { onSelectSubtitle(track.id) }
+                        )
+                    }
+                }
+
+                // Delay Expander
+                DelayExpanderSection(
+                    isExpanded = isDelayExpanded,
+                    onToggle = { isDelayExpanded = !isDelayExpanded },
+                    currentDelayUs = subtitleDelayUs,
+                    label = "Subtitle Delay",
+                    accentColor = accentColor,
+                    onAdjust = onAdjustSubtitleDelay
+                )
             }
         }
     }

@@ -99,7 +99,6 @@ fun FullScreenVideoPlayer(
     val gestureState by stateManager.gestureState.collectAsState()
 
     var showEpisodesSheet by remember { mutableStateOf(false) }
-    var showTracksDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -150,7 +149,6 @@ fun FullScreenVideoPlayer(
             when {
                 state.isLocked -> stateManager.setLocked(false)
                 showEpisodesSheet -> showEpisodesSheet = false
-                showTracksDialog -> showTracksDialog = false
                 showSpeedDialog -> showSpeedDialog = false
                 else -> handleExit()
             }
@@ -301,12 +299,15 @@ fun FullScreenVideoPlayer(
                         state = state,
                         onBackClick = handleExit,
                         onCycleAspectRatio = { stateManager.cycleAspectRatio() },
-                        onOpenTracksClick = { showTracksDialog = true },
                         onOpenSpeedClick = { showSpeedDialog = true },
                         onOpenEpisodesClick = { showEpisodesSheet = true },
                         onScrobbleClick = { stateManager.scrobbleToWatchLibrary(isManual = true) },
                         onToggleNeverAdd = { neverAdd -> stateManager.toggleNeverAddToWatchLibrary(neverAdd) },
                         onPopupActiveChanged = { active -> stateManager.setPopupActive(active) },
+                        onSelectAudio = { trackId -> stateManager.selectAudioTrack(trackId) },
+                        onSelectSubtitle = { trackId -> stateManager.selectSubtitleTrack(trackId) },
+                        onAdjustAudioDelay = { deltaUs -> stateManager.adjustAudioDelay(deltaUs) },
+                        onAdjustSubtitleDelay = { deltaUs -> stateManager.adjustSubtitleDelay(deltaUs) },
                         accentColor = accentColor,
                         modifier = Modifier.align(Alignment.TopCenter)
                     )
@@ -345,25 +346,7 @@ fun FullScreenVideoPlayer(
                 )
             }
 
-            // 6. Track Selection Modal (Audio & Subtitles)
-            if (showTracksDialog) {
-                TrackSelectionDialog(
-                    audioTracks = state.audioTracks,
-                    selectedAudioId = state.selectedAudioTrackId,
-                    subtitleTracks = state.subtitleTracks,
-                    selectedSubtitleId = state.selectedSubtitleTrackId,
-                    audioDelayUs = state.audioDelayUs,
-                    subtitleDelayUs = state.subtitleDelayUs,
-                    onSelectAudio = { trackId -> stateManager.selectAudioTrack(trackId) },
-                    onSelectSubtitle = { trackId -> stateManager.selectSubtitleTrack(trackId) },
-                    onAdjustAudioDelay = { deltaUs -> stateManager.adjustAudioDelay(deltaUs) },
-                    onAdjustSubtitleDelay = { deltaUs -> stateManager.adjustSubtitleDelay(deltaUs) },
-                    onDismiss = { showTracksDialog = false },
-                    accentColor = accentColor
-                )
-            }
-
-            // 7. Playback Speed Selector Modal
+            // 6. Playback Speed Selector Modal
             if (showSpeedDialog) {
                 PlaybackSpeedDialog(
                     currentSpeed = state.playbackSpeed,

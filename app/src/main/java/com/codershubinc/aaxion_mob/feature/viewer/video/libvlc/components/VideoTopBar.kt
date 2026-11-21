@@ -40,27 +40,33 @@ fun VideoTopBar(
     state: VlcPlayerState,
     onBackClick: () -> Unit,
     onCycleAspectRatio: () -> Unit,
-    onOpenTracksClick: () -> Unit,
+    onOpenTracksClick: () -> Unit = {},
     onOpenSpeedClick: () -> Unit,
     onOpenEpisodesClick: () -> Unit = {},
     onTitleClick: () -> Unit = {},
     onScrobbleClick: () -> Unit = {},
     onToggleNeverAdd: (Boolean) -> Unit = {},
     onPopupActiveChanged: (Boolean) -> Unit = {},
+    onSelectAudio: (Int) -> Unit = {},
+    onSelectSubtitle: (Int) -> Unit = {},
+    onAdjustAudioDelay: (Long) -> Unit = {},
+    onAdjustSubtitleDelay: (Long) -> Unit = {},
     accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
     var showTitlePopup by remember { mutableStateOf(false) }
     var showWlPopup by remember { mutableStateOf(false) }
+    var showTracksPopup by remember { mutableStateOf(false) }
 
-    LaunchedEffect(showTitlePopup, showWlPopup) {
-        onPopupActiveChanged(showTitlePopup || showWlPopup)
+    LaunchedEffect(showTitlePopup, showWlPopup, showTracksPopup) {
+        onPopupActiveChanged(showTitlePopup || showWlPopup || showTracksPopup)
     }
 
     LaunchedEffect(state.areControlsVisible) {
-        if (!state.areControlsVisible && !showTitlePopup && !showWlPopup) {
+        if (!state.areControlsVisible && !showTitlePopup && !showWlPopup && !showTracksPopup) {
             showTitlePopup = false
             showWlPopup = false
+            showTracksPopup = false
         }
     }
     Box(
@@ -298,17 +304,55 @@ fun VideoTopBar(
                     tint = Color.White
                 )
 
-                // Audio & Subtitle Tracks Button
-                val hasSubActive = state.selectedSubtitleTrackId != -1
-                GlassPillIconButton(
-                    onClick = onOpenTracksClick,
-                    icon = Icons.Default.Subtitles,
-                    contentDescription = "Audio and subtitle tracks",
-                    size = 36.dp,
-                    iconSize = 18.dp,
-                    tint = if (hasSubActive) accentColor else Color.White,
-                    accentHighlight = if (hasSubActive) accentColor else null
-                )
+                // Audio & Subtitle Tracks Button with Anchored Popup
+                var tracksBtnHeightPx by remember { mutableIntStateOf(0) }
+                Box(modifier = Modifier.onSizeChanged { tracksBtnHeightPx = it.height }) {
+                    val hasSubActive = state.selectedSubtitleTrackId != -1
+                    GlassPillIconButton(
+                        onClick = {
+                            showTracksPopup = !showTracksPopup
+                            showTitlePopup = false
+                            showWlPopup = false
+                            onOpenTracksClick()
+                        },
+                        icon = Icons.Default.Subtitles,
+                        contentDescription = "Audio and subtitle tracks",
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        tint = if (hasSubActive) accentColor else Color.White,
+                        accentHighlight = if (hasSubActive) accentColor else null
+                    )
+
+                    // Anchored Audio/Subtitles Popup directly below button with comfortable spacing
+                    if (showTracksPopup) {
+                        val spacingPx = with(LocalDensity.current) { 10.dp.roundToPx() }
+                        Popup(
+                            alignment = Alignment.TopEnd,
+                            offset = IntOffset(x = 0, y = tracksBtnHeightPx + spacingPx),
+                            onDismissRequest = { showTracksPopup = false },
+                            properties = PopupProperties(
+                                focusable = true,
+                                dismissOnClickOutside = true,
+                                dismissOnBackPress = true
+                            )
+                        ) {
+                            TrackSelectionPopupContent(
+                                audioTracks = state.audioTracks,
+                                selectedAudioId = state.selectedAudioTrackId,
+                                subtitleTracks = state.subtitleTracks,
+                                selectedSubtitleId = state.selectedSubtitleTrackId,
+                                audioDelayUs = state.audioDelayUs,
+                                subtitleDelayUs = state.subtitleDelayUs,
+                                onSelectAudio = onSelectAudio,
+                                onSelectSubtitle = onSelectSubtitle,
+                                onAdjustAudioDelay = onAdjustAudioDelay,
+                                onAdjustSubtitleDelay = onAdjustSubtitleDelay,
+                                onDismiss = { showTracksPopup = false },
+                                accentColor = accentColor
+                            )
+                        }
+                    }
+                }
 
                 // Playback Speed Button Chip
                 val hasSpeedOverride = Math.abs(state.playbackSpeed - 1.0f) > 0.05f

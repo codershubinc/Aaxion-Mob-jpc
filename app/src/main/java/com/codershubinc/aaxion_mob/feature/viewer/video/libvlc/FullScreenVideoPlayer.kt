@@ -33,6 +33,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToastHost
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -377,9 +378,13 @@ fun FullScreenVideoPlayer(
                 MediaInfoModal(
                     state = state,
                     onDismiss = { showMediaInfoModal = false },
+                    onScrobble = { stateManager.scrobbleToWatchLibrary(isManual = true) },
                     accentColor = accentColor
                 )
             }
+
+            // 9. In-Player Toast Host
+            AaxionToastHost()
         }
     }
 }

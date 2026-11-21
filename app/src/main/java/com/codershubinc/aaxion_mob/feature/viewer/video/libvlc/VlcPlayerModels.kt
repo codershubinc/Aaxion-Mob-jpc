@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_mob.feature.viewer.video.libvlc
 
 import com.codershubinc.aaxion_mob.core.media.ParsedMediaInfo
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaStatus
 import com.codershubinc.aaxion_mob.core.model.FileItem
 
 /**
@@ -121,7 +122,9 @@ data class VlcPlayerState(
     val errorMessage: String? = null,
     val episodes: List<EpisodeItem> = emptyList(),
     val directoryName: String = "",
-    val isLoadingEpisodes: Boolean = false
+    val isLoadingEpisodes: Boolean = false,
+    val watchLibraryStatus: WatchLibraryMediaStatus = WatchLibraryMediaStatus.Idle,
+    val isScrobbling: Boolean = false
 ) {
     val progressFraction: Float
         get() = if (durationMs > 0) (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f

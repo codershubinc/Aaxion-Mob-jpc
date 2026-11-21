@@ -1,0 +1,85 @@
+package com.codershubinc.aaxion_mob
+
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryItem
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaStatus
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryResult
+import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WatchLibraryIntegrationTest {
+
+    @Test
+    fun testWatchLibraryEndpoints() {
+        assertEquals("http://10.0.2.2:3001", ApiEndpoints.WATCH_LIBRARY.DEFAULT_BASE_URL)
+        assertEquals("/api/webhooks/scrobble", ApiEndpoints.WATCH_LIBRARY.SCROBBLE)
+        assertEquals("/api/imdb/", ApiEndpoints.WATCH_LIBRARY.IMDB_CHECK)
+        assertEquals("/api/movies", ApiEndpoints.WATCH_LIBRARY.MOVIES)
+        assertEquals("/api/series", ApiEndpoints.WATCH_LIBRARY.SERIES)
+
+        val fullScrobbleUrl = ApiEndpoints.url("http://10.0.2.2:3001", ApiEndpoints.WATCH_LIBRARY.SCROBBLE)
+        assertEquals("http://10.0.2.2:3001/api/webhooks/scrobble", fullScrobbleUrl)
+
+        val fullCheckUrl = ApiEndpoints.url("http://10.0.2.2:3001", "${ApiEndpoints.WATCH_LIBRARY.IMDB_CHECK}tt1375666")
+        assertEquals("http://10.0.2.2:3001/api/imdb/tt1375666", fullCheckUrl)
+    }
+
+    @Test
+    fun testWatchLibraryItemModel() {
+        val movieItem = WatchLibraryItem(
+            id = "item_123",
+            title = "Inception",
+            imdbId = "tt1375666",
+            type = "movie",
+            status = "completed",
+            rating = 9.0
+        )
+        assertEquals("item_123", movieItem.id)
+        assertEquals("Inception", movieItem.title)
+        assertEquals("tt1375666", movieItem.imdbId)
+        assertEquals("movie", movieItem.type)
+        assertEquals("completed", movieItem.status)
+        assertEquals(9.0, movieItem.rating ?: 0.0, 0.001)
+
+        val seriesItem = WatchLibraryItem(
+            id = "series_456",
+            title = "Severance",
+            imdbId = "tt11280740",
+            type = "series",
+            status = "watching",
+            season = 2,
+            episode = 1
+        )
+        assertEquals("series", seriesItem.type)
+        assertEquals(2, seriesItem.season)
+        assertEquals(1, seriesItem.episode)
+    }
+
+    @Test
+    fun testWatchLibraryMediaStatusHierarchy() {
+        val item = WatchLibraryItem(id = "1", title = "Dune", type = "movie")
+        val inLibStatus: WatchLibraryMediaStatus = WatchLibraryMediaStatus.InLibrary(item)
+        val notInLibStatus: WatchLibraryMediaStatus = WatchLibraryMediaStatus.NotInLibrary
+        val checkingStatus: WatchLibraryMediaStatus = WatchLibraryMediaStatus.Checking
+        val unconfiguredStatus: WatchLibraryMediaStatus = WatchLibraryMediaStatus.Unconfigured
+        val errorStatus: WatchLibraryMediaStatus = WatchLibraryMediaStatus.Error("Network Timeout")
+
+        assertTrue(inLibStatus is WatchLibraryMediaStatus.InLibrary)
+        assertEquals("Dune", (inLibStatus as WatchLibraryMediaStatus.InLibrary).item.title)
+        assertTrue(notInLibStatus is WatchLibraryMediaStatus.NotInLibrary)
+        assertTrue(checkingStatus is WatchLibraryMediaStatus.Checking)
+        assertTrue(unconfiguredStatus is WatchLibraryMediaStatus.Unconfigured)
+        assertTrue(errorStatus is WatchLibraryMediaStatus.Error)
+        assertEquals("Network Timeout", (errorStatus as WatchLibraryMediaStatus.Error).message)
+    }
+
+    @Test
+    fun testWatchLibraryResult() {
+        val successResult = WatchLibraryResult.Success("Scrobbled")
+        val errorResult = WatchLibraryResult.Error("API key invalid")
+
+        assertEquals("Scrobbled", successResult.data)
+        assertEquals("API key invalid", errorResult.message)
+    }
+}

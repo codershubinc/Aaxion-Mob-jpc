@@ -8,6 +8,9 @@ import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_mob.core.data.VideoPlaybackMeta
 import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryManager
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaStatus
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryResult
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
@@ -15,6 +18,7 @@ import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.BrightnessHe
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.EpisodeHelper
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.TrackPreferenceManager
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.VolumeHelper
+import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,6 +86,7 @@ class VlcPlayerStateManager(
     private var hasAutoAppliedSubtitles = false
     private var userSelectedAudioId: Int? = null
     private var userSelectedSubtitleId: Int? = null
+    private var hasAutoScrobbledCurrentMedia = false
 
     init {
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).registerInAppController(this)
@@ -112,6 +117,7 @@ class VlcPlayerStateManager(
 
         loadDirectoryEpisodes()
         loadArtworkForCurrentMedia()
+        checkWatchLibraryStatus()
     }
 
     fun attachVideoLayout(layout: VLCVideoLayout) {
@@ -449,6 +455,9 @@ class VlcPlayerStateManager(
                         )
                     )
                 }
+                if (_uiState.value.watchLibraryStatus !is WatchLibraryMediaStatus.InLibrary) {
+                    checkWatchLibraryStatus(curated.omdbItem?.imdbId)
+                }
             }
         }
     }
@@ -532,6 +541,7 @@ class VlcPlayerStateManager(
             hasAutoAppliedSubtitles = false
             userSelectedAudioId = null
             userSelectedSubtitleId = null
+            hasAutoScrobbledCurrentMedia = false
 
             // 4. Update UI title & state
             val curated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.resolve(
@@ -581,6 +591,7 @@ class VlcPlayerStateManager(
                 customTitle = curated.title
             )
             loadArtworkForCurrentMedia()
+            checkWatchLibraryStatus()
             syncMediaSession(isPlaying = true)
 
             resetControlsTimer()
@@ -643,6 +654,15 @@ class VlcPlayerStateManager(
             val activeFile = currentFile
             val activeStream = currentStreamUrl
             val duration = _uiState.value.durationMs
+
+            // 50% Watch Library auto-scrobble check
+            if (!hasAutoScrobbledCurrentMedia && duration > 10_000L && currentMs >= (duration * 0.50f)) {
+                if (WatchLibraryManager.isAutoScrobbleEnabled(context) && WatchLibraryManager.getApiKey(context).isNotBlank()) {
+                    hasAutoScrobbledCurrentMedia = true
+                    scrobbleToWatchLibrary(isManual = false)
+                }
+            }
+
             scope.launch(Dispatchers.IO) {
                 val db = VideoMetadataCacheDb.getInstance(context)
                 db.upsert(
@@ -662,6 +682,114 @@ class VlcPlayerStateManager(
                     positionMs = currentMs,
                     durationMs = duration
                 )
+            }
+        }
+    }
+
+    /**
+     * Checks whether the current media exists in the Watch Library backend, updating UI state.
+     */
+    fun checkWatchLibraryStatus(explicitImdbId: String? = null) {
+        val baseUrl = WatchLibraryManager.getBaseUrl(context)
+        if (baseUrl.isBlank()) {
+            _uiState.update { it.copy(watchLibraryStatus = WatchLibraryMediaStatus.Unconfigured) }
+            return
+        }
+
+        scope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) {
+                _uiState.update { it.copy(watchLibraryStatus = WatchLibraryMediaStatus.Checking) }
+            }
+
+            val parsed = MediaTitleParser.parse(currentFile.name)
+            val omdb = OmdbMetadataCacheDb.getInstance(context).getForMedia(parsed, currentFile.rawPath)
+            val identifier = explicitImdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
+                ?: omdb?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
+                ?: parsed.cleanTitle
+
+            val res = WatchLibraryManager.checkMediaExists(context, identifier)
+            withContext(Dispatchers.Main) {
+                _uiState.update { current ->
+                    val newStatus = when (res) {
+                        is WatchLibraryResult.Success -> {
+                            if (res.data != null) WatchLibraryMediaStatus.InLibrary(res.data)
+                            else WatchLibraryMediaStatus.NotInLibrary
+                        }
+                        is WatchLibraryResult.Error -> {
+                            WatchLibraryMediaStatus.Error(res.message)
+                        }
+                    }
+                    current.copy(watchLibraryStatus = newStatus)
+                }
+            }
+        }
+    }
+
+    /**
+     * Scrobbles current media to Watch Library (either automatically at 50% or manually on user demand).
+     */
+    fun scrobbleToWatchLibrary(isManual: Boolean = true) {
+        scope.launch {
+            val apiKey = WatchLibraryManager.getApiKey(context)
+            if (apiKey.isBlank()) {
+                if (isManual) {
+                    AaxionToast.warning("Watch Library API key is not configured in Settings")
+                }
+                return@launch
+            }
+
+            _uiState.update { it.copy(isScrobbling = true) }
+
+            val currentState = _uiState.value
+            val omdb = currentState.omdbItem
+            val parsed = MediaTitleParser.parse(currentFile.name)
+            val isSeries = parsed.isSeries || parsed.seasonNumber != null || parsed.episodeNumber != null
+
+            val title = omdb?.title?.takeIf { it.isNotBlank() } ?: parsed.cleanTitle
+            var imdbId = omdb?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
+
+            if (imdbId == null) {
+                val omdbFetched = withContext(Dispatchers.IO) {
+                    OmdbClient.fetchMetadata(context, parsed, currentFile.rawPath)
+                }
+                imdbId = omdbFetched?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
+            }
+
+            val resolvedImdbId = imdbId ?: ("tt" + Math.abs((parsed.cleanTitle + (parsed.year ?: "")).hashCode()))
+            val ratingDouble = omdb?.rating?.toDoubleOrNull()
+            val season = parsed.seasonNumber ?: 1
+            val episode = parsed.episodeNumber ?: 1
+
+            val result = withContext(Dispatchers.IO) {
+                WatchLibraryManager.scrobble(
+                    context = context,
+                    title = title,
+                    imdbId = resolvedImdbId,
+                    type = if (isSeries) "series" else "movie",
+                    season = if (isSeries) season else null,
+                    episode = if (isSeries) episode else null,
+                    rating = ratingDouble
+                )
+            }
+
+            _uiState.update { it.copy(isScrobbling = false) }
+
+            when (result) {
+                is WatchLibraryResult.Success -> {
+                    hasAutoScrobbledCurrentMedia = true
+                    _uiState.update { it.copy(watchLibraryStatus = WatchLibraryMediaStatus.InLibrary(result.data)) }
+                    val displayMsg = if (isSeries) {
+                        "Scrobbled to Watch Library: $title S%02dE%02d".format(season, episode)
+                    } else {
+                        "Scrobbled to Watch Library: $title"
+                    }
+                    AaxionToast.success(displayMsg)
+                }
+                is WatchLibraryResult.Error -> {
+                    if (isManual) {
+                        AaxionToast.error("Scrobble failed: ${result.message}")
+                    }
+                }
             }
         }
     }

@@ -33,8 +33,10 @@ import com.codershubinc.aaxion_mob.core.data.DataStoreManager
 import com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb
 import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryManager
 import com.codershubinc.aaxion_mob.core.model.AccentTheme
 import com.codershubinc.aaxion_mob.core.model.IconPackTheme
+import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.*
@@ -91,6 +93,11 @@ fun SettingsScreen(
     val designatedDirs by mediaDirManager.directoryTypes.collectAsState()
     var currentOmdbKey by remember { mutableStateOf(OmdbClient.getApiKey(context)) }
     var showApiKeyDialog by remember { mutableStateOf(false) }
+
+    var watchLibraryUrl by remember { mutableStateOf(WatchLibraryManager.getBaseUrl(context)) }
+    var watchLibraryApiKey by remember { mutableStateOf(WatchLibraryManager.getApiKey(context)) }
+    var autoScrobbleEnabled by remember { mutableStateOf(WatchLibraryManager.isAutoScrobbleEnabled(context)) }
+    var showWatchLibraryConfigDialog by remember { mutableStateOf(false) }
 
     val initialCacheSize = remember {
         val diskSize = Coil.imageLoader(context).diskCache?.size
@@ -775,66 +782,6 @@ fun SettingsScreen(
 
                     InsetGlassDivider(startIndent = 62.dp)
 
-                    // OMDB API Key
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showApiKeyDialog = true }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(AccentAmber.copy(alpha = 0.12f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.VpnKey,
-                                    contentDescription = null,
-                                    tint = AccentAmber,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "OMDB API Key",
-                                    color = TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontFamily = ModernSans,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = if (currentOmdbKey == OmdbClient.DEFAULT_OMDB_KEY) {
-                                        "Default Community Key ($currentOmdbKey)"
-                                    } else {
-                                        "Custom Key (••••${currentOmdbKey.takeLast(4)})"
-                                    },
-                                    color = TextSecondary,
-                                    fontSize = 11.sp,
-                                    fontFamily = JetBrainsMono
-                                )
-                            }
-                        }
-
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit OMDB Key",
-                            tint = TextTertiary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    InsetGlassDivider(startIndent = 62.dp)
-
                     // OMDB Posters & Info Cache
                     Row(
                         modifier = Modifier
@@ -940,7 +887,251 @@ fun SettingsScreen(
                     }
                 }
 
-                // 5. SECTION: ACCOUNT / TERMINATE
+                // 5. SECTION: API KEYS & INTEGRATIONS
+                SettingsSectionHeader("API KEYS & INTEGRATIONS")
+                InsetGroupedGlassCard {
+                    // Watch Library Server URL
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showWatchLibraryConfigDialog = true }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AccentPrimary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Dns,
+                                    contentDescription = null,
+                                    tint = AccentPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Watch Library URL",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = watchLibraryUrl,
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Watch Library URL",
+                            tint = TextTertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    InsetGlassDivider(startIndent = 62.dp)
+
+                    // Watch Library API Key
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showWatchLibraryConfigDialog = true }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AccentPrimary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Key,
+                                    contentDescription = null,
+                                    tint = AccentPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Watch Library API Key",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (watchLibraryApiKey.isBlank()) {
+                                        "Not Configured (Tap to set)"
+                                    } else {
+                                        "Configured (••••${watchLibraryApiKey.takeLast(4)})"
+                                    },
+                                    color = if (watchLibraryApiKey.isBlank()) AccentAmber else TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono
+                                )
+                            }
+                        }
+
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Watch Library API Key",
+                            tint = TextTertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    InsetGlassDivider(startIndent = 62.dp)
+
+                    // Auto-Scrobble at 50% Progress
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(accentColor.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Sync,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.padding(end = 8.dp)) {
+                                Text(
+                                    text = "Auto-Scrobble at 50% Progress",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Automatically scrobble movie or episode once 50% played",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = ModernSans,
+                                    lineHeight = 14.sp
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = autoScrobbleEnabled,
+                            onCheckedChange = { checked ->
+                                autoScrobbleEnabled = checked
+                                WatchLibraryManager.setAutoScrobbleEnabled(context, checked)
+                                AaxionToast.show(context, if (checked) "Auto-scrobble enabled (50%)" else "Auto-scrobble disabled")
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = accentColor,
+                                uncheckedThumbColor = TextTertiary,
+                                uncheckedTrackColor = Surface2
+                            )
+                        )
+                    }
+
+                    InsetGlassDivider(startIndent = 62.dp)
+
+                    // OMDB API Key
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showApiKeyDialog = true }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AccentAmber.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Movie,
+                                    contentDescription = null,
+                                    tint = AccentAmber,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "OMDB API Key",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (currentOmdbKey == OmdbClient.DEFAULT_OMDB_KEY) {
+                                        "Default Community Key ($currentOmdbKey)"
+                                    } else {
+                                        "Custom Key (••••${currentOmdbKey.takeLast(4)})"
+                                    },
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono
+                                )
+                            }
+                        }
+
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit OMDB Key",
+                            tint = TextTertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // 6. SECTION: ACCOUNT / TERMINATE
                 SettingsSectionHeader("ACCOUNT")
                 InsetGroupedGlassCard(accentHighlight = AaxionDanger) {
                     Row(
@@ -1060,6 +1251,115 @@ fun SettingsScreen(
                         }
                     },
                     accentColor = AccentAmber
+                )
+            }
+        }
+    }
+
+    if (showWatchLibraryConfigDialog) {
+        var urlInput by remember { mutableStateOf(watchLibraryUrl) }
+        var keyInput by remember { mutableStateOf(watchLibraryApiKey) }
+
+        GlassDialog(
+            onDismissRequest = { showWatchLibraryConfigDialog = false },
+            accentHighlight = AccentPrimary
+        ) {
+            Text(
+                "Watch Library Configuration",
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                fontFamily = ModernSans
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                "Configure your external Watch Library service endpoint and API authentication key for auto-scrobbling.",
+                color = TextTertiary,
+                fontSize = 12.sp,
+                fontFamily = ModernSans,
+                lineHeight = 16.sp
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Endpoint input
+            OutlinedTextField(
+                value = urlInput,
+                onValueChange = { urlInput = it },
+                label = { Text("Endpoint / Server URL", fontFamily = ModernSans) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = AccentPrimary,
+                    unfocusedBorderColor = HairlineBorder,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    focusedLabelColor = AccentPrimary,
+                    unfocusedLabelColor = TextTertiary
+                )
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // API key input next to endpoint
+            OutlinedTextField(
+                value = keyInput,
+                onValueChange = { keyInput = it },
+                label = { Text("Watch Library API Key", fontFamily = ModernSans) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = AccentPrimary,
+                    unfocusedBorderColor = HairlineBorder,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    focusedLabelColor = AccentPrimary,
+                    unfocusedLabelColor = TextTertiary
+                )
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row {
+                    TextButton(
+                        onClick = {
+                            urlInput = ApiEndpoints.WATCH_LIBRARY.DEFAULT_BASE_URL
+                        }
+                    ) {
+                        Text("DEFAULT URL", color = TextSecondary, fontSize = 11.sp, fontFamily = ModernSans)
+                    }
+                    TextButton(
+                        onClick = {
+                            keyInput = ""
+                        }
+                    ) {
+                        Text("CLEAR KEY", color = TextSecondary, fontSize = 11.sp, fontFamily = ModernSans)
+                    }
+                }
+
+                GlassButton(
+                    text = "Save",
+                    onClick = {
+                        val trimmedUrl = urlInput.trim()
+                        val trimmedKey = keyInput.trim()
+                        if (trimmedUrl.isBlank()) {
+                            AaxionToast.show(context, "Endpoint URL cannot be empty")
+                            return@GlassButton
+                        }
+                        WatchLibraryManager.setBaseUrl(context, trimmedUrl)
+                        WatchLibraryManager.setApiKey(context, trimmedKey)
+                        watchLibraryUrl = trimmedUrl
+                        watchLibraryApiKey = trimmedKey
+                        showWatchLibraryConfigDialog = false
+                        AaxionToast.show(context, "Watch Library settings saved")
+                    },
+                    accentColor = AccentPrimary
                 )
             }
         }

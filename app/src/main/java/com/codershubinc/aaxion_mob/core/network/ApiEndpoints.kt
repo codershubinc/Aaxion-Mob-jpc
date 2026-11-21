@@ -104,6 +104,23 @@ object ApiEndpoints {
         const val STREAM = "/api/v1/music/stream"
     }
 
+    // ==========================================
+    // Watch Library (Scrobbler & Watch Tracker)
+    // ==========================================
+    object WATCH_LIBRARY {
+        const val DEFAULT_BASE_URL = "http://10.0.2.2:3001"
+        const val SCROBBLE = "/api/webhooks/scrobble"
+        const val IMDB_CHECK = "/api/imdb/"
+        const val MOVIES = "/api/movies"
+        const val SERIES = "/api/series"
+        const val SEARCH = "/api/search"
+        const val LAST_SEEN = "/api/last-seen"
+        const val STATS = "/api/stats"
+        const val RANDOM = "/api/random"
+        const val BATCH = "/api/library/batch"
+        const val EXPORT = "/api/library/export"
+    }
+
     /**
      * Resolves a fully-qualified URL for baseUrl and endpoint.
      */

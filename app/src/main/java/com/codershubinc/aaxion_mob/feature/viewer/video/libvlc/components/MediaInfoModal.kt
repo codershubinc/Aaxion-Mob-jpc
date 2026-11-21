@@ -5,11 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -28,8 +33,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaStatus
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.VlcPlayerState
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.TimeFormatHelper
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
@@ -41,6 +48,7 @@ import com.codershubinc.aaxion_mob.ui.theme.*
 fun MediaInfoModal(
     state: VlcPlayerState,
     onDismiss: () -> Unit,
+    onScrobble: () -> Unit = {},
     accentColor: Color = LocalAccentColor.current
 ) {
     val context = LocalContext.current
@@ -98,6 +106,189 @@ fun MediaInfoModal(
                         iconSize = 15.dp,
                         tint = Color.White
                     )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // 1.5. Watch Library Status & Manual Scrobble Div
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            when (state.watchLibraryStatus) {
+                                is WatchLibraryMediaStatus.InLibrary -> Color(0xFF142E1F)
+                                is WatchLibraryMediaStatus.Error -> Color(0xFF331616)
+                                else -> Surface2.copy(alpha = 0.85f)
+                            }
+                        )
+                        .border(
+                            width = 0.8.dp,
+                            color = when (state.watchLibraryStatus) {
+                                is WatchLibraryMediaStatus.InLibrary -> Color(0xFF2E7D32).copy(alpha = 0.6f)
+                                is WatchLibraryMediaStatus.Error -> AaxionDanger.copy(alpha = 0.4f)
+                                else -> GlassHairline
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            when (val status = state.watchLibraryStatus) {
+                                is WatchLibraryMediaStatus.InLibrary -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF2E7D32).copy(alpha = 0.25f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = Color(0xFF4CAF50),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "IN WATCH LIBRARY",
+                                            color = Color(0xFF81C784),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = JetBrainsMono
+                                        )
+                                        val epDetail = if (status.item.type == "series") {
+                                            if (status.item.season != null && status.item.episode != null) {
+                                                "Watching • S%02dE%02d".format(status.item.season, status.item.episode)
+                                            } else "Watching"
+                                        } else "Watched / Completed"
+                                        Text(
+                                            text = epDetail,
+                                            color = TextSecondary,
+                                            fontSize = 10.5.sp,
+                                            fontFamily = ModernSans,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                is WatchLibraryMediaStatus.Checking -> {
+                                    Box(
+                                        modifier = Modifier.size(28.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            color = accentColor,
+                                            strokeWidth = 2.dp
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "CHECKING LIBRARY...",
+                                            color = TextSecondary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = JetBrainsMono
+                                        )
+                                        Text(
+                                            text = "Querying Watch Library",
+                                            color = TextTertiary,
+                                            fontSize = 10.sp,
+                                            fontFamily = ModernSans
+                                        )
+                                    }
+                                }
+                                is WatchLibraryMediaStatus.Error -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(AaxionDanger.copy(alpha = 0.2f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CloudOff,
+                                            contentDescription = null,
+                                            tint = AaxionDanger,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "NOT CONNECTED",
+                                            color = AaxionDanger,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = JetBrainsMono
+                                        )
+                                        Text(
+                                            text = status.message,
+                                            color = TextSecondary,
+                                            fontSize = 10.sp,
+                                            fontFamily = ModernSans,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(AccentAmber.copy(alpha = 0.15f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.BookmarkAdd,
+                                            contentDescription = null,
+                                            tint = AccentAmber,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "TO ADD (NOT IN LIBRARY)",
+                                            color = AccentAmber,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = JetBrainsMono
+                                        )
+                                        Text(
+                                            text = "Not logged in Watch Library",
+                                            color = TextSecondary,
+                                            fontSize = 10.sp,
+                                            fontFamily = ModernSans
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        val isInLibrary = state.watchLibraryStatus is WatchLibraryMediaStatus.InLibrary
+                        GlassButton(
+                            text = if (state.isScrobbling) "Adding..." else if (isInLibrary) "Update" else "+ Add",
+                            onClick = onScrobble,
+                            isLoading = state.isScrobbling,
+                            enabled = !state.isScrobbling,
+                            cornerRadius = 8.dp,
+                            accentColor = if (isInLibrary) Color(0xFF388E3C) else accentColor,
+                            modifier = Modifier.height(30.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))

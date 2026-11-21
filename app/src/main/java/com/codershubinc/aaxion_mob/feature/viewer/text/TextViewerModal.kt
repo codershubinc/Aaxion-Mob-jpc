@@ -1,4 +1,6 @@
-package com.codershubinc.aaxion_mob.feature.drive.viwerModals
+package com.codershubinc.aaxion_mob.feature.viewer.text
+
+import com.codershubinc.aaxion_mob.feature.viewer.markdown.MarkdownDocumentView
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -37,9 +39,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
-import com.codershubinc.aaxion_mob.core.util.DownloadHelper
-import com.codershubinc.aaxion_mob.core.util.IntentUtils
-import com.codershubinc.aaxion_mob.core.util.TextContentOptimizer
+import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
+import com.codershubinc.aaxion_mob.core.util.text.TextContentOptimizer
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
 import kotlinx.coroutines.Dispatchers

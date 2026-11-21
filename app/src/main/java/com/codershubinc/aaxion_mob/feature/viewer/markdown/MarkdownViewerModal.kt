@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob.feature.drive.viwerModals
+package com.codershubinc.aaxion_mob.feature.viewer.markdown
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -486,6 +487,40 @@ fun MarkdownDocumentView(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Fullscreen modal dialog displaying parsed Markdown documents.
+ */
+@Composable
+fun MarkdownViewerModal(
+    content: String,
+    title: String = "Markdown Document",
+    onDismiss: () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color(0xFF0D1117)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = title, fontWeight = FontWeight.Bold, color = Color.White)
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
+                    }
+                }
+                MarkdownDocumentView(content = content)
             }
         }
     }

@@ -6,8 +6,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import com.codershubinc.aaxion_mob.core.model.FileItem
-import com.codershubinc.aaxion_mob.feature.drive.viwerModals.FileViewerType
-import com.codershubinc.aaxion_mob.feature.drive.viwerModals.resolveFileViewerType
+import com.codershubinc.aaxion_mob.feature.viewer.FileViewerType
+import com.codershubinc.aaxion_mob.feature.viewer.resolveFileViewerType
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
 import com.codershubinc.aaxion_mob.ui.theme.AccentPrimary
 import com.codershubinc.aaxion_mob.ui.theme.TextSecondary

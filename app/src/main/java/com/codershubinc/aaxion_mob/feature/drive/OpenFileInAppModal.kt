@@ -32,10 +32,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
-import com.codershubinc.aaxion_mob.core.util.DownloadHelper
+import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
 import com.codershubinc.aaxion_mob.core.util.FileOpenHelper
-import com.codershubinc.aaxion_mob.core.util.IntentUtils
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.ui.designsystem.components.FileVisualIcon
+import com.codershubinc.aaxion_mob.ui.designsystem.components.resolveFileStyle
 import com.codershubinc.aaxion_mob.ui.theme.*
 import kotlinx.coroutines.launch
 

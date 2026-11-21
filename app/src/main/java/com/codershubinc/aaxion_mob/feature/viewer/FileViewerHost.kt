@@ -1,10 +1,14 @@
-package com.codershubinc.aaxion_mob.feature.drive.viwerModals
+package com.codershubinc.aaxion_mob.feature.viewer
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.buildImageViewUrl
-import com.codershubinc.aaxion_mob.feature.drive.viwerModals.code.CodeViewerModal
+import com.codershubinc.aaxion_mob.feature.viewer.code.CodeViewerModal
+import com.codershubinc.aaxion_mob.feature.viewer.doc.DocViewerModal
+import com.codershubinc.aaxion_mob.feature.viewer.image.ImageViewerModal
+import com.codershubinc.aaxion_mob.feature.viewer.pdf.PdfViewerModal
+import com.codershubinc.aaxion_mob.feature.viewer.text.TextViewerModal
 import java.util.Locale
 
 /**
@@ -49,6 +53,7 @@ private val CODE_VIEWER_EXTS = setOf(
     "lua", "r", "lock", "dockerfile", "makefile", "env",
     "ini", "cfg", "conf", "properties", "gradle"
 )
+
 private val TEXT_VIEWER_FILENAMES = setOf(
     "license", "licence", "readme", "changelog", "authors", "contributors",
     "copying", "notice", "patents", "todo", "version"
@@ -88,14 +93,15 @@ fun canOpenFileInViewer(file: FileItem): Boolean =
     resolveFileViewerType(file) != FileViewerType.NONE
 
 /**
- * Centralized manager composable for all built-in file viewers.
+ * Single orchestrator host for all built-in file viewers.
  * Evaluates the file type and coordinates rendering the appropriate modal.
  */
 @Composable
-fun FileViewerModal(
+fun FileViewerHost(
     file: FileItem?,
     serverUri: String,
     token: String,
+    streamUrl: String? = null,
     onDismiss: () -> Unit
 ) {
     if (file == null) return
@@ -104,8 +110,8 @@ fun FileViewerModal(
 
     when (viewerType) {
         FileViewerType.IMAGE -> {
-            val imageUrl = remember(file.rawPath, serverUri, token) {
-                file.buildImageViewUrl(serverUri, token)
+            val imageUrl = remember(file.rawPath, serverUri, token, streamUrl) {
+                streamUrl ?: file.buildImageViewUrl(serverUri, token)
             }
             ImageViewerModal(
                 file = file,
@@ -157,3 +163,19 @@ fun FileViewerModal(
         }
     }
 }
+
+/**
+ * Backwards-compatible alias for [FileViewerHost].
+ */
+@Composable
+fun FileViewerModal(
+    file: FileItem?,
+    serverUri: String,
+    token: String,
+    onDismiss: () -> Unit
+) = FileViewerHost(
+    file = file,
+    serverUri = serverUri,
+    token = token,
+    onDismiss = onDismiss
+)

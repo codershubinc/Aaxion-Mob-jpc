@@ -2,9 +2,9 @@ package com.codershubinc.aaxion_mob
 
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.util.FileOpenHelper
-import com.codershubinc.aaxion_mob.feature.drive.viwerModals.FileViewerType
-import com.codershubinc.aaxion_mob.feature.drive.viwerModals.canOpenFileInViewer
-import com.codershubinc.aaxion_mob.feature.drive.viwerModals.resolveFileViewerType
+import com.codershubinc.aaxion_mob.feature.viewer.FileViewerType
+import com.codershubinc.aaxion_mob.feature.viewer.canOpenFileInViewer
+import com.codershubinc.aaxion_mob.feature.viewer.resolveFileViewerType
 import org.junit.Assert.*
 import org.junit.Test
 

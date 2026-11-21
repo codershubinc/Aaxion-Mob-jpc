@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob.feature.drive.viwerModals
+package com.codershubinc.aaxion_mob.feature.viewer.video
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

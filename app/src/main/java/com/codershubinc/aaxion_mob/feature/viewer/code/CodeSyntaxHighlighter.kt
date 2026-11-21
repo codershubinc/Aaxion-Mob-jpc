@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob.feature.drive.viwerModals.code
+package com.codershubinc.aaxion_mob.feature.viewer.code
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString

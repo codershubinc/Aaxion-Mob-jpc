@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob.feature.drive.viwerModals
+package com.codershubinc.aaxion_mob.feature.viewer.image
 
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToastHost
@@ -42,8 +42,8 @@ import coil.decode.ImageDecoderDecoder
 import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
-import com.codershubinc.aaxion_mob.core.util.DownloadHelper
-import com.codershubinc.aaxion_mob.core.util.IntentUtils
+import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
 

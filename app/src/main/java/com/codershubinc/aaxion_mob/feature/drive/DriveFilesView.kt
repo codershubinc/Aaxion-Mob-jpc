@@ -56,10 +56,13 @@ import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
 import com.codershubinc.aaxion_mob.core.network.buildImageViewUrl
 import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
-import com.codershubinc.aaxion_mob.core.util.DownloadHelper
-import com.codershubinc.aaxion_mob.core.util.IntentUtils
-import com.codershubinc.aaxion_mob.feature.drive.viwerModals.*
-import com.codershubinc.aaxion_mob.feature.drive.viwerModals.code.CodeViewerModal
+import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
+import com.codershubinc.aaxion_mob.feature.viewer.FileViewerHost
+import com.codershubinc.aaxion_mob.feature.viewer.canOpenFileInViewer
+import com.codershubinc.aaxion_mob.feature.viewer.code.CodeViewerModal
+import com.codershubinc.aaxion_mob.feature.viewer.text.TextViewerModal
+import com.codershubinc.aaxion_mob.feature.viewer.video.VideoResumeModal
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
 import java.util.Locale
@@ -517,7 +520,7 @@ fun DriveFilesView(
     }
 
     // Built-in File Viewers Manager (Images, Text/UTF, PDF)
-    FileViewerModal(
+    FileViewerHost(
         file = activeViewingFile,
         serverUri = serverUri,
         token = token,

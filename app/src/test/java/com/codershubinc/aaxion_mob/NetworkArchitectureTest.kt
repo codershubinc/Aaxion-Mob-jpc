@@ -358,7 +358,7 @@ class NetworkArchitectureTest {
     fun testBatchDownloadEmptyItemsReturnsZero() {
         val dummyContext = object : android.content.ContextWrapper(null) {}
 
-        val count = com.codershubinc.aaxion_mob.core.util.DownloadHelper.enqueueBatchDownload(
+        val count = com.codershubinc.aaxion_mob.core.util.download.DownloadHelper.enqueueBatchDownload(
             context = dummyContext,
             items = emptyList()
         )

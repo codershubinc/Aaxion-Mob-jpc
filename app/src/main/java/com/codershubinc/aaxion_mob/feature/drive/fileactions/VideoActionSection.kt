@@ -16,7 +16,7 @@ import com.codershubinc.aaxion_mob.core.media.ParsedMediaInfo
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
-import com.codershubinc.aaxion_mob.core.util.IntentUtils
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
 import com.codershubinc.aaxion_mob.ui.theme.*

@@ -1,10 +1,11 @@
-package com.codershubinc.aaxion_mob.core.util
+package com.codershubinc.aaxion_mob.core.util.system
 
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
+import com.codershubinc.aaxion_mob.core.util.text.StringFormatters
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
-import java.util.Locale
 
 object IntentUtils {
 
@@ -41,7 +42,7 @@ object IntentUtils {
         try {
             context.startActivity(vlcIntent)
             return
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // VLC package not found or unable to handle directly, fall back to chooser / general player
         }
 
@@ -62,14 +63,14 @@ object IntentUtils {
             context.startActivity(Intent.createChooser(genericIntent, "Play with...").apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // 3. Fallback to browser
             try {
                 val browserIntent = Intent(Intent.ACTION_VIEW, uri).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(browserIntent)
-            } catch (err: Exception) {
+            } catch (_: Exception) {
                 AaxionToast.show(context, "Could not open stream")
             }
         }
@@ -101,13 +102,13 @@ object IntentUtils {
             context.startActivity(Intent.createChooser(intent, "Open with...").apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             try {
                 val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(browserIntent)
-            } catch (err: Exception) {
+            } catch (_: Exception) {
                 AaxionToast.show(context, "Could not open document")
             }
         }
@@ -115,15 +116,33 @@ object IntentUtils {
 
     /**
      * Formats bytes into human-readable B, KB, MB, GB, TB, PB.
+     * Delegates to [StringFormatters.formatFileSize].
      */
-    fun formatFileSize(bytes: Long): String {
-        if (bytes <= 0) return "0 B"
-        val units = arrayOf("B", "KB", "MB", "GB", "TB", "PB")
-        val digitGroups = (Math.log10(bytes.toDouble()) / Math.log10(1024.0)).toInt()
-        val unitIndex = digitGroups.coerceIn(0, units.size - 1)
-        val value = bytes / Math.pow(1024.0, unitIndex.toDouble())
-        return String.format(Locale.US, "%.1f %s", value, units[unitIndex])
-    }
+    fun formatFileSize(bytes: Long): String = StringFormatters.formatFileSize(bytes)
 }
 
-fun Long.toReadableSize(): String = IntentUtils.formatFileSize(this)
+/**
+ * Extension on Long to convert raw byte counts directly to human-readable file size strings.
+ */
+fun Long.toReadableSize(): String = StringFormatters.formatFileSize(this)
+
+/**
+ * Android Context extensions for launching system intents directly.
+ */
+fun Context.launchStreamIntent(
+    streamUrl: String,
+    isVideo: Boolean,
+    title: String? = null,
+    posterUrl: String? = null
+) = IntentUtils.launchStreamIntent(this, streamUrl, isVideo, title, posterUrl)
+
+fun Context.launchDownloadIntent(
+    downloadUrl: String,
+    fileName: String? = null,
+    token: String? = null
+) = IntentUtils.launchDownloadIntent(this, downloadUrl, fileName, token)
+
+fun Context.launchViewIntent(
+    url: String,
+    mimeType: String = "*/*"
+) = IntentUtils.launchViewIntent(this, url, mimeType)

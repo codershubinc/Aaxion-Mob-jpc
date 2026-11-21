@@ -36,7 +36,7 @@ import com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_mob.core.model.AccentTheme
 import com.codershubinc.aaxion_mob.core.model.IconPackTheme
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
-import com.codershubinc.aaxion_mob.core.util.IntentUtils
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
 import kotlinx.coroutines.Dispatchers

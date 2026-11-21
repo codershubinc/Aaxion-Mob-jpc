@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob.core.util
+package com.codershubinc.aaxion_mob.core.util.text
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

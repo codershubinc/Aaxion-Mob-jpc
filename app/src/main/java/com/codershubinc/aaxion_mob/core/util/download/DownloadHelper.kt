@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob.core.util
+package com.codershubinc.aaxion_mob.core.util.download
 
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
@@ -6,8 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 
 object DownloadHelper {
@@ -54,7 +54,7 @@ object DownloadHelper {
             }
             registerCompletionReceiverIfNeeded(context.applicationContext)
             return downloadId
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Fallback to browser download intent if DownloadManager fails or is disabled
             if (showToast) {
                 AaxionToast.show(context, "Starting via browser...")
@@ -110,7 +110,7 @@ object DownloadHelper {
                 androidx.core.content.ContextCompat.RECEIVER_EXPORTED
             )
             isReceiverRegistered = true
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Receiver registration failed or already registered
         }
     }

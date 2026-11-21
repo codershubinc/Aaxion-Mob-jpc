@@ -44,7 +44,7 @@ import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.media.MediaPlaybackState
 import com.codershubinc.aaxion_mob.core.media.VlcPlaybackSession
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
-import com.codershubinc.aaxion_mob.core.util.IntentUtils
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.theme.*
 import java.util.Locale
 

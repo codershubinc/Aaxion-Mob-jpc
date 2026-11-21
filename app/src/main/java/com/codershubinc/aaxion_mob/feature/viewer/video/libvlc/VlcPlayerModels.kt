@@ -93,6 +93,9 @@ data class GestureOverlayState(
  */
 data class VlcPlayerState(
     val title: String = "",
+    val curatedSubtitle: String? = null,
+    val curatedRating: String? = null,
+    val curatedPosterUrl: String? = null,
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,

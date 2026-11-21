@@ -150,11 +150,14 @@ class VlcPlayerManager private constructor(private val context: Context) {
         artworkUrl: String? = null
     ) {
         val rawPath = file.rawPath
-        val parsed = MediaTitleParser.parse(file.name, isSeriesHint = true)
-        val omdb = OmdbMetadataCacheDb.getInstance(context).getForMedia(parsed, rawPath)
-            ?: OmdbMetadataCacheDb.getInstance(context).get(rawPath)
-        val displayTitle = customTitle ?: parsed.getFormattedTitle(omdb?.title) ?: file.displayName(40)
-        val poster = artworkUrl ?: (omdb?.posterUrl?.takeIf { it.isNotBlank() && it != "N/A" })
+        val curated = VideoCuratedMetadataResolver.resolve(
+            context = context,
+            file = file,
+            customTitle = customTitle,
+            fallbackArtworkUrl = artworkUrl
+        )
+        val displayTitle = curated.title
+        val poster = curated.posterUrl
 
         val initialMeta = cacheDb.get(rawPath)?.copy(
             title = displayTitle,
@@ -186,7 +189,7 @@ class VlcPlayerManager private constructor(private val context: Context) {
             RecentMediaItem(
                 id = rawPath,
                 title = displayTitle,
-                subtitle = parsed.seasonBadgeLong ?: "Video",
+                subtitle = curated.subtitle,
                 rawPath = rawPath,
                 isVideo = true,
                 isAudio = false,
@@ -337,16 +340,15 @@ class VlcPlayerManager private constructor(private val context: Context) {
             ?: RecentPlaybackManager.getInstance(context).recentItems.value.firstOrNull { it.rawPath == rawPath }?.durationMs?.takeIf { it > 0L }
             ?: 0L
 
-        // Resolve clean formatted title and artwork/poster URL
-        val omdbDb = OmdbMetadataCacheDb.getInstance(context)
-        val parsed = MediaTitleParser.parse(file.name)
-        val omdb = omdbDb.getForMedia(parsed, rawPath) ?: omdbDb.get(rawPath)
-
-        val displayTitle = customTitle
-            ?: parsed.getFormattedTitle(omdb?.title)
-            ?: omdb?.title
-            ?: file.displayName(40)
-        val artworkUrl = (posterUrl ?: omdb?.posterUrl)?.takeIf { it.isNotBlank() && it != "N/A" }
+        // Resolve clean formatted curated title and artwork/poster URL
+        val curated = VideoCuratedMetadataResolver.resolve(
+            context = context,
+            file = file,
+            customTitle = customTitle,
+            fallbackArtworkUrl = posterUrl
+        )
+        val displayTitle = curated.title
+        val artworkUrl = curated.posterUrl
 
         Log.d("VlcPlayerManager", "Resolved artworkUrl=$artworkUrl for title=$displayTitle")
 
@@ -384,22 +386,20 @@ class VlcPlayerManager private constructor(private val context: Context) {
             isVisible = true
         )
 
-
         AaxionMediaSessionManager.getInstance(context).updateForMedia(
             title = displayTitle,
-            subtitle = omdb?.year ?: "Playing in VLC",
-            album = omdb?.genre ?: "Aaxion Video",
+            subtitle = curated.subtitle,
+            album = curated.album,
             positionMs = startPositionMs,
             durationMs = initialMeta.durationMs,
             artworkUrl = artworkUrl,
-            isPlaying = true,
-
+            isPlaying = true
         )
         RecentPlaybackManager.getInstance(context).recordPlayback(
             RecentMediaItem(
                 id = rawPath,
                 title = displayTitle,
-                subtitle = "Video",
+                subtitle = curated.subtitle,
                 rawPath = rawPath,
                 isVideo = true,
                 isAudio = false,
@@ -451,10 +451,14 @@ class VlcPlayerManager private constructor(private val context: Context) {
         )
         startPlaybackTicker()
 
-        val parsed = MediaTitleParser.parse(file.name)
-        val omdb = OmdbMetadataCacheDb.getInstance(context).getForMedia(parsed, rawPath)
-        val displayTitle = customTitle ?: parsed.getFormattedTitle(omdb?.title) ?: omdb?.title ?: file.displayName(40)
-        val artworkUrl = (posterUrl ?: omdb?.posterUrl)?.takeIf { it.isNotBlank() && it != "N/A" }
+        val curated = VideoCuratedMetadataResolver.resolve(
+            context = context,
+            file = file,
+            customTitle = customTitle,
+            fallbackArtworkUrl = posterUrl
+        )
+        val displayTitle = curated.title
+        val artworkUrl = curated.posterUrl
 
         val uri = Uri.parse(streamUrl).buildUpon()
             .appendQueryParameter("fn", file.name)

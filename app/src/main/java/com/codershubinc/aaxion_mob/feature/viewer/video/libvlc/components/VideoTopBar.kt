@@ -76,7 +76,7 @@ fun VideoTopBar(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Column {
+                Column(modifier = Modifier.weight(1f, fill = false)) {
                     Text(
                         text = state.title,
                         color = Color.White,
@@ -90,6 +90,35 @@ fun VideoTopBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        // IMDb Rating Badge (e.g. ★ 8.3)
+                        if (!state.curatedRating.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0xFFF5C518).copy(alpha = 0.20f))
+                                    .border(0.5.dp, Color(0xFFF5C518).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = state.curatedRating!!,
+                                    color = Color(0xFFF5C518),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        // Curated Subtitle (Season / Year / Runtime)
+                        if (!state.curatedSubtitle.isNullOrBlank()) {
+                            Text(
+                                text = state.curatedSubtitle!!,
+                                color = TextSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
                         // Engine Badge
                         Box(
                             modifier = Modifier

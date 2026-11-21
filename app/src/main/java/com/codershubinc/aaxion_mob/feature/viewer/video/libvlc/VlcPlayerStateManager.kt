@@ -84,6 +84,22 @@ class VlcPlayerStateManager(
             .build()
         handler.playMedia(uri, effectiveToken.takeIf { it.isNotBlank() }, initialResumePositionMs)
         scheduleControlsAutoHide()
+
+        // Resolve curated title and info right away
+        val initialCurated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.resolve(
+            context = context,
+            file = currentFile,
+            fallbackArtworkUrl = resolveArtworkCandidate()
+        )
+        _uiState.update {
+            it.copy(
+                title = initialCurated.title,
+                curatedSubtitle = initialCurated.playerSubtitle,
+                curatedRating = initialCurated.omdbItem?.formattedRating?.takeIf { r -> r.isNotBlank() },
+                curatedPosterUrl = initialCurated.posterUrl
+            )
+        }
+
         loadDirectoryEpisodes()
         loadArtworkForCurrentMedia()
     }
@@ -360,8 +376,13 @@ class VlcPlayerStateManager(
      */
     private fun loadArtworkForCurrentMedia() {
         scope.launch(Dispatchers.IO) {
+            val dirManager = com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager.getInstance(context)
+            val dirType = dirManager.resolveDirectoryType(currentFile.rawPath)
+            val isSeries = dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES ||
+                (dirType != com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES)
+
             val omdbDb = OmdbMetadataCacheDb.getInstance(context)
-            val parsed = MediaTitleParser.parse(currentFile.name, isSeriesHint = true)
+            val parsed = MediaTitleParser.parse(currentFile.name, isSeriesHint = isSeries)
             var omdb = omdbDb.getForMedia(parsed, currentFile.rawPath) ?: omdbDb.get(currentFile.rawPath)
 
             if (omdb == null) {
@@ -378,14 +399,35 @@ class VlcPlayerStateManager(
 
             if (!resolved.isNullOrBlank() && resolved != currentArtworkUrl) {
                 currentArtworkUrl = resolved
-                withContext(Dispatchers.Main) {
-                    syncMediaSession(_uiState.value.isPlaying)
-                    val recentMgr = com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context)
-                    val currentItems = recentMgr.recentItems.value
-                    val existing = currentItems.firstOrNull { it.rawPath == currentFile.rawPath }
-                    if (existing != null && existing.artworkUrl != resolved) {
-                        recentMgr.recordPlayback(existing.copy(artworkUrl = resolved))
-                    }
+            }
+
+            val curated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.resolve(
+                context = context,
+                file = currentFile,
+                fallbackArtworkUrl = currentArtworkUrl ?: resolved
+            )
+
+            withContext(Dispatchers.Main) {
+                _uiState.update { current ->
+                    current.copy(
+                        title = curated.title,
+                        curatedSubtitle = curated.playerSubtitle,
+                        curatedRating = curated.omdbItem?.formattedRating?.takeIf { it.isNotBlank() },
+                        curatedPosterUrl = curated.posterUrl
+                    )
+                }
+                syncMediaSession(_uiState.value.isPlaying)
+                val recentMgr = com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context)
+                val currentItems = recentMgr.recentItems.value
+                val existing = currentItems.firstOrNull { it.rawPath == currentFile.rawPath }
+                if (existing != null) {
+                    recentMgr.recordPlayback(
+                        existing.copy(
+                            title = curated.title,
+                            subtitle = curated.subtitle,
+                            artworkUrl = curated.posterUrl ?: existing.artworkUrl
+                        )
+                    )
                 }
             }
         }
@@ -396,23 +438,20 @@ class VlcPlayerStateManager(
      * and lockscreen media notifications.
      */
     private fun syncMediaSession(isPlaying: Boolean) {
-        val parsed = MediaTitleParser.parse(currentFile.name, isSeriesHint = true)
-        val omdbDb = OmdbMetadataCacheDb.getInstance(context)
-        val omdb = omdbDb.getForMedia(parsed, currentFile.rawPath) ?: omdbDb.get(currentFile.rawPath)
-
-        val displayTitle = parsed.getFormattedTitle(omdb?.title)
-        val subtitle = parsed.seasonBadgeLong ?: omdb?.year ?: "In-App VLC Player"
-        val album = omdb?.genre ?: "Aaxion Video"
-        val artwork = resolveArtworkCandidate()
+        val curated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.resolve(
+            context = context,
+            file = currentFile,
+            fallbackArtworkUrl = currentArtworkUrl ?: resolveArtworkCandidate()
+        )
 
         try {
             com.codershubinc.aaxion_mob.core.media.AaxionMediaSessionManager.getInstance(context).updateForMedia(
-                title = displayTitle,
-                subtitle = subtitle,
-                album = album,
+                title = curated.title,
+                subtitle = curated.subtitle,
+                album = curated.album,
                 positionMs = _uiState.value.currentPositionMs,
                 durationMs = _uiState.value.durationMs,
-                artworkUrl = artwork,
+                artworkUrl = curated.posterUrl,
                 isPlaying = isPlaying
             )
         } catch (_: Exception) {}
@@ -475,12 +514,18 @@ class VlcPlayerStateManager(
             userSelectedSubtitleId = null
 
             // 4. Update UI title & state
-            val parsed = MediaTitleParser.parse(newFile.name, isSeriesHint = true)
-            val displayTitle = parsed.getFormattedTitle()
+            val curated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.resolve(
+                context = context,
+                file = newFile,
+                fallbackArtworkUrl = resolveArtworkCandidate()
+            )
 
             _uiState.update { current ->
                 current.copy(
-                    title = displayTitle,
+                    title = curated.title,
+                    curatedSubtitle = curated.playerSubtitle,
+                    curatedRating = curated.omdbItem?.formattedRating?.takeIf { it.isNotBlank() },
+                    curatedPosterUrl = curated.posterUrl,
                     currentPositionMs = resumePos,
                     durationMs = savedMeta?.durationMs ?: 0L,
                     isPlaying = true,
@@ -510,7 +555,7 @@ class VlcPlayerStateManager(
                 serverUri = effectiveServerUri,
                 startPositionMs = resumePos,
                 durationMs = savedMeta?.durationMs ?: 0L,
-                customTitle = displayTitle
+                customTitle = curated.title
             )
             loadArtworkForCurrentMedia()
             syncMediaSession(isPlaying = true)

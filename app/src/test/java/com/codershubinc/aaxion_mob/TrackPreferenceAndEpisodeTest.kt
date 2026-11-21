@@ -99,4 +99,100 @@ class TrackPreferenceAndEpisodeTest {
         assertNotNull(fallback)
         assertEquals(1, fallback?.id)
     }
+
+    @Test
+    fun testSeriesCuratedMetadataResolution() {
+        val file = com.codershubinc.aaxion_mob.core.model.FileItem(
+            name = "Breaking.Bad.S01E01.Pilot.1080p.mkv",
+            isDir = false,
+            size = 1000L,
+            path = "Series/Breaking Bad/Breaking.Bad.S01E01.Pilot.1080p.mkv",
+            rawPath = "/Series/Breaking Bad/Breaking.Bad.S01E01.Pilot.1080p.mkv"
+        )
+        val parsed = com.codershubinc.aaxion_mob.core.media.MediaTitleParser.parse(file.name, isSeriesHint = true)
+        val omdb = com.codershubinc.aaxion_mob.core.data.OmdbMediaItem(
+            queryKey = "breaking bad",
+            title = "Breaking Bad",
+            year = "2008–2013",
+            rating = "9.5",
+            genre = "Crime, Drama, Thriller",
+            posterUrl = "https://example.com/poster.jpg"
+        )
+
+        val curated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.formatCuratedMetadata(
+            file = file,
+            dirType = com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES,
+            parsed = parsed,
+            omdb = omdb
+        )
+
+        assertTrue(curated.isMarkedSeries)
+        assertFalse(curated.isMarkedMovie)
+        assertEquals("Breaking Bad S01E01 • Pilot", curated.title)
+        assertEquals("Season 1 • 2008–2013 • ★ 9.5", curated.subtitle)
+        assertEquals("Season 1 • 2008–2013", curated.playerSubtitle)
+        assertEquals("Crime, Drama, Thriller", curated.album)
+        assertEquals("★ 9.5", curated.omdbItem?.formattedRating)
+        assertEquals("https://example.com/poster.jpg", curated.posterUrl)
+    }
+
+    @Test
+    fun testMovieCuratedMetadataResolution() {
+        val file = com.codershubinc.aaxion_mob.core.model.FileItem(
+            name = "Inception.2010.1080p.mkv",
+            isDir = false,
+            size = 2000L,
+            path = "Movies/Inception.2010.1080p.mkv",
+            rawPath = "/Movies/Inception.2010.1080p.mkv"
+        )
+        val parsed = com.codershubinc.aaxion_mob.core.media.MediaTitleParser.parse(file.name, isSeriesHint = false)
+        val omdb = com.codershubinc.aaxion_mob.core.data.OmdbMediaItem(
+            queryKey = "inception",
+            title = "Inception",
+            year = "2010",
+            rating = "8.8",
+            runtime = "148 min",
+            genre = "Action, Sci-Fi",
+            posterUrl = "https://example.com/inception.jpg"
+        )
+
+        val curated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.formatCuratedMetadata(
+            file = file,
+            dirType = com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES,
+            parsed = parsed,
+            omdb = omdb
+        )
+
+        assertFalse(curated.isMarkedSeries)
+        assertTrue(curated.isMarkedMovie)
+        assertEquals("Inception (2010)", curated.title)
+        assertEquals("2010 • ★ 8.8 • 148 min", curated.subtitle)
+        assertEquals("2010 • 148 min", curated.playerSubtitle)
+        assertEquals("Action, Sci-Fi", curated.album)
+        assertEquals("★ 8.8", curated.omdbItem?.formattedRating)
+    }
+
+    @Test
+    fun testUnmarkedDirectoryFallback() {
+        val file = com.codershubinc.aaxion_mob.core.model.FileItem(
+            name = "random_clip.mp4",
+            isDir = false,
+            size = 500L,
+            path = "Downloads/random_clip.mp4",
+            rawPath = "/Downloads/random_clip.mp4"
+        )
+        val parsed = com.codershubinc.aaxion_mob.core.media.MediaTitleParser.parse(file.name, isSeriesHint = false)
+
+        val curated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.formatCuratedMetadata(
+            file = file,
+            dirType = com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE,
+            parsed = parsed,
+            omdb = null,
+            customTitle = "My Custom Title"
+        )
+
+        assertFalse(curated.isMarkedSeries)
+        assertFalse(curated.isMarkedMovie)
+        assertEquals("My Custom Title", curated.title)
+    }
 }

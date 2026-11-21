@@ -37,6 +37,7 @@ fun VideoTopBar(
     onOpenTracksClick: () -> Unit,
     onOpenSpeedClick: () -> Unit,
     onOpenEpisodesClick: () -> Unit = {},
+    onTitleClick: () -> Unit = {},
     accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
@@ -93,6 +94,7 @@ fun VideoTopBar(
                             GlassBrushes.specularBorder(Color.White.copy(alpha = 0.15f)),
                             RoundedCornerShape(12.dp)
                         )
+                        .clickable(onClick = onTitleClick)
                         .padding(horizontal = 11.dp, vertical = 6.dp)
                 ) {
                     Column {

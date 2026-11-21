@@ -100,6 +100,7 @@ fun FullScreenVideoPlayer(
     var showEpisodesSheet by remember { mutableStateOf(false) }
     var showTracksDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
+    var showMediaInfoModal by remember { mutableStateOf(false) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
     var activeDragMode by remember { mutableStateOf(DragMode.NONE) }
@@ -148,6 +149,7 @@ fun FullScreenVideoPlayer(
         BackHandler {
             when {
                 state.isLocked -> stateManager.setLocked(false)
+                showMediaInfoModal -> showMediaInfoModal = false
                 showEpisodesSheet -> showEpisodesSheet = false
                 showTracksDialog -> showTracksDialog = false
                 showSpeedDialog -> showSpeedDialog = false
@@ -303,6 +305,7 @@ fun FullScreenVideoPlayer(
                         onOpenTracksClick = { showTracksDialog = true },
                         onOpenSpeedClick = { showSpeedDialog = true },
                         onOpenEpisodesClick = { showEpisodesSheet = true },
+                        onTitleClick = { showMediaInfoModal = true },
                         accentColor = accentColor,
                         modifier = Modifier.align(Alignment.TopCenter)
                     )
@@ -365,6 +368,15 @@ fun FullScreenVideoPlayer(
                     currentSpeed = state.playbackSpeed,
                     onSelectSpeed = { speed -> stateManager.setPlaybackSpeed(speed) },
                     onDismiss = { showSpeedDialog = false },
+                    accentColor = accentColor
+                )
+            }
+
+            // 8. Media Info Details Modal
+            if (showMediaInfoModal) {
+                MediaInfoModal(
+                    state = state,
+                    onDismiss = { showMediaInfoModal = false },
                     accentColor = accentColor
                 )
             }

@@ -54,6 +54,8 @@ class VlcPlayerStateManager(
     private val _uiState = MutableStateFlow(
         VlcPlayerState(
             title = file.name,
+            rawPath = file.rawPath,
+            fileSize = file.size,
             currentPositionMs = initialResumePositionMs,
             volumePercent = (VolumeHelper.getCurrentVolume(context).toFloat() / VolumeHelper.getMaxVolume(context) * 100).toInt(),
             brightnessPercent = BrightnessHelper.getScreenBrightness(context)
@@ -101,7 +103,10 @@ class VlcPlayerStateManager(
                 title = initialCurated.title,
                 curatedSubtitle = initialCurated.playerSubtitle,
                 curatedRating = initialCurated.omdbItem?.formattedRating?.takeIf { r -> r.isNotBlank() },
-                curatedPosterUrl = initialCurated.posterUrl
+                curatedPosterUrl = initialCurated.posterUrl,
+                omdbItem = initialCurated.omdbItem,
+                rawPath = currentFile.rawPath,
+                fileSize = currentFile.size
             )
         }
 
@@ -425,7 +430,10 @@ class VlcPlayerStateManager(
                         title = curated.title,
                         curatedSubtitle = curated.playerSubtitle,
                         curatedRating = curated.omdbItem?.formattedRating?.takeIf { it.isNotBlank() },
-                        curatedPosterUrl = curated.posterUrl
+                        curatedPosterUrl = curated.posterUrl,
+                        omdbItem = curated.omdbItem,
+                        rawPath = currentFile.rawPath,
+                        fileSize = currentFile.size
                     )
                 }
                 syncMediaSession(_uiState.value.isPlaying)
@@ -538,6 +546,9 @@ class VlcPlayerStateManager(
                     curatedSubtitle = curated.playerSubtitle,
                     curatedRating = curated.omdbItem?.formattedRating?.takeIf { it.isNotBlank() },
                     curatedPosterUrl = curated.posterUrl,
+                    omdbItem = curated.omdbItem,
+                    rawPath = newFile.rawPath,
+                    fileSize = newFile.size,
                     currentPositionMs = resumePos,
                     durationMs = savedMeta?.durationMs ?: 0L,
                     isPlaying = true,

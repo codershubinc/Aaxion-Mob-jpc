@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaStatus
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.AspectRatio
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.VlcPlayerState
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
@@ -38,6 +39,7 @@ fun VideoTopBar(
     onOpenSpeedClick: () -> Unit,
     onOpenEpisodesClick: () -> Unit = {},
     onTitleClick: () -> Unit = {},
+    onScrobbleClick: () -> Unit = {},
     accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
@@ -174,6 +176,14 @@ fun VideoTopBar(
                         }
                     }
                 }
+
+                // Watch Library Status Pill right next to title div
+                Spacer(modifier = Modifier.width(8.dp))
+                WatchLibraryStatusPill(
+                    state = state,
+                    onClick = onScrobbleClick,
+                    accentColor = accentColor
+                )
             }
 
             Spacer(modifier = Modifier.width(8.dp))
@@ -234,6 +244,146 @@ fun VideoTopBar(
                         text = "${state.playbackSpeed}x",
                         color = if (hasSpeedOverride) accentColor else Color.White,
                         fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact Watch Library status badge and one-tap scrobbler pill positioned next to the video title.
+ */
+@Composable
+private fun WatchLibraryStatusPill(
+    state: VlcPlayerState,
+    onClick: () -> Unit,
+    accentColor: Color
+) {
+    val status = state.watchLibraryStatus
+    if (status is WatchLibraryMediaStatus.Unconfigured) return
+
+    val isAdded = status is WatchLibraryMediaStatus.InLibrary
+    val isChecking = status is WatchLibraryMediaStatus.Checking
+    val isScrobbling = state.isScrobbling
+    val isError = status is WatchLibraryMediaStatus.Error
+
+    val pillShape = RoundedCornerShape(10.dp)
+
+    Box(
+        modifier = Modifier
+            .clip(pillShape)
+            .background(
+                when {
+                    isScrobbling -> Surface2.copy(alpha = 0.85f)
+                    isAdded -> Color(0xFF142E1F).copy(alpha = 0.85f)
+                    isError -> Color(0xFF331616).copy(alpha = 0.85f)
+                    isChecking -> Surface2.copy(alpha = 0.70f)
+                    else -> Color.Black.copy(alpha = 0.70f)
+                }
+            )
+            .border(
+                width = 0.8.dp,
+                color = when {
+                    isScrobbling -> accentColor.copy(alpha = 0.6f)
+                    isAdded -> Color(0xFF2E7D32).copy(alpha = 0.65f)
+                    isError -> AaxionDanger.copy(alpha = 0.6f)
+                    isChecking -> GlassHairline
+                    else -> AccentAmber.copy(alpha = 0.65f)
+                },
+                shape = pillShape
+            )
+            .clickable(
+                enabled = !isScrobbling && !isChecking,
+                onClick = onClick
+            )
+            .padding(horizontal = 9.dp, vertical = 6.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            when {
+                isScrobbling -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        color = accentColor,
+                        strokeWidth = 1.8.dp
+                    )
+                    Text(
+                        text = "Adding...",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                isAdded -> {
+                    val item = (status as WatchLibraryMediaStatus.InLibrary).item
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "In Watch Library",
+                        tint = Color(0xFF4CAF50),
+                        modifier = Modifier.size(13.5.dp)
+                    )
+                    val label = if (item.type == "series") {
+                        if (item.season != null && item.episode != null) {
+                            "WL • S%02dE%02d".format(item.season, item.episode)
+                        } else {
+                            "WL • Watching"
+                        }
+                    } else {
+                        "WL • Watched"
+                    }
+                    Text(
+                        text = label,
+                        color = Color(0xFF81C784),
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                isChecking -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        color = accentColor,
+                        strokeWidth = 1.8.dp
+                    )
+                    Text(
+                        text = "WL...",
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMono
+                    )
+                }
+                isError -> {
+                    Icon(
+                        imageVector = Icons.Default.CloudOff,
+                        contentDescription = "Watch Library Offline",
+                        tint = AaxionDanger,
+                        modifier = Modifier.size(13.5.dp)
+                    )
+                    Text(
+                        text = "WL Offline",
+                        color = AaxionDanger,
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                else -> {
+                    Icon(
+                        imageVector = Icons.Default.BookmarkAdd,
+                        contentDescription = "Add to Watch Library",
+                        tint = AccentAmber,
+                        modifier = Modifier.size(13.5.dp)
+                    )
+                    Text(
+                        text = "+ Watch Library",
+                        color = AccentAmber,
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold
                     )
                 }

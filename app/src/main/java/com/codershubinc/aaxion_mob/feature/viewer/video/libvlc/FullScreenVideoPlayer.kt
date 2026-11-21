@@ -307,6 +307,7 @@ fun FullScreenVideoPlayer(
                         onOpenSpeedClick = { showSpeedDialog = true },
                         onOpenEpisodesClick = { showEpisodesSheet = true },
                         onTitleClick = { showMediaInfoModal = true },
+                        onScrobbleClick = { stateManager.scrobbleToWatchLibrary(isManual = true) },
                         accentColor = accentColor,
                         modifier = Modifier.align(Alignment.TopCenter)
                     )
@@ -378,7 +379,6 @@ fun FullScreenVideoPlayer(
                 MediaInfoModal(
                     state = state,
                     onDismiss = { showMediaInfoModal = false },
-                    onScrobble = { stateManager.scrobbleToWatchLibrary(isManual = true) },
                     accentColor = accentColor
                 )
             }

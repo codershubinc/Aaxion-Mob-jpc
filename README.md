@@ -43,18 +43,20 @@ The project follows a clean, feature-first modular architecture:
 app/src/main/java/com/codershubinc/aaxion_mob/
 ├── core/
 │   ├── data/            # AuthRepository, TokenManager, DataStore preferences
+│   ├── fileclassifier/  # DeviconHelper, FileStyleResolver (MIME & extension styling)
+│   ├── media/           # AudioPlayerManager, VlcPlayerManager, BackgroundPlayService
 │   ├── model/           # FileItem, AuthModels, SystemModels, IconPackTheme
 │   ├── network/         # Retrofit services, ApiEndpoints, ServerDiscovery, ServerPingHelper
-│   └── util/            # TextContentOptimizer, IntentUtils, DownloadHelper, SystemPaths
+│   └── util/            # Domain-specific helpers (download/, system/, text/)
 ├── feature/
 │   ├── auth/            # Authentication & Login screens
-│   ├── drive/           # Drive files view, action modals, top bar, breadcrumbs, search
-│   │   └── viwerModals/ # FileViewerManager, CodeViewerModal, MarkdownViewer, PdfViewerModal, ImageViewerModal
+│   ├── drive/           # DriveScreen, DriveViewModel, DriveUiState, FileActionModal
 │   ├── settings/        # ConnectionManagerScreen, SettingsScreen, theme preferences
 │   ├── storage/         # StorageAndHubView, StorageInfoTile, SidebarStorageDevices
-│   └── streamer/        # StreamerMediaView for remote media playback
+│   ├── streamer/        # StreamerMediaView for remote media playback
+│   └── viewer/          # FileViewerHost, Code, Markdown, PDF, Image, Doc viewers
 └── ui/
-    ├── designsystem/    # GlassComponents, DeviconHelper, DialogWindowHelper, FileStyleResolver
+    ├── designsystem/    # GlassComponents, FileIconBadge, DialogWindowHelper
     └── theme/           # Color, Shape, Theme, Type
 ```
 

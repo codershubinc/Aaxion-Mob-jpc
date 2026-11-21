@@ -32,6 +32,7 @@ fun VideoActionSection(
     parsedMedia: ParsedMediaInfo?,
     resolvedDirType: DirectoryMediaType,
     onOmdbUpdated: (OmdbMediaItem?) -> Unit,
+    onOpen: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -47,14 +48,14 @@ fun VideoActionSection(
 
     var isFetchingOmdb by remember { mutableStateOf(false) }
 
-    // 1. Primary Playback Row
+    // 1. Primary In-App VLC Playback
     InsetGlassDivider(startIndent = 14.dp)
     if (hasResume) {
         ModalActionItem(
             icon = Icons.Default.PlayArrow,
-            title = "Resume in VLC (${videoProgress.formattedPosition})",
-            subtitle = "Continue watching from saved position",
-            accentColor = AccentAmber,
+            title = "Resume Video (${videoProgress.formattedPosition})",
+            subtitle = "Continue watching in in-app VLC player",
+            accentColor = StreamerOrange,
             onClick = {
                 onDismiss()
                 vlcManager.launchVlc(
@@ -64,7 +65,8 @@ fun VideoActionSection(
                     resume = true,
                     token = token,
                     customTitle = vlcTitle,
-                    posterUrl = vlcPoster
+                    posterUrl = vlcPoster,
+                    serverUri = baseUrl
                 )
             },
             trailingContent = {
@@ -80,7 +82,8 @@ fun VideoActionSection(
                             resume = false,
                             token = token,
                             customTitle = vlcTitle,
-                            posterUrl = vlcPoster
+                            posterUrl = vlcPoster,
+                            serverUri = baseUrl
                         )
                     }
                 )
@@ -88,10 +91,10 @@ fun VideoActionSection(
         )
     } else {
         ModalActionItem(
-            icon = Icons.Default.PlayArrow,
-            title = "Play in VLC",
-            subtitle = "Stream with hardware acceleration & progress sync",
-            accentColor = AccentAmber,
+            icon = Icons.Default.PlayCircle,
+            title = "Play Video",
+            subtitle = "Full-screen in-app player with gestures & track selection",
+            accentColor = StreamerOrange,
             onClick = {
                 onDismiss()
                 vlcManager.launchVlc(
@@ -101,13 +104,14 @@ fun VideoActionSection(
                     resume = false,
                     token = token,
                     customTitle = vlcTitle,
-                    posterUrl = vlcPoster
+                    posterUrl = vlcPoster,
+                    serverUri = baseUrl
                 )
             }
         )
     }
 
-    // 2. Alternate Players Row: Compact 2-Button Row (Internal Island Player vs System Chooser)
+    // 2. Alternate Players Row: Floating Island vs External VLC
     InsetGlassDivider(startIndent = 56.dp)
     Row(
         modifier = Modifier
@@ -117,7 +121,7 @@ fun VideoActionSection(
         verticalAlignment = Alignment.CenterVertically
     ) {
         ModalCompactPillButton(
-            text = "Internal Player",
+            text = "Floating Island",
             icon = Icons.Default.Tv,
             accentColor = AccentPrimary,
             modifier = Modifier.weight(1f),
@@ -133,17 +137,19 @@ fun VideoActionSection(
         )
 
         ModalCompactPillButton(
-            text = "External App",
+            text = "External VLC / App",
             icon = Icons.AutoMirrored.Filled.Launch,
             accentColor = TextSecondary,
             modifier = Modifier.weight(1f),
             onClick = {
                 onDismiss()
-                IntentUtils.launchStreamIntent(
+                vlcManager.launchExternalVlc(
                     context = context,
+                    file = file,
                     streamUrl = streamUrl,
-                    isVideo = true,
-                    title = vlcTitle,
+                    resume = hasResume,
+                    token = token,
+                    customTitle = vlcTitle,
                     posterUrl = vlcPoster
                 )
             }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.core.net.toUri
@@ -55,6 +56,31 @@ data class VlcPlaybackSession(
 )
 
 /**
+ * Request to present the in-app LibVLC full-screen video player.
+ */
+data class InAppVideoRequest(
+    val file: FileItem,
+    val streamUrl: String,
+    val token: String? = null,
+    val initialPositionMs: Long = 0L,
+    val customTitle: String? = null,
+    val serverUri: String? = null,
+    val artworkUrl: String? = null
+)
+
+/**
+ * Interface allowing in-app video playback state managers to hook directly
+ * into global media session and floating island controls.
+ */
+interface InAppVideoController {
+    fun play()
+    fun pause()
+    fun togglePlayPause()
+    fun seekDelta(deltaMs: Long)
+    fun seekTo(positionMs: Long)
+}
+
+/**
  * Dedicated manager for video playback sessions with progress tracking,
  * metadata extraction, live position updates, and persistent database caching.
  */
@@ -75,6 +101,112 @@ class VlcPlayerManager private constructor(private val context: Context) {
 
     private val _activeVideoSession = MutableStateFlow<VlcPlaybackSession?>(null)
     val activeSession: StateFlow<VlcPlaybackSession?> = _activeVideoSession.asStateFlow()
+
+    private val _inAppPlayerRequest = MutableStateFlow<InAppVideoRequest?>(null)
+    val inAppPlayerRequest: StateFlow<InAppVideoRequest?> = _inAppPlayerRequest.asStateFlow()
+
+    private var inAppController: InAppVideoController? = null
+
+    fun registerInAppController(controller: InAppVideoController) {
+        this.inAppController = controller
+    }
+
+    fun unregisterInAppController(controller: InAppVideoController) {
+        if (this.inAppController == controller) {
+            this.inAppController = null
+        }
+    }
+
+    fun updateInAppPlaybackState(isPlaying: Boolean, positionMs: Long, durationMs: Long) {
+        _activeVideoSession.update { current ->
+            current?.copy(
+                isPlayingInVlc = isPlaying,
+                meta = current.meta.copy(
+                    positionMs = positionMs,
+                    durationMs = if (durationMs > 0L) durationMs else current.meta.durationMs,
+                    lastWatchedTs = System.currentTimeMillis()
+                )
+            )
+        }
+        val rawPath = _activeVideoSession.value?.rawPath ?: return
+        if (positionMs > 0L) {
+            _progressUpdates.update { it + (rawPath to positionMs) }
+            saveProgress(rawPath, positionMs, durationMs)
+        }
+    }
+
+    /**
+     * Updates the active in-app playback session to a newly selected episode
+     * and records it in RecentPlaybackManager for Continue Playing.
+     */
+    fun switchInAppMedia(
+        file: FileItem,
+        streamUrl: String,
+        token: String? = null,
+        serverUri: String = "",
+        startPositionMs: Long = 0L,
+        durationMs: Long = 0L,
+        customTitle: String? = null,
+        artworkUrl: String? = null
+    ) {
+        val rawPath = file.rawPath
+        val parsed = MediaTitleParser.parse(file.name, isSeriesHint = true)
+        val omdb = OmdbMetadataCacheDb.getInstance(context).getForMedia(parsed, rawPath)
+            ?: OmdbMetadataCacheDb.getInstance(context).get(rawPath)
+        val displayTitle = customTitle ?: parsed.getFormattedTitle(omdb?.title) ?: file.displayName(40)
+        val poster = artworkUrl ?: (omdb?.posterUrl?.takeIf { it.isNotBlank() && it != "N/A" })
+
+        val initialMeta = cacheDb.get(rawPath)?.copy(
+            title = displayTitle,
+            positionMs = startPositionMs,
+            durationMs = if (durationMs > 0L) durationMs else 0L
+        ) ?: VideoPlaybackMeta(
+            rawPath = rawPath,
+            title = displayTitle,
+            streamUrl = streamUrl,
+            durationMs = durationMs,
+            positionMs = startPositionMs,
+            fileSize = file.size,
+            lastWatchedTs = System.currentTimeMillis(),
+            source = "LIBVLC_INAPP"
+        )
+        cacheDb.upsert(initialMeta)
+
+        _activeVideoSession.value = VlcPlaybackSession(
+            rawPath = rawPath,
+            file = file,
+            streamUrl = streamUrl,
+            meta = initialMeta,
+            isProbing = false,
+            isPlayingInVlc = true,
+            isVisible = true
+        )
+
+        RecentPlaybackManager.getInstance(context).recordPlayback(
+            RecentMediaItem(
+                id = rawPath,
+                title = displayTitle,
+                subtitle = parsed.seasonBadgeLong ?: "Video",
+                rawPath = rawPath,
+                isVideo = true,
+                isAudio = false,
+                durationMs = initialMeta.durationMs,
+                progressMs = startPositionMs,
+                artworkUrl = poster,
+                size = file.size
+            )
+        )
+    }
+
+    fun dismissInAppPlayer() {
+        playbackTickerJob?.cancel()
+        activeSessionTracking = null
+        _activeVideoSession.update { current ->
+            current?.copy(isPlayingInVlc = false)
+        }
+        _inAppPlayerRequest.value = null
+        AaxionMediaSessionManager.getInstance(context).clear()
+    }
 
     private data class ActiveVideoSession(
         val rawPath: String,
@@ -189,7 +321,8 @@ class VlcPlayerManager private constructor(private val context: Context) {
         resume: Boolean = false,
         token: String = "",
         customTitle: String? = null,
-        posterUrl: String? = null
+        posterUrl: String? = null,
+        serverUri: String? = null
     ) {
         val rawPath = file.rawPath
         val cached = cacheDb.get(rawPath)
@@ -277,14 +410,51 @@ class VlcPlayerManager private constructor(private val context: Context) {
             )
         )
 
+        probeMetadataAsync(streamUrl, token, file, initialMeta)
+
+        // Launch into built-in in-app LibVLC full-screen video player
+        _inAppPlayerRequest.value = InAppVideoRequest(
+            file = file,
+            streamUrl = streamUrl,
+            token = token.takeIf { it.isNotBlank() },
+            initialPositionMs = startPositionMs,
+            customTitle = displayTitle,
+            serverUri = serverUri,
+            artworkUrl = artworkUrl
+        )
+    }
+
+    /**
+     * Optional fallback: Launches media in external VLC application via Intent.
+     */
+    fun launchExternalVlc(
+        context: Context,
+        file: FileItem,
+        streamUrl: String,
+        resume: Boolean = false,
+        token: String = "",
+        customTitle: String? = null,
+        posterUrl: String? = null
+    ) {
+        val rawPath = file.rawPath
+        val cached = cacheDb.get(rawPath)
+        val startPositionMs = if (resume) {
+            getProgress(rawPath)?.positionMs ?: cached?.positionMs ?: 0L
+        } else {
+            0L
+        }
+
         activeSessionTracking = ActiveVideoSession(
             rawPath = rawPath,
             startPositionMs = startPositionMs,
             startTimestamp = System.currentTimeMillis()
         )
-
         startPlaybackTicker()
-        probeMetadataAsync(streamUrl, token, file, initialMeta)
+
+        val parsed = MediaTitleParser.parse(file.name)
+        val omdb = OmdbMetadataCacheDb.getInstance(context).getForMedia(parsed, rawPath)
+        val displayTitle = customTitle ?: parsed.getFormattedTitle(omdb?.title) ?: omdb?.title ?: file.displayName(40)
+        val artworkUrl = (posterUrl ?: omdb?.posterUrl)?.takeIf { it.isNotBlank() && it != "N/A" }
 
         val uri = Uri.parse(streamUrl).buildUpon()
             .appendQueryParameter("fn", file.name)
@@ -304,22 +474,19 @@ class VlcPlayerManager private constructor(private val context: Context) {
             if (!artworkUrl.isNullOrBlank()) {
                 putExtra("artworkURL", artworkUrl)
                 putExtra("poster", artworkUrl)
-                putExtra("extra_artwork", artworkUrl) 
+                putExtra("extra_artwork", artworkUrl)
             }
             putExtra("return_result", true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
 
         try {
-            // 1. Direct explicit launch into VLC's VideoPlayerActivity with CLEAR_TOP
-            // This forces VLC to replace any currently loaded video instead of resuming old media
             val directVlcIntent = Intent(vlcIntent).apply {
                 component = android.content.ComponentName("org.videolan.vlc", "org.videolan.vlc.gui.video.VideoPlayerActivity")
             }
             context.startActivity(directVlcIntent)
         } catch (_: Exception) {
             try {
-                // 2. Fallback to package resolution with CLEAR_TOP
                 context.startActivity(vlcIntent)
             } catch (e: Exception) {
                 val genericIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -571,6 +738,12 @@ class VlcPlayerManager private constructor(private val context: Context) {
     }
 
     fun togglePlayPause() {
+        val controller = inAppController
+        if (controller != null) {
+            controller.togglePlayPause()
+            return
+        }
+
         val current = _activeVideoSession.value ?: return
         val isNowPlaying = !current.isPlayingInVlc
         val currentPos = current.meta.positionMs
@@ -614,6 +787,12 @@ class VlcPlayerManager private constructor(private val context: Context) {
     }
 
     fun seekRelative(offsetMs: Long) {
+        val controller = inAppController
+        if (controller != null) {
+            controller.seekDelta(offsetMs)
+            return
+        }
+
         val current = _activeVideoSession.value ?: return
         val keyCode = if (offsetMs >= 0) KeyEvent.KEYCODE_MEDIA_FAST_FORWARD else KeyEvent.KEYCODE_MEDIA_REWIND
         sendMediaButtonToVlc(keyCode)
@@ -674,6 +853,11 @@ class VlcPlayerManager private constructor(private val context: Context) {
     }
 
     fun play() {
+        val controller = inAppController
+        if (controller != null) {
+            controller.play()
+            return
+        }
         val current = _activeVideoSession.value ?: return
         if (!current.isPlayingInVlc) {
             togglePlayPause()
@@ -681,6 +865,11 @@ class VlcPlayerManager private constructor(private val context: Context) {
     }
 
     fun pause() {
+        val controller = inAppController
+        if (controller != null) {
+            controller.pause()
+            return
+        }
         val current = _activeVideoSession.value ?: return
         if (current.isPlayingInVlc) {
             togglePlayPause()

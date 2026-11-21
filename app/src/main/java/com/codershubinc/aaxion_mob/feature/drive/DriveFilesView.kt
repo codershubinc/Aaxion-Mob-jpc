@@ -88,6 +88,7 @@ fun DriveFilesView(
     val tokenManager = androidx.compose.runtime.remember { TokenManager.getInstance(context) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var activeViewingFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
+    var activeViewingVideoResumeMs by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var pendingOpenInAppFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
     var forcedTextViewerFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
     var forcedCodeViewerFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
@@ -295,7 +296,7 @@ fun DriveFilesView(
                                         if (progress != null && progress.positionMs >= 5000L) {
                                             pendingResumeVideo = Triple(file, streamUrl, progress)
                                         } else {
-                                            vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token)
+                                            vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token, serverUri = serverUri)
                                         }
                                     } else if (canOpenFileInViewer(file)) {
                                         activeViewingFile = file
@@ -362,7 +363,7 @@ fun DriveFilesView(
                                         if (progress != null && progress.positionMs >= 5000L) {
                                             pendingResumeVideo = Triple(file, streamUrl, progress)
                                         } else {
-                                            vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token)
+                                            vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token, serverUri = serverUri)
                                         }
                                     } else if (canOpenFileInViewer(file)) {
                                         activeViewingFile = file
@@ -519,12 +520,16 @@ fun DriveFilesView(
         }
     }
 
-    // Built-in File Viewers Manager (Images, Text/UTF, PDF)
+    // Built-in File Viewers Manager (Images, Videos, Text/UTF, PDF)
     FileViewerHost(
         file = activeViewingFile,
         serverUri = serverUri,
         token = token,
-        onDismiss = { activeViewingFile = null }
+        initialResumePositionMs = activeViewingVideoResumeMs,
+        onDismiss = {
+            activeViewingFile = null
+            activeViewingVideoResumeMs = 0L
+        }
     )
 
     // Open in App Modal for files without in-built preview or when handing off to external default apps
@@ -564,21 +569,15 @@ fun DriveFilesView(
             file = file,
             progress = progress,
             onResume = {
-                VlcPlayerManager.getInstance(context).launchVlc(context, file, streamUrl, resume = true, token = token)
+                VlcPlayerManager.getInstance(context).launchVlc(context, file, streamUrl, resume = true, token = token, serverUri = serverUri)
                 pendingResumeVideo = null
             },
             onStartOver = {
-                VlcPlayerManager.getInstance(context).launchVlc(context, file, streamUrl, resume = false, token = token)
+                VlcPlayerManager.getInstance(context).launchVlc(context, file, streamUrl, resume = false, token = token, serverUri = serverUri)
                 pendingResumeVideo = null
             },
             onPlayInternal = {
-                MediaPlayerManager.getInstance(context).play(
-                    file = file,
-                    streamUrl = streamUrl,
-                    token = token,
-                    baseUrl = serverUri,
-                    siblingFiles = viewModel.files
-                )
+                VlcPlayerManager.getInstance(context).launchExternalVlc(context, file, streamUrl, resume = true, token = token)
                 pendingResumeVideo = null
             },
             onInspectIsland = {

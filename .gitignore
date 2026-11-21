@@ -15,4 +15,6 @@
 local.properties
 /release-apks
 /.idea/dictionaries
+/.idea/markdown.xml
+/.agent/
 .kotlin/

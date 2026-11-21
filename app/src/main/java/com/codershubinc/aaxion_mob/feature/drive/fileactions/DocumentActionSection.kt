@@ -10,6 +10,7 @@ import com.codershubinc.aaxion_mob.feature.viewer.FileViewerType
 import com.codershubinc.aaxion_mob.feature.viewer.resolveFileViewerType
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
 import com.codershubinc.aaxion_mob.ui.theme.AccentPrimary
+import com.codershubinc.aaxion_mob.ui.theme.StreamerOrange
 import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
 
 @Composable
@@ -49,6 +50,12 @@ fun DocumentActionSection(
             "Read, inspect & extract document in app",
             Icons.Default.Description,
             AccentPrimary
+        )
+        FileViewerType.VIDEO -> Quadruple(
+            "Play Video",
+            "Play video in full-screen VLC player",
+            Icons.Default.PlayCircle,
+            StreamerOrange
         )
         FileViewerType.NONE -> Quadruple(
             "Open with External App",

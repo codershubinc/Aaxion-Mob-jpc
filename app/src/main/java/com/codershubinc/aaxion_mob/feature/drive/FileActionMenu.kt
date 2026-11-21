@@ -120,7 +120,7 @@ fun FileActionMenu(
 
             if (hasResume) {
                 DropdownMenuItem(
-                    text = { Text("Resume in VLC (${videoProgress.formattedPosition})", color = TextPrimary, fontSize = 13.sp) },
+                    text = { Text("Resume Video (${videoProgress.formattedPosition})", color = TextPrimary, fontSize = 13.sp) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
@@ -131,7 +131,7 @@ fun FileActionMenu(
                     },
                     onClick = {
                         onDismissRequest()
-                        vlcManager.launchVlc(context, file, streamUrl, resume = true, token = token, customTitle = cleanTitle, posterUrl = posterUrl)
+                        vlcManager.launchVlc(context, file, streamUrl, resume = true, token = token, customTitle = cleanTitle, posterUrl = posterUrl, serverUri = baseUrl)
                     }
                 )
 
@@ -147,12 +147,12 @@ fun FileActionMenu(
                     },
                     onClick = {
                         onDismissRequest()
-                        vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token, customTitle = cleanTitle, posterUrl = posterUrl)
+                        vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token, customTitle = cleanTitle, posterUrl = posterUrl, serverUri = baseUrl)
                     }
                 )
             } else {
                 DropdownMenuItem(
-                    text = { Text("Play in VLC", color = TextPrimary, fontSize = 13.sp) },
+                    text = { Text("Play Video", color = TextPrimary, fontSize = 13.sp) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
@@ -163,7 +163,7 @@ fun FileActionMenu(
                     },
                     onClick = {
                         onDismissRequest()
-                        vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token, customTitle = cleanTitle, posterUrl = posterUrl)
+                        vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token, customTitle = cleanTitle, posterUrl = posterUrl, serverUri = baseUrl)
                     }
                 )
             }

@@ -1628,7 +1628,7 @@ private fun ExpandedVideoStatsHud(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             GlassButton(
-                text = "Resume in VLC",
+                text = "Resume Video",
                 onClick = {
                     onDismiss()
                     vlcManager.launchVlc(

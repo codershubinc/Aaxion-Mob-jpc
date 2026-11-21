@@ -40,6 +40,7 @@ import com.codershubinc.aaxion_mob.core.model.AccentTheme
 import com.codershubinc.aaxion_mob.core.model.IconPackTheme
 import com.codershubinc.aaxion_mob.core.network.HttpClientFactory
 import com.codershubinc.aaxion_mob.core.network.NetworkManager
+import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.FullScreenVideoPlayer
 import com.codershubinc.aaxion_mob.core.network.ServerDiscovery
 import com.codershubinc.aaxion_mob.feature.auth.LoginScreen
 import com.codershubinc.aaxion_mob.feature.drive.AaxionDriveScreen
@@ -218,6 +219,21 @@ class MainActivity : ComponentActivity() {
                         onClearSharedUris = { sharedUrisState.value = null }
                     )
                     com.codershubinc.aaxion_mob.ui.designsystem.AaxionToastHost()
+
+                    // Global Built-in LibVLC Video Player Modal
+                    val vlcManager = remember(context) { com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context) }
+                    val inAppVideoReq by vlcManager.inAppPlayerRequest.collectAsState()
+                    inAppVideoReq?.let { req ->
+                        FullScreenVideoPlayer(
+                            file = req.file,
+                            streamUrl = req.streamUrl,
+                            token = req.token,
+                            serverUri = req.serverUri,
+                            artworkUrl = req.artworkUrl,
+                            initialResumePositionMs = req.initialPositionMs,
+                            onDismiss = { vlcManager.dismissInAppPlayer() }
+                        )
+                    }
                 }
             }
         }

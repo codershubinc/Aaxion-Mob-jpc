@@ -4,11 +4,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.buildImageViewUrl
+import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
 import com.codershubinc.aaxion_mob.feature.viewer.code.CodeViewerModal
 import com.codershubinc.aaxion_mob.feature.viewer.doc.DocViewerModal
 import com.codershubinc.aaxion_mob.feature.viewer.image.ImageViewerModal
 import com.codershubinc.aaxion_mob.feature.viewer.pdf.PdfViewerModal
 import com.codershubinc.aaxion_mob.feature.viewer.text.TextViewerModal
+import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.FullScreenVideoPlayer
 import java.util.Locale
 
 /**
@@ -20,6 +22,7 @@ enum class FileViewerType {
     CODE,
     PDF,
     DOC,
+    VIDEO,
     NONE
 }
 
@@ -77,6 +80,7 @@ fun resolveFileViewerType(file: FileItem): FileViewerType {
     val isDotCode = lowerName.startsWith('.') && (lowerName.endsWith("rc") || lowerName.endsWith("profile") || lowerName in CODE_VIEWER_FILENAMES)
 
     return when {
+        file.isVideo -> FileViewerType.VIDEO
         file.isImage -> FileViewerType.IMAGE
         ext == "pdf" -> FileViewerType.PDF
         ext in DOC_VIEWER_EXTS -> FileViewerType.DOC
@@ -102,6 +106,7 @@ fun FileViewerHost(
     serverUri: String,
     token: String,
     streamUrl: String? = null,
+    initialResumePositionMs: Long = 0L,
     onDismiss: () -> Unit
 ) {
     if (file == null) return
@@ -154,6 +159,20 @@ fun FileViewerHost(
                 file = file,
                 serverUri = serverUri,
                 token = token,
+                onDismiss = onDismiss
+            )
+        }
+
+        FileViewerType.VIDEO -> {
+            val videoStream = remember(file.rawPath, serverUri, token, streamUrl) {
+                streamUrl ?: file.buildStreamUrl(serverUri, token)
+            }
+            FullScreenVideoPlayer(
+                file = file,
+                streamUrl = videoStream,
+                token = token,
+                serverUri = serverUri,
+                initialResumePositionMs = initialResumePositionMs,
                 onDismiss = onDismiss
             )
         }

@@ -1,0 +1,797 @@
+package com.codershubinc.aaxion_mob.feature.viewer.video.libvlc
+
+import android.content.Context
+import android.net.Uri
+import com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb
+import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
+import com.codershubinc.aaxion_mob.core.data.TokenManager
+import com.codershubinc.aaxion_mob.core.data.VideoMetadataCacheDb
+import com.codershubinc.aaxion_mob.core.data.VideoPlaybackMeta
+import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
+import com.codershubinc.aaxion_mob.core.model.FileItem
+import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
+import com.codershubinc.aaxion_mob.core.network.OmdbClient
+import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.BrightnessHelper
+import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.EpisodeHelper
+import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.TrackPreferenceManager
+import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.VolumeHelper
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import org.videolan.libvlc.util.VLCVideoLayout
+
+/**
+ * State manager coordinating LibVLC playback engine, user gestures, HUD overlay visibility timers,
+ * track selections, series episode discovery/navigation, and local persistent resume progress caching.
+ */
+class VlcPlayerStateManager(
+    private val context: Context,
+    file: FileItem,
+    streamUrl: String,
+    token: String? = null,
+    serverUri: String? = null,
+    initialArtworkUrl: String? = null,
+    private val initialResumePositionMs: Long = 0L,
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+) : VlcPlaybackListener, com.codershubinc.aaxion_mob.core.media.InAppVideoController {
+
+    private var currentFile: FileItem = file
+    private var currentStreamUrl: String = streamUrl
+    private var currentArtworkUrl: String? = initialArtworkUrl
+
+    private val effectiveServerUri: String = serverUri?.takeIf { it.isNotBlank() }
+        ?: Uri.parse(streamUrl).let { uri ->
+            if (uri.scheme != null && uri.authority != null) "${uri.scheme}://${uri.authority}" else ""
+        }
+
+    private val effectiveToken: String = token?.takeIf { it.isNotBlank() }
+        ?: Uri.parse(streamUrl).getQueryParameter("tkn")
+        ?: TokenManager.getInstance(context).accessTokenState.value
+        ?: ""
+
+    private val _uiState = MutableStateFlow(
+        VlcPlayerState(
+            title = file.name,
+            currentPositionMs = initialResumePositionMs,
+            volumePercent = (VolumeHelper.getCurrentVolume(context).toFloat() / VolumeHelper.getMaxVolume(context) * 100).toInt(),
+            brightnessPercent = BrightnessHelper.getScreenBrightness(context)
+        )
+    )
+    val uiState: StateFlow<VlcPlayerState> = _uiState.asStateFlow()
+
+    private val _gestureState = MutableStateFlow(GestureOverlayState())
+    val gestureState: StateFlow<GestureOverlayState> = _gestureState.asStateFlow()
+
+    private val handler: VlcPlayerHandler = VlcPlayerHandler(context, this)
+    private var controlsHideJob: Job? = null
+    private var gestureHideJob: Job? = null
+    private var skipBadgeJob: Job? = null
+    private var lastRecordedProgressMs: Long = 0L
+
+    // Track auto-selection and user overrides
+    private var hasAutoAppliedAudio = false
+    private var hasAutoAppliedSubtitles = false
+    private var userSelectedAudioId: Int? = null
+    private var userSelectedSubtitleId: Int? = null
+
+    init {
+        com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).registerInAppController(this)
+        // Start playback
+        val uri = Uri.parse(currentStreamUrl).buildUpon()
+            .appendQueryParameter("fn", currentFile.name)
+            .build()
+        handler.playMedia(uri, effectiveToken.takeIf { it.isNotBlank() }, initialResumePositionMs)
+        scheduleControlsAutoHide()
+        loadDirectoryEpisodes()
+        loadArtworkForCurrentMedia()
+    }
+
+    fun attachVideoLayout(layout: VLCVideoLayout) {
+        handler.attachViews(layout)
+    }
+
+    fun detachVideoLayout() {
+        handler.detachViews()
+    }
+
+    override fun play() {
+        if (_uiState.value.isLocked) return
+        if (_uiState.value.isEnded) {
+            handler.seekTo(0L)
+        }
+        handler.play()
+        _uiState.update { it.copy(isPlaying = true) }
+        resetControlsTimer()
+    }
+
+    override fun togglePlayPause() {
+        if (_uiState.value.isLocked) return
+        if (_uiState.value.isPlaying) {
+            pause()
+        } else {
+            play()
+        }
+    }
+
+    override fun pause() {
+        handler.pause()
+        _uiState.update { it.copy(isPlaying = false) }
+        saveProgress(_uiState.value.currentPositionMs)
+        com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
+            isPlaying = false,
+            positionMs = _uiState.value.currentPositionMs,
+            durationMs = _uiState.value.durationMs
+        )
+        syncMediaSession(isPlaying = false)
+    }
+
+    override fun seekTo(positionMs: Long) {
+        if (_uiState.value.isLocked) return
+        handler.seekTo(positionMs)
+        _uiState.update { it.copy(currentPositionMs = positionMs) }
+        saveProgress(positionMs)
+        resetControlsTimer()
+    }
+
+    override fun seekDelta(deltaMs: Long) {
+        if (_uiState.value.isLocked) return
+        handler.seekDelta(deltaMs)
+        val newPos = (_uiState.value.currentPositionMs + deltaMs).coerceAtLeast(0L)
+        _uiState.update { it.copy(currentPositionMs = newPos) }
+        saveProgress(newPos)
+        resetControlsTimer()
+    }
+
+    fun setAspectRatio(mode: AspectRatio) {
+        handler.setAspectRatio(mode)
+        _uiState.update { it.copy(aspectRatio = mode) }
+        resetControlsTimer()
+    }
+
+    fun cycleAspectRatio() {
+        val modes = AspectRatio.entries
+        val nextIndex = (modes.indexOf(_uiState.value.aspectRatio) + 1) % modes.size
+        setAspectRatio(modes[nextIndex])
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        handler.setPlaybackRate(speed)
+        _uiState.update { it.copy(playbackSpeed = speed) }
+        resetControlsTimer()
+    }
+
+    fun selectAudioTrack(trackId: Int) {
+        userSelectedAudioId = trackId
+        hasAutoAppliedAudio = true
+        handler.setAudioTrack(trackId)
+        val selectedTrack = _uiState.value.audioTracks.firstOrNull { it.id == trackId }
+            ?: handler.getAudioTracks().firstOrNull { it.id == trackId }
+        if (selectedTrack != null) {
+            TrackPreferenceManager.setPreferredAudio(context, selectedTrack.name)
+        }
+        _uiState.update {
+            it.copy(
+                selectedAudioTrackId = trackId,
+                audioTracks = it.audioTracks.map { track -> track.copy(isSelected = track.id == trackId) }
+            )
+        }
+    }
+
+    fun selectSubtitleTrack(trackId: Int) {
+        userSelectedSubtitleId = trackId
+        hasAutoAppliedSubtitles = true
+        handler.setSubtitleTrack(trackId)
+        if (trackId == -1) {
+            TrackPreferenceManager.disableSubtitles(context)
+        } else {
+            val selectedTrack = _uiState.value.subtitleTracks.firstOrNull { it.id == trackId }
+                ?: handler.getSubtitleTracks().firstOrNull { it.id == trackId }
+            if (selectedTrack != null) {
+                TrackPreferenceManager.setPreferredSubtitle(context, selectedTrack.name)
+            }
+        }
+        _uiState.update {
+            it.copy(
+                selectedSubtitleTrackId = trackId,
+                subtitleTracks = it.subtitleTracks.map { track -> track.copy(isSelected = track.id == trackId) }
+            )
+        }
+    }
+
+    fun adjustSubtitleDelay(deltaUs: Long) {
+        val newDelay = _uiState.value.subtitleDelayUs + deltaUs
+        handler.setSubtitleDelay(newDelay)
+        _uiState.update { it.copy(subtitleDelayUs = newDelay) }
+    }
+
+    fun adjustAudioDelay(deltaUs: Long) {
+        val newDelay = _uiState.value.audioDelayUs + deltaUs
+        handler.setAudioDelay(newDelay)
+        _uiState.update { it.copy(audioDelayUs = newDelay) }
+    }
+
+    fun toggleControls() {
+        if (_uiState.value.isLocked) {
+            _uiState.update { it.copy(areControlsVisible = !it.areControlsVisible) }
+            return
+        }
+        val willShow = !_uiState.value.areControlsVisible
+        _uiState.update { it.copy(areControlsVisible = willShow) }
+        if (willShow) {
+            scheduleControlsAutoHide()
+        } else {
+            controlsHideJob?.cancel()
+        }
+    }
+
+    fun setLocked(locked: Boolean) {
+        _uiState.update { it.copy(isLocked = locked) }
+        if (locked) {
+            scheduleControlsAutoHide()
+        }
+    }
+
+    // --- Gesture handlers ---
+
+    fun onBrightnessGesture(deltaFraction: Float) {
+        if (_uiState.value.isLocked) return
+        val current = _uiState.value.brightnessPercent
+        val updated = (current + deltaFraction).coerceIn(0.01f, 1.0f)
+        BrightnessHelper.setScreenBrightness(context, updated)
+        _uiState.update { it.copy(brightnessPercent = updated) }
+
+        _gestureState.update { it.copy(brightnessLevel = updated) }
+        scheduleGestureAutoHide()
+    }
+
+    fun onVolumeGesture(deltaFraction: Float) {
+        if (_uiState.value.isLocked) return
+        val max = VolumeHelper.getMaxVolume(context)
+        val current = VolumeHelper.getCurrentVolume(context)
+        val updated = VolumeHelper.adjustVolumeDelta(context, current, deltaFraction)
+        val percent = (updated.toFloat() / max * 100).toInt()
+        _uiState.update { it.copy(volumePercent = percent) }
+
+        _gestureState.update { it.copy(volumeLevel = updated, maxVolume = max) }
+        scheduleGestureAutoHide()
+    }
+
+    fun onSeekGesture(deltaMs: Long) {
+        if (_uiState.value.isLocked) return
+        val duration = _uiState.value.durationMs
+        val target = (_uiState.value.currentPositionMs + deltaMs).coerceIn(0L, duration)
+        _gestureState.update {
+            it.copy(
+                seekTargetMs = target,
+                seekDeltaMs = deltaMs
+            )
+        }
+    }
+
+    fun commitSeekGesture() {
+        val target = _gestureState.value.seekTargetMs
+        if (target != null) {
+            seekTo(target)
+        }
+        _gestureState.update { it.copy(seekTargetMs = null, seekDeltaMs = 0L) }
+    }
+
+    fun onDoubleTapSkip(deltaMs: Long) {
+        if (_uiState.value.isLocked) return
+        seekDelta(deltaMs)
+        val isForward = deltaMs > 0
+        _gestureState.update {
+            it.copy(
+                skipBadge = SkipBadgeState(
+                    isForward = isForward,
+                    seconds = Math.abs(deltaMs / 1000).toInt()
+                )
+            )
+        }
+        skipBadgeJob?.cancel()
+        skipBadgeJob = scope.launch {
+            delay(800)
+            _gestureState.update { it.copy(skipBadge = null) }
+        }
+    }
+
+    // --- Series / Directory Episode Navigation ---
+
+    /**
+     * Discovers all video siblings in the parent directory and updates the episodes state.
+     */
+    fun loadDirectoryEpisodes() {
+        val parentDir = EpisodeHelper.getParentDirectory(currentFile.rawPath)
+        val dirDisplayName = EpisodeHelper.getDirectoryDisplayName(parentDir)
+        _uiState.update { it.copy(directoryName = dirDisplayName, isLoadingEpisodes = true) }
+
+        scope.launch {
+            val cacheDb = VideoMetadataCacheDb.getInstance(context)
+            val episodesList = EpisodeHelper.fetchDirectoryEpisodes(
+                currentFile = currentFile,
+                serverUri = effectiveServerUri,
+                token = effectiveToken.takeIf { it.isNotBlank() },
+                cacheDb = cacheDb
+            )
+            _uiState.update {
+                it.copy(
+                    episodes = episodesList,
+                    isLoadingEpisodes = false
+                )
+            }
+        }
+    }
+
+    /**
+     * Resolves the best available artwork source for the currently playing media:
+     * 1. Cached high-res OMDB poster on local disk
+     * 2. Remote OMDB poster URL
+     * 3. Server-generated video thumbnail endpoint
+     */
+    private fun resolveArtworkCandidate(): String? {
+        if (!currentArtworkUrl.isNullOrBlank()) {
+            return currentArtworkUrl
+        }
+        val omdbDb = OmdbMetadataCacheDb.getInstance(context)
+        val parsed = MediaTitleParser.parse(currentFile.name, isSeriesHint = true)
+        val omdb = omdbDb.getForMedia(parsed, currentFile.rawPath) ?: omdbDb.get(currentFile.rawPath)
+
+        val poster = omdb?.posterUrl?.takeIf { omdb.hasPoster && it.isNotBlank() && it != "N/A" }
+        if (!poster.isNullOrBlank()) {
+            val cached = PosterCacheManager.getInstance(context).getCachedFile(poster)
+            val resolved = if (cached != null && cached.exists()) cached.absolutePath else poster
+            currentArtworkUrl = resolved
+            return resolved
+        }
+
+        if (currentFile.isVideo && effectiveServerUri.isNotBlank()) {
+            val thumb = AaxionUrlBuilder.buildThumbUrl(effectiveServerUri, currentFile.rawPath, effectiveToken)
+            currentArtworkUrl = thumb
+            return thumb
+        }
+        return null
+    }
+
+    /**
+     * Background query that resolves OMDB poster metadata (fetching from OMDB if not cached yet),
+     * caches the poster to disk, and updates the system MediaSession notification with high-res artwork.
+     */
+    private fun loadArtworkForCurrentMedia() {
+        scope.launch(Dispatchers.IO) {
+            val omdbDb = OmdbMetadataCacheDb.getInstance(context)
+            val parsed = MediaTitleParser.parse(currentFile.name, isSeriesHint = true)
+            var omdb = omdbDb.getForMedia(parsed, currentFile.rawPath) ?: omdbDb.get(currentFile.rawPath)
+
+            if (omdb == null) {
+                omdb = OmdbClient.fetchMetadata(context, parsed, currentFile.rawPath)
+            }
+
+            val poster = omdb?.posterUrl?.takeIf { omdb.hasPoster && it.isNotBlank() && it != "N/A" }
+            val resolved = if (!poster.isNullOrBlank()) {
+                val cached = PosterCacheManager.getInstance(context).getCachedFile(poster)
+                if (cached != null && cached.exists()) cached.absolutePath else poster
+            } else if (currentFile.isVideo && effectiveServerUri.isNotBlank()) {
+                AaxionUrlBuilder.buildThumbUrl(effectiveServerUri, currentFile.rawPath, effectiveToken)
+            } else null
+
+            if (!resolved.isNullOrBlank() && resolved != currentArtworkUrl) {
+                currentArtworkUrl = resolved
+                withContext(Dispatchers.Main) {
+                    syncMediaSession(_uiState.value.isPlaying)
+                    val recentMgr = com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context)
+                    val currentItems = recentMgr.recentItems.value
+                    val existing = currentItems.firstOrNull { it.rawPath == currentFile.rawPath }
+                    if (existing != null && existing.artworkUrl != resolved) {
+                        recentMgr.recordPlayback(existing.copy(artworkUrl = resolved))
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Synchronizes system MediaSession metadata (artwork, title, subtitle, duration)
+     * and lockscreen media notifications.
+     */
+    private fun syncMediaSession(isPlaying: Boolean) {
+        val parsed = MediaTitleParser.parse(currentFile.name, isSeriesHint = true)
+        val omdbDb = OmdbMetadataCacheDb.getInstance(context)
+        val omdb = omdbDb.getForMedia(parsed, currentFile.rawPath) ?: omdbDb.get(currentFile.rawPath)
+
+        val displayTitle = parsed.getFormattedTitle(omdb?.title)
+        val subtitle = parsed.seasonBadgeLong ?: omdb?.year ?: "In-App VLC Player"
+        val album = omdb?.genre ?: "Aaxion Video"
+        val artwork = resolveArtworkCandidate()
+
+        try {
+            com.codershubinc.aaxion_mob.core.media.AaxionMediaSessionManager.getInstance(context).updateForMedia(
+                title = displayTitle,
+                subtitle = subtitle,
+                album = album,
+                positionMs = _uiState.value.currentPositionMs,
+                durationMs = _uiState.value.durationMs,
+                artworkUrl = artwork,
+                isPlaying = isPlaying
+            )
+        } catch (_: Exception) {}
+    }
+
+    /**
+     * Switches playback to a new episode file in the in-app player.
+     */
+    fun switchEpisode(newFile: FileItem) {
+        if (currentFile.rawPath == newFile.rawPath) return
+
+        scope.launch {
+            // 1. Save progress of current media before switching
+            saveProgress(_uiState.value.currentPositionMs)
+            com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context).updateProgress(
+                rawPath = currentFile.rawPath,
+                positionMs = _uiState.value.currentPositionMs,
+                durationMs = _uiState.value.durationMs
+            )
+
+            // 2. Query cached resume progress for the new episode
+            val cacheDb = VideoMetadataCacheDb.getInstance(context)
+            val savedMeta = withContext(Dispatchers.IO) {
+                cacheDb.get(newFile.rawPath)
+            }
+            val resumePos = if (savedMeta != null && savedMeta.positionMs > 5000L &&
+                (savedMeta.durationMs <= 0 || savedMeta.positionMs < savedMeta.durationMs - 10000L)) {
+                savedMeta.positionMs
+            } else {
+                0L
+            }
+
+            // 3. Formulate new stream URL
+            val newStreamUrl = if (effectiveServerUri.isNotBlank()) {
+                com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder.buildStreamUrl(
+                    baseUrl = effectiveServerUri,
+                    rawPath = newFile.rawPath,
+                    token = effectiveToken
+                )
+            } else {
+                val uri = Uri.parse(currentStreamUrl).buildUpon()
+                    .clearQuery()
+                    .appendQueryParameter("path", newFile.rawPath)
+                    .apply {
+                        if (effectiveToken.isNotBlank()) {
+                            appendQueryParameter("tkn", effectiveToken)
+                        }
+                    }
+                    .build()
+                uri.toString()
+            }
+
+            currentFile = newFile
+            currentStreamUrl = newStreamUrl
+            currentArtworkUrl = null
+            lastRecordedProgressMs = resumePos
+            hasAutoAppliedAudio = false
+            hasAutoAppliedSubtitles = false
+            userSelectedAudioId = null
+            userSelectedSubtitleId = null
+
+            // 4. Update UI title & state
+            val parsed = MediaTitleParser.parse(newFile.name, isSeriesHint = true)
+            val displayTitle = parsed.getFormattedTitle()
+
+            _uiState.update { current ->
+                current.copy(
+                    title = displayTitle,
+                    currentPositionMs = resumePos,
+                    durationMs = savedMeta?.durationMs ?: 0L,
+                    isPlaying = true,
+                    isBuffering = true,
+                    isEnded = false,
+                    errorMessage = null,
+                    audioTracks = emptyList(),
+                    subtitleTracks = emptyList(),
+                    episodes = current.episodes.map { ep ->
+                        ep.copy(isCurrent = ep.file.rawPath == newFile.rawPath)
+                    }
+                )
+            }
+
+            // 5. Play new media
+            val uri = Uri.parse(newStreamUrl).buildUpon()
+                .appendQueryParameter("fn", newFile.name)
+                .build()
+            handler.playMedia(uri, effectiveToken.takeIf { it.isNotBlank() }, resumePos)
+
+            // 6. Record new episode in VlcPlayerManager and RecentPlaybackManager (Continue Playing)
+            val vlcManager = com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context)
+            vlcManager.switchInAppMedia(
+                file = newFile,
+                streamUrl = newStreamUrl,
+                token = effectiveToken.takeIf { it.isNotBlank() },
+                serverUri = effectiveServerUri,
+                startPositionMs = resumePos,
+                durationMs = savedMeta?.durationMs ?: 0L,
+                customTitle = displayTitle
+            )
+            loadArtworkForCurrentMedia()
+            syncMediaSession(isPlaying = true)
+
+            resetControlsTimer()
+        }
+    }
+
+    /**
+     * Advances playback to the next episode in the directory playlist if available.
+     */
+    fun playNextEpisode() {
+        val list = _uiState.value.episodes
+        val currentIdx = list.indexOfFirst { it.isCurrent }
+        if (currentIdx != -1 && currentIdx + 1 < list.size) {
+            switchEpisode(list[currentIdx + 1].file)
+        }
+    }
+
+    /**
+     * Steps back to the previous episode in the directory playlist if available.
+     */
+    fun playPreviousEpisode() {
+        val list = _uiState.value.episodes
+        val currentIdx = list.indexOfFirst { it.isCurrent }
+        if (currentIdx > 0) {
+            switchEpisode(list[currentIdx - 1].file)
+        }
+    }
+
+    private fun scheduleControlsAutoHide() {
+        controlsHideJob?.cancel()
+        controlsHideJob = scope.launch {
+            delay(4000)
+            if (_uiState.value.isPlaying) {
+                _uiState.update { it.copy(areControlsVisible = false) }
+            }
+        }
+    }
+
+    fun resetControlsTimer() {
+        _uiState.update { it.copy(areControlsVisible = true) }
+        scheduleControlsAutoHide()
+    }
+
+    private fun scheduleGestureAutoHide() {
+        gestureHideJob?.cancel()
+        gestureHideJob = scope.launch {
+            delay(1200)
+            _gestureState.update {
+                it.copy(
+                    brightnessLevel = null,
+                    volumeLevel = null
+                )
+            }
+        }
+    }
+
+    private fun saveProgress(currentMs: Long) {
+        if (Math.abs(currentMs - lastRecordedProgressMs) > 1000L) {
+            lastRecordedProgressMs = currentMs
+            val activeFile = currentFile
+            val activeStream = currentStreamUrl
+            val duration = _uiState.value.durationMs
+            scope.launch(Dispatchers.IO) {
+                val db = VideoMetadataCacheDb.getInstance(context)
+                db.upsert(
+                    VideoPlaybackMeta(
+                        rawPath = activeFile.rawPath,
+                        title = activeFile.name,
+                        streamUrl = activeStream,
+                        positionMs = currentMs,
+                        durationMs = duration,
+                        fileSize = activeFile.size,
+                        lastWatchedTs = System.currentTimeMillis(),
+                        source = "LIBVLC_INAPP"
+                    )
+                )
+                com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context).updateProgress(
+                    rawPath = activeFile.rawPath,
+                    positionMs = currentMs,
+                    durationMs = duration
+                )
+            }
+        }
+    }
+
+    // --- VlcPlaybackListener Callbacks ---
+
+    override fun onPlaying() {
+        _uiState.update {
+            it.copy(
+                isPlaying = true,
+                isBuffering = false,
+                isEnded = false,
+                errorMessage = null
+            )
+        }
+        scheduleControlsAutoHide()
+        com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
+            isPlaying = true,
+            positionMs = _uiState.value.currentPositionMs,
+            durationMs = _uiState.value.durationMs
+        )
+        syncMediaSession(isPlaying = true)
+    }
+
+    override fun onPaused() {
+        _uiState.update { it.copy(isPlaying = false) }
+        saveProgress(_uiState.value.currentPositionMs)
+        com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
+            isPlaying = false,
+            positionMs = _uiState.value.currentPositionMs,
+            durationMs = _uiState.value.durationMs
+        )
+        syncMediaSession(isPlaying = false)
+    }
+
+    override fun onStopped() {
+        _uiState.update { it.copy(isPlaying = false) }
+        saveProgress(_uiState.value.currentPositionMs)
+        com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
+            isPlaying = false,
+            positionMs = _uiState.value.currentPositionMs,
+            durationMs = _uiState.value.durationMs
+        )
+    }
+
+    override fun onEndReached() {
+        _uiState.update {
+            it.copy(
+                isPlaying = false,
+                isEnded = true,
+                currentPositionMs = it.durationMs,
+                areControlsVisible = true
+            )
+        }
+        saveProgress(0L)
+        com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
+            isPlaying = false,
+            positionMs = 0L,
+            durationMs = _uiState.value.durationMs
+        )
+    }
+
+    override fun onBuffering(bufferPercent: Float) {
+        val buffering = bufferPercent < 100f
+        _uiState.update { it.copy(isBuffering = buffering) }
+    }
+
+    override fun onTimeChanged(currentTimeMs: Long) {
+        _uiState.update { it.copy(currentPositionMs = currentTimeMs) }
+        saveProgress(currentTimeMs)
+        com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
+            isPlaying = _uiState.value.isPlaying,
+            positionMs = currentTimeMs,
+            durationMs = _uiState.value.durationMs
+        )
+    }
+
+    override fun onLengthChanged(durationMs: Long) {
+        _uiState.update { it.copy(durationMs = durationMs) }
+    }
+
+    override fun onVideoSizeChanged(width: Int, height: Int) {
+        _uiState.update { it.copy(videoWidth = width, videoHeight = height) }
+    }
+
+    override fun onTracksUpdated() {
+        val audio = handler.getAudioTracks()
+        val subs = handler.getSubtitleTracks()
+
+        // 1. Audio track management
+        var activeAudioId = userSelectedAudioId
+        if (activeAudioId != null) {
+            // User explicitly chose a track during this playback session; keep it
+            if (audio.any { it.id == activeAudioId }) {
+                if (handler.getSelectedAudioTrackId() != activeAudioId) {
+                    handler.setAudioTrack(activeAudioId)
+                }
+            } else {
+                activeAudioId = handler.getSelectedAudioTrackId()
+            }
+        } else if (!hasAutoAppliedAudio && audio.isNotEmpty()) {
+            val prefAudioLang = TrackPreferenceManager.getPreferredAudioLanguage(context)
+            val prefAudioRaw = TrackPreferenceManager.getPreferredAudioRawName(context)
+            val matchedAudio = TrackPreferenceManager.matchAudioTrack(audio, prefAudioLang, prefAudioRaw)
+            if (matchedAudio != null) {
+                handler.setAudioTrack(matchedAudio.id)
+                activeAudioId = matchedAudio.id
+            } else {
+                activeAudioId = handler.getSelectedAudioTrackId()
+            }
+            hasAutoAppliedAudio = true
+        } else {
+            activeAudioId = handler.getSelectedAudioTrackId()
+        }
+
+        // 2. Subtitle track management
+        var activeSubId = userSelectedSubtitleId
+        if (activeSubId != null) {
+            // User explicitly selected a subtitle or disabled it during this session; respect it completely
+            if (activeSubId == -1) {
+                if (handler.getSelectedSubtitleTrackId() != -1) {
+                    handler.setSubtitleTrack(-1)
+                }
+            } else if (subs.any { it.id == activeSubId }) {
+                if (handler.getSelectedSubtitleTrackId() != activeSubId) {
+                    handler.setSubtitleTrack(activeSubId)
+                }
+            } else {
+                activeSubId = handler.getSelectedSubtitleTrackId()
+            }
+        } else if (!hasAutoAppliedSubtitles && subs.isNotEmpty()) {
+            if (TrackPreferenceManager.hasExplicitSubtitlePreference(context)) {
+                val subsEnabled = TrackPreferenceManager.areSubtitlesEnabled(context)
+                if (subsEnabled) {
+                    val prefSubLang = TrackPreferenceManager.getPreferredSubtitleLanguage(context)
+                    val prefSubRaw = TrackPreferenceManager.getPreferredSubtitleRawName(context)
+                    val matchedSub = TrackPreferenceManager.matchSubtitleTrack(subs, prefSubLang, prefSubRaw)
+                    if (matchedSub != null) {
+                        handler.setSubtitleTrack(matchedSub.id)
+                        activeSubId = matchedSub.id
+                    } else {
+                        activeSubId = handler.getSelectedSubtitleTrackId()
+                    }
+                } else {
+                    handler.setSubtitleTrack(-1)
+                    activeSubId = -1
+                }
+            } else {
+                // User has not set an explicit subtitle preference yet; keep player's default
+                activeSubId = handler.getSelectedSubtitleTrackId()
+            }
+            hasAutoAppliedSubtitles = true
+        } else {
+            activeSubId = handler.getSelectedSubtitleTrackId()
+        }
+
+        _uiState.update { current ->
+            current.copy(
+                audioTracks = audio.map { it.copy(isSelected = it.id == activeAudioId) },
+                selectedAudioTrackId = activeAudioId,
+                subtitleTracks = subs.map { it.copy(isSelected = it.id == activeSubId) },
+                selectedSubtitleTrackId = activeSubId
+            )
+        }
+    }
+
+    override fun onError(message: String) {
+        _uiState.update {
+            it.copy(
+                isBuffering = false,
+                isPlaying = false,
+                errorMessage = message
+            )
+        }
+        com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
+            isPlaying = false,
+            positionMs = _uiState.value.currentPositionMs,
+            durationMs = _uiState.value.durationMs
+        )
+    }
+
+    fun release() {
+        try {
+            handler.pause()
+            handler.stop()
+        } catch (_: Exception) {}
+        saveProgress(_uiState.value.currentPositionMs)
+        BrightnessHelper.restoreDefaultBrightness(context)
+        controlsHideJob?.cancel()
+        gestureHideJob?.cancel()
+        skipBadgeJob?.cancel()
+        val vlcManager = com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context)
+        vlcManager.unregisterInAppController(this)
+        vlcManager.dismissInAppPlayer()
+        try {
+            com.codershubinc.aaxion_mob.core.media.AaxionMediaSessionManager.getInstance(context).clear()
+        } catch (_: Exception) {}
+        scope.cancel()
+        handler.release()
+    }
+}

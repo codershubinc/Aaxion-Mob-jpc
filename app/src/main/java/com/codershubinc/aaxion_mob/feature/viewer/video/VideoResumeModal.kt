@@ -231,7 +231,7 @@ fun VideoResumeModal(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     GlassButton(
-                        text = "Play in Internal Player",
+                        text = "Play in External VLC Player",
                         onClick = {
                             onDismiss()
                             onPlayInternal()

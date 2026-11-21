@@ -273,7 +273,8 @@ fun ContinuePlayingSection(
                                     resume = (livePositionMs ?: item.progressMs) >= 5000L,
                                     token = token,
                                     customTitle = resolvedTitle,
-                                    posterUrl = posterCandidate
+                                    posterUrl = posterCandidate,
+                                    serverUri = serverUri
                                 )
                             } else {
                                 if (playerState.currentFile?.rawPath == item.rawPath) {

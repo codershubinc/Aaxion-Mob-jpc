@@ -166,6 +166,7 @@ fun FileActionModal(
                                 parsedMedia = parsedMedia,
                                 resolvedDirType = resolvedDirType,
                                 onOmdbUpdated = { cachedOmdb = it },
+                                onOpen = onOpen,
                                 onDismiss = onDismiss
                             )
                         }

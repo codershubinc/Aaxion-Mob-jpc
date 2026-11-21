@@ -286,8 +286,10 @@ class VlcPlayerManager private constructor(private val context: Context) {
         startPlaybackTicker()
         probeMetadataAsync(streamUrl, token, file, initialMeta)
 
-        val uri = Uri.parse(streamUrl)
-        val launcher = videoLauncher
+        val uri = Uri.parse(streamUrl).buildUpon()
+            .appendQueryParameter("fn", file.name)
+            .build()
+
         val vlcIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "video/*")
             setPackage("org.videolan.vlc")
@@ -299,53 +301,52 @@ class VlcPlayerManager private constructor(private val context: Context) {
                 putExtra("position", startPositionMs)
                 putExtra("extra_position", startPositionMs)
             }
-            if (artworkUrl?.isNotBlank()==true) {
+            if (!artworkUrl.isNullOrBlank()) {
                 putExtra("artworkURL", artworkUrl)
                 putExtra("poster", artworkUrl)
                 putExtra("extra_artwork", artworkUrl) 
             }
             putExtra("return_result", true)
-            if (launcher == null) {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
 
         try {
-            if (launcher != null) {
-                launcher.launch(vlcIntent)
-            } else {
-                context.startActivity(vlcIntent)
+            // 1. Direct explicit launch into VLC's VideoPlayerActivity with CLEAR_TOP
+            // This forces VLC to replace any currently loaded video instead of resuming old media
+            val directVlcIntent = Intent(vlcIntent).apply {
+                component = android.content.ComponentName("org.videolan.vlc", "org.videolan.vlc.gui.video.VideoPlayerActivity")
             }
-        } catch (e: Exception) {
-            val genericIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "video/*")
-                putExtra("title", displayTitle)
-                putExtra("extra_title", displayTitle)
-                putExtra(Intent.EXTRA_TITLE, displayTitle)
-                putExtra("from_start", !resume)
-                if (startPositionMs > 0L) {
-                    putExtra("position", startPositionMs)
-                    putExtra("extra_position", startPositionMs)
-                }
-                if (!artworkUrl.isNullOrBlank()) {
-                    putExtra("artworkURL", artworkUrl)
-                    putExtra("poster", artworkUrl)
-                    putExtra("extra_artwork", artworkUrl)
-                }
-                if (launcher == null) {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            }
+            context.startActivity(directVlcIntent)
+        } catch (_: Exception) {
             try {
-                val chooser = Intent.createChooser(genericIntent, "Play video with...")
-                if (launcher != null) {
-                    launcher.launch(chooser)
-                } else {
-                    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(chooser)
+                // 2. Fallback to package resolution with CLEAR_TOP
+                context.startActivity(vlcIntent)
+            } catch (e: Exception) {
+                val genericIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "video/*")
+                    putExtra("title", displayTitle)
+                    putExtra("extra_title", displayTitle)
+                    putExtra(Intent.EXTRA_TITLE, displayTitle)
+                    putExtra("from_start", !resume)
+                    if (startPositionMs > 0L) {
+                        putExtra("position", startPositionMs)
+                        putExtra("extra_position", startPositionMs)
+                    }
+                    if (!artworkUrl.isNullOrBlank()) {
+                        putExtra("artworkURL", artworkUrl)
+                        putExtra("poster", artworkUrl)
+                        putExtra("extra_artwork", artworkUrl)
+                    }
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 }
-            } catch (err: Exception) {
-                AaxionToast.show(context, "No video player available")
+                try {
+                    val chooser = Intent.createChooser(genericIntent, "Play video with...").apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(chooser)
+                } catch (err: Exception) {
+                    AaxionToast.show(context, "No video player available")
+                }
             }
         }
     }

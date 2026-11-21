@@ -10,16 +10,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaStatus
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.AspectRatio
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.VlcPlayerState
@@ -43,6 +47,15 @@ fun VideoTopBar(
     accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
+    var showTitlePopup by remember { mutableStateOf(false) }
+    var showWlPopup by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.areControlsVisible) {
+        if (!state.areControlsVisible) {
+            showTitlePopup = false
+            showWlPopup = false
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -96,7 +109,11 @@ fun VideoTopBar(
                             GlassBrushes.specularBorder(Color.White.copy(alpha = 0.15f)),
                             RoundedCornerShape(12.dp)
                         )
-                        .clickable(onClick = onTitleClick)
+                        .clickable {
+                            showTitlePopup = !showTitlePopup
+                            showWlPopup = false
+                            onTitleClick()
+                        }
                         .padding(horizontal = 11.dp, vertical = 6.dp)
                 ) {
                     Column {
@@ -175,15 +192,65 @@ fun VideoTopBar(
                             }
                         }
                     }
+
+                    // Anchored Title Popup directly below Title Pill
+                    if (showTitlePopup) {
+                        Popup(
+                            alignment = Alignment.TopStart,
+                            offset = IntOffset(x = 0, y = with(LocalDensity.current) { 50.dp.roundToPx() }),
+                            onDismissRequest = { showTitlePopup = false },
+                            properties = PopupProperties(
+                                focusable = true,
+                                dismissOnClickOutside = true,
+                                dismissOnBackPress = true
+                            )
+                        ) {
+                            MediaTitlePopupContent(
+                                state = state,
+                                onDismiss = { showTitlePopup = false },
+                                accentColor = accentColor
+                            )
+                        }
+                    }
                 }
 
-                // Watch Library Status Pill right next to title div
-                Spacer(modifier = Modifier.width(8.dp))
-                WatchLibraryStatusPill(
-                    state = state,
-                    onClick = onScrobbleClick,
-                    accentColor = accentColor
-                )
+                // Watch Library Pill with Anchored Popup directly below it (styled identically to Title Pill)
+                if (state.watchLibraryStatus !is WatchLibraryMediaStatus.Unconfigured) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box {
+                        WatchLibraryStatusPill(
+                            state = state,
+                            onClick = {
+                                showWlPopup = !showWlPopup
+                                showTitlePopup = false
+                            },
+                            accentColor = accentColor
+                        )
+
+                        // Anchored Watch Library Popup directly below WL Pill
+                        if (showWlPopup) {
+                            Popup(
+                                alignment = Alignment.TopStart,
+                                offset = IntOffset(x = 0, y = with(LocalDensity.current) { 50.dp.roundToPx() }),
+                                onDismissRequest = { showWlPopup = false },
+                                properties = PopupProperties(
+                                    focusable = true,
+                                    dismissOnClickOutside = true,
+                                    dismissOnBackPress = true
+                                )
+                            ) {
+                                WatchLibraryPopupContent(
+                                    state = state,
+                                    onScrobble = {
+                                        onScrobbleClick()
+                                    },
+                                    onDismiss = { showWlPopup = false },
+                                    accentColor = accentColor
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
@@ -253,7 +320,8 @@ fun VideoTopBar(
 }
 
 /**
- * Compact Watch Library status badge and one-tap scrobbler pill positioned next to the video title.
+ * Watch Library status badge pill positioned next to the video title div,
+ * sharing the exact same frosted glass gradient, specular hairline border, and height.
  */
 @Composable
 private fun WatchLibraryStatusPill(
@@ -269,123 +337,202 @@ private fun WatchLibraryStatusPill(
     val isScrobbling = state.isScrobbling
     val isError = status is WatchLibraryMediaStatus.Error
 
-    val pillShape = RoundedCornerShape(10.dp)
+    val pillShape = RoundedCornerShape(12.dp)
 
     Box(
         modifier = Modifier
             .clip(pillShape)
             .background(
-                when {
-                    isScrobbling -> Surface2.copy(alpha = 0.85f)
-                    isAdded -> Color(0xFF142E1F).copy(alpha = 0.85f)
-                    isError -> Color(0xFF331616).copy(alpha = 0.85f)
-                    isChecking -> Surface2.copy(alpha = 0.70f)
-                    else -> Color.Black.copy(alpha = 0.70f)
-                }
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.72f),
+                        Color.Black.copy(alpha = 0.52f)
+                    )
+                )
             )
             .border(
-                width = 0.8.dp,
-                color = when {
-                    isScrobbling -> accentColor.copy(alpha = 0.6f)
-                    isAdded -> Color(0xFF2E7D32).copy(alpha = 0.65f)
-                    isError -> AaxionDanger.copy(alpha = 0.6f)
-                    isChecking -> GlassHairline
-                    else -> AccentAmber.copy(alpha = 0.65f)
-                },
-                shape = pillShape
+                0.5.dp,
+                GlassBrushes.specularBorder(Color.White.copy(alpha = 0.15f)),
+                pillShape
             )
             .clickable(
                 enabled = !isScrobbling && !isChecking,
                 onClick = onClick
             )
-            .padding(horizontal = 9.dp, vertical = 6.dp)
+            .padding(horizontal = 11.dp, vertical = 6.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
+        Column {
             when {
                 isScrobbling -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(13.dp),
-                        color = accentColor,
-                        strokeWidth = 1.8.dp
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(13.dp),
+                            color = accentColor,
+                            strokeWidth = 1.8.dp
+                        )
+                        Text(
+                            text = "Scrobbling...",
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = "Adding...",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.SemiBold
+                        text = "Updating Watch Library",
+                        color = TextSecondary,
+                        fontSize = 11.sp
                     )
                 }
                 isAdded -> {
                     val item = (status as WatchLibraryMediaStatus.InLibrary).item
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "In Watch Library",
-                        tint = Color(0xFF4CAF50),
-                        modifier = Modifier.size(13.5.dp)
-                    )
-                    val label = if (item.type == "series") {
-                        if (item.season != null && item.episode != null) {
-                            "WL • S%02dE%02d".format(item.season, item.episode)
-                        } else {
-                            "WL • Watching"
-                        }
-                    } else {
-                        "WL • Watched"
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "In Watch Library",
+                            tint = Color(0xFF4CAF50),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        val titleText = if (item.type == "series") {
+                            if (item.season != null && item.episode != null) {
+                                "S%02dE%02d".format(item.season, item.episode)
+                            } else "Watching"
+                        } else "Watched"
+                        Text(
+                            text = titleText,
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = JetBrainsMono
+                        )
                     }
-                    Text(
-                        text = label,
-                        color = Color(0xFF81C784),
-                        fontSize = 11.sp,
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFF2E7D32).copy(alpha = 0.25f))
+                                .border(0.5.dp, Color(0xFF4CAF50).copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = "IN LIBRARY",
+                                color = Color(0xFF81C784),
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = JetBrainsMono
+                            )
+                        }
+                        Text(
+                            text = "Watch Library",
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
                 }
                 isChecking -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(13.dp),
-                        color = accentColor,
-                        strokeWidth = 1.8.dp
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(13.dp),
+                            color = accentColor,
+                            strokeWidth = 1.8.dp
+                        )
+                        Text(
+                            text = "Watch Library",
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = "WL...",
+                        text = "Checking status...",
                         color = TextSecondary,
-                        fontSize = 11.sp,
-                        fontFamily = JetBrainsMono
+                        fontSize = 11.sp
                     )
                 }
                 isError -> {
-                    Icon(
-                        imageVector = Icons.Default.CloudOff,
-                        contentDescription = "Watch Library Offline",
-                        tint = AaxionDanger,
-                        modifier = Modifier.size(13.5.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudOff,
+                            contentDescription = "Watch Library Offline",
+                            tint = AaxionDanger,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Watch Library",
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = "WL Offline",
+                        text = "Offline",
                         color = AaxionDanger,
-                        fontSize = 11.sp,
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Medium
+                        fontSize = 11.sp
                     )
                 }
                 else -> {
-                    Icon(
-                        imageVector = Icons.Default.BookmarkAdd,
-                        contentDescription = "Add to Watch Library",
-                        tint = AccentAmber,
-                        modifier = Modifier.size(13.5.dp)
-                    )
-                    Text(
-                        text = "+ Watch Library",
-                        color = AccentAmber,
-                        fontSize = 11.sp,
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Bold
-                    )
+                    // NotInLibrary or Idle
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.BookmarkAdd,
+                            contentDescription = "Add to Watch Library",
+                            tint = AccentAmber,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "+ Watch Library",
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(AccentAmber.copy(alpha = 0.20f))
+                                .border(0.5.dp, AccentAmber.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = "TO ADD",
+                                color = AccentAmber,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = JetBrainsMono
+                            )
+                        }
+                        Text(
+                            text = "Tap for info",
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
                 }
             }
         }

@@ -314,6 +314,7 @@ fun FullScreenVideoPlayer(
                         onSeekTo = { pos -> stateManager.seekTo(pos) },
                         onSeekDelta = { delta -> stateManager.seekDelta(delta) },
                         onToggleLock = { stateManager.setLocked(true) },
+                        onPreviousEpisode = { stateManager.playPreviousEpisode() },
                         onNextEpisode = { stateManager.playNextEpisode() },
                         onOpenEpisodes = { showEpisodesSheet = true },
                         accentColor = accentColor,

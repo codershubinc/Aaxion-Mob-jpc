@@ -195,4 +195,92 @@ class TrackPreferenceAndEpisodeTest {
         assertFalse(curated.isMarkedMovie)
         assertEquals("My Custom Title", curated.title)
     }
+
+    @Test
+    fun testSeasonExtractionFromPath() {
+        assertEquals(2, com.codershubinc.aaxion_mob.core.media.MediaTitleParser.extractSeasonFromPath("/HDD/Series/Breaking Bad/Season 2/01.mkv"))
+        assertEquals(1, com.codershubinc.aaxion_mob.core.media.MediaTitleParser.extractSeasonFromPath("/HDD/Series/Solo Leveling/S01/Episode 1.mp4"))
+        assertEquals(4, com.codershubinc.aaxion_mob.core.media.MediaTitleParser.extractSeasonFromPath("/HDD/Series/Stranger Things/Season_04/01.mkv"))
+        assertNull(com.codershubinc.aaxion_mob.core.media.MediaTitleParser.extractSeasonFromPath("/HDD/Series/Solo Leveling/Solo Leveling - 01.mkv"))
+    }
+
+    @Test
+    fun testHyphenAndNumericEpisodeParsing() {
+        val parsedHyphen = com.codershubinc.aaxion_mob.core.media.MediaTitleParser.parse("[SubsPlease] Solo Leveling - 01 [1080p].mkv", isSeriesHint = true)
+        assertEquals(1, parsedHyphen.episodeNumber)
+        assertTrue(parsedHyphen.isSeries)
+
+        val parsedLeading = com.codershubinc.aaxion_mob.core.media.MediaTitleParser.parse("05 - Rebirth.mkv", isSeriesHint = true)
+        assertEquals(5, parsedLeading.episodeNumber)
+        assertEquals("Rebirth", parsedLeading.episodeTitle)
+        assertTrue(parsedLeading.isSeries)
+
+        val parsedStandalone = com.codershubinc.aaxion_mob.core.media.MediaTitleParser.parse("12.mkv", isSeriesHint = true)
+        assertEquals(12, parsedStandalone.episodeNumber)
+        assertTrue(parsedStandalone.isSeries)
+    }
+
+    @Test
+    fun testSeriesCuratedMetadataWithNestedSeasonFolder() {
+        val file = com.codershubinc.aaxion_mob.core.model.FileItem(
+            name = "05.mkv",
+            isDir = false,
+            size = 1000L,
+            path = "Series/Breaking Bad/Season 2/05.mkv",
+            rawPath = "/Series/Breaking Bad/Season 2/05.mkv"
+        )
+        val parsed = com.codershubinc.aaxion_mob.core.media.MediaTitleParser.parse(file.name, isSeriesHint = true)
+        val omdb = com.codershubinc.aaxion_mob.core.data.OmdbMediaItem(
+            queryKey = "breaking bad",
+            title = "Breaking Bad",
+            year = "2008–2013",
+            rating = "9.5",
+            genre = "Crime, Drama, Thriller",
+            posterUrl = "https://example.com/poster.jpg"
+        )
+
+        val curated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.formatCuratedMetadata(
+            file = file,
+            dirType = com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES,
+            parsed = parsed,
+            omdb = omdb
+        )
+
+        assertTrue(curated.isMarkedSeries)
+        assertEquals("Breaking Bad S02E05", curated.title)
+        assertEquals("Season 2 • 2008–2013 • ★ 9.5", curated.subtitle)
+        assertEquals("Season 2 • 2008–2013", curated.playerSubtitle)
+    }
+
+    @Test
+    fun testSeriesCuratedMetadataWithHyphenEpisodeAndNoSeasonInFilename() {
+        val file = com.codershubinc.aaxion_mob.core.model.FileItem(
+            name = "Solo Leveling - 01.mkv",
+            isDir = false,
+            size = 1000L,
+            path = "Series/Solo Leveling/Solo Leveling - 01.mkv",
+            rawPath = "/Series/Solo Leveling/Solo Leveling - 01.mkv"
+        )
+        val parsed = com.codershubinc.aaxion_mob.core.media.MediaTitleParser.parse(file.name, isSeriesHint = true)
+        val omdb = com.codershubinc.aaxion_mob.core.data.OmdbMediaItem(
+            queryKey = "solo leveling",
+            title = "Solo Leveling",
+            year = "2024",
+            rating = "8.3",
+            genre = "Animation, Action",
+            posterUrl = "https://example.com/solo.jpg"
+        )
+
+        val curated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.formatCuratedMetadata(
+            file = file,
+            dirType = com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES,
+            parsed = parsed,
+            omdb = omdb
+        )
+
+        assertTrue(curated.isMarkedSeries)
+        assertEquals("Solo Leveling S01E01", curated.title)
+        assertEquals("Season 1 • 2024 • ★ 8.3", curated.subtitle)
+        assertEquals("Season 1 • 2024", curated.playerSubtitle)
+    }
 }

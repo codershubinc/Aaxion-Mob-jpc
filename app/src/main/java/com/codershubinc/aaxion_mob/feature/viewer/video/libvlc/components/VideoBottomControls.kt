@@ -40,6 +40,7 @@ fun VideoBottomControls(
     onSeekTo: (Long) -> Unit,
     onSeekDelta: (Long) -> Unit,
     onToggleLock: () -> Unit,
+    onPreviousEpisode: (() -> Unit)? = null,
     onNextEpisode: (() -> Unit)? = null,
     onOpenEpisodes: () -> Unit = {},
     accentColor: Color = LocalAccentColor.current,
@@ -133,11 +134,23 @@ fun VideoBottomControls(
                     accentHighlight = if (state.isLocked) accentColor else null
                 )
 
-                // Center: Rewind 10s, Flagship Glass Play/Pause, Forward 10s, Next Episode
+                // Center: Prev Episode, Rewind 10s, Flagship Glass Play/Pause, Forward 10s, Next Episode
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Previous Episode (if available in directory playlist)
+                    if (state.hasPreviousEpisode && onPreviousEpisode != null) {
+                        GlassPillIconButton(
+                            onClick = onPreviousEpisode,
+                            icon = Icons.Default.SkipPrevious,
+                            contentDescription = "Previous Episode",
+                            size = 42.dp,
+                            iconSize = 22.dp,
+                            tint = Color.White
+                        )
+                    }
+
                     // Rewind 10s
                     GlassPillIconButton(
                         onClick = { onSeekDelta(-10000L) },

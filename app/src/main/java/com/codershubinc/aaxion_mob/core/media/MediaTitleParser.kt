@@ -204,7 +204,12 @@ object MediaTitleParser {
 
     // Matches standalone episode marker like E01, Ep 02, Episode 03
     private val EPISODE_ONLY_PATTERN = Pattern.compile(
-        """(?i)(?:^|[\s._\-\[(])(?:E|Ep|Episode[\s._-]?)(\d{1,3})(?:[\s._\-\])\)]|$)"""
+        """(?i)(?:^|[\s._\-\[(])(?:E|Ep|Episode[\s._-]?)(\d{1,4})(?:[\s._\-\])\)]|$)"""
+    )
+
+    // Matches hyphenated episode markers like "Show - 01", "Show - 1"
+    private val HYPHEN_EPISODE_PATTERN = Pattern.compile(
+        """(?i)(?:^|[\s._\-\[(])-\s*(\d{1,4})(?:[\s._\-\])\)]|$)"""
     )
 
     // Matches release years between 1900 and 2099
@@ -298,7 +303,7 @@ object MediaTitleParser {
             )
         }
 
-        // 4. If inside a series/season folder, check for standalone Episode marker (e.g. E01, Ep 02)
+        // 4. If inside a series/season folder, check for standalone Episode markers
         if (isSeriesHint) {
             val epOnlyMatcher = EPISODE_ONLY_PATTERN.matcher(working)
             if (epOnlyMatcher.find()) {
@@ -313,6 +318,58 @@ object MediaTitleParser {
                     seasonNumber = null,
                     episodeNumber = episodeNum,
                     episodeTitle = epTitle,
+                    isSeries = true,
+                    rawName = rawName
+                )
+            }
+
+            // Alternate hyphenated episode marker: "Show - 01"
+            val hyphenMatcher = HYPHEN_EPISODE_PATTERN.matcher(working)
+            if (hyphenMatcher.find()) {
+                val episodeNum = hyphenMatcher.group(1)?.toIntOrNull()
+                val titlePart = working.substring(0, hyphenMatcher.start())
+                val cleanTitle = sanitizeTitleString(titlePart)
+                val remainder = working.substring(hyphenMatcher.end())
+                val epTitle = extractEpisodeTitle(remainder)
+                return ParsedMediaInfo(
+                    cleanTitle = cleanTitle.ifBlank { rawName },
+                    year = null,
+                    seasonNumber = null,
+                    episodeNumber = episodeNum,
+                    episodeTitle = epTitle,
+                    isSeries = true,
+                    rawName = rawName
+                )
+            }
+
+            // Standalone or leading numeric filename: "01", "1", "01 - Pilot", "01.Episode"
+            val leadingNumMatcher = Pattern.compile("""^(\d{1,4})(?:[\s._\-–]+(.*))?$""").matcher(working)
+            if (leadingNumMatcher.matches()) {
+                val episodeNum = leadingNumMatcher.group(1)?.toIntOrNull()
+                val epTitle = leadingNumMatcher.group(2)?.trim()?.takeIf { it.isNotBlank() }
+                return ParsedMediaInfo(
+                    cleanTitle = rawName,
+                    year = null,
+                    seasonNumber = null,
+                    episodeNumber = episodeNum,
+                    episodeTitle = epTitle,
+                    isSeries = true,
+                    rawName = rawName
+                )
+            }
+
+            // Standalone trailing number: "Show 01", "Show_02"
+            val trailingNumMatcher = Pattern.compile("""(?i)[\s._\-–](\d{1,4})$""").matcher(working)
+            if (trailingNumMatcher.find()) {
+                val episodeNum = trailingNumMatcher.group(1)?.toIntOrNull()
+                val titlePart = working.substring(0, trailingNumMatcher.start())
+                val cleanTitle = sanitizeTitleString(titlePart)
+                return ParsedMediaInfo(
+                    cleanTitle = cleanTitle.ifBlank { rawName },
+                    year = null,
+                    seasonNumber = null,
+                    episodeNumber = episodeNum,
+                    episodeTitle = null,
                     isSeries = true,
                     rawName = rawName
                 )
@@ -443,5 +500,22 @@ object MediaTitleParser {
         }
 
         return str
+    }
+
+    /**
+     * Inspects parent directory path components to resolve enclosing season number (e.g. "Season 2", "S01").
+     */
+    fun extractSeasonFromPath(path: String?): Int? {
+        if (path.isNullOrBlank()) return null
+        val segments = path.split('/').filter { it.isNotBlank() }
+        val sPattern = Pattern.compile("""(?i)^(?:Season[\s._-]?|S)(\d{1,2})$""")
+        for (i in segments.indices.reversed().drop(1)) {
+            val seg = segments[i].trim()
+            val matcher = sPattern.matcher(seg)
+            if (matcher.find()) {
+                return matcher.group(1)?.toIntOrNull()
+            }
+        }
+        return null
     }
 }

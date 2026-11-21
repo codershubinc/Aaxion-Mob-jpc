@@ -72,39 +72,43 @@ object VideoCuratedMetadataResolver {
         return when {
             isMarkedSeries -> {
                 // SERIES: Title from IMDb/DB cache (Title + Season + Ep)
-                val baseTitle = omdb?.title?.takeIf { it.isNotBlank() } ?: parsed.cleanTitle
-                val seasonEp = parsed.seasonEpisodeBadge
+                val detectedSeason = parsed.seasonNumber
+                    ?: MediaTitleParser.extractSeasonFromPath(file.rawPath)
+                    ?: 1
 
-                val displayTitle = when {
-                    !parsed.episodeTitle.isNullOrBlank() && seasonEp != null ->
-                        "$baseTitle $seasonEp • ${parsed.episodeTitle}"
-                    seasonEp != null ->
-                        "$baseTitle $seasonEp"
-                    parsed.episodeNumber != null ->
-                        String.format(Locale.US, "%s EP %02d", baseTitle, parsed.episodeNumber)
-                    parsed.seasonNumber != null ->
-                        String.format(Locale.US, "%s Season %d", baseTitle, parsed.seasonNumber)
-                    else -> parsed.getFormattedTitle(baseTitle)
+                var detectedEpisode = parsed.episodeNumber
+                if (detectedEpisode == null) {
+                    val numMatcher = java.util.regex.Pattern.compile("""\b(\d{1,4})\b""").matcher(file.nameWithoutExtension)
+                    if (numMatcher.find()) {
+                        detectedEpisode = numMatcher.group(1)?.toIntOrNull()
+                    }
+                }
+
+                val baseTitle = omdb?.title?.takeIf { it.isNotBlank() } ?: parsed.cleanTitle
+                val seasonEp = if (detectedEpisode != null) {
+                    String.format(Locale.US, "S%02dE%02d", detectedSeason, detectedEpisode)
+                } else {
+                    String.format(Locale.US, "Season %d", detectedSeason)
+                }
+
+                val epTitle = parsed.episodeTitle?.takeIf {
+                    it.isNotBlank() && !it.equals(seasonEp, ignoreCase = true) && !it.equals(baseTitle, ignoreCase = true)
+                }
+
+                val displayTitle = if (epTitle != null) {
+                    "$baseTitle $seasonEp • $epTitle"
+                } else {
+                    "$baseTitle $seasonEp"
                 }
 
                 // Curated Subtitle for MediaSession: Season Name + Year + Rating
                 val fullSubtitleParts = mutableListOf<String>()
                 val playerSubtitleParts = mutableListOf<String>()
 
-                val seasonPart = if (parsed.episodeTitle.isNullOrBlank() && parsed.seasonBadgeLong != null) {
-                    parsed.seasonBadgeLong
-                } else if (!parsed.episodeTitle.isNullOrBlank() && seasonEp == null) {
-                    parsed.episodeTitle
-                } else if (parsed.seasonNumber != null) {
-                    "Season ${parsed.seasonNumber}"
-                } else {
-                    null
-                }
+                val seasonPart = "Season $detectedSeason"
+                fullSubtitleParts.add(seasonPart)
+                playerSubtitleParts.add(seasonPart)
 
-                if (seasonPart != null) {
-                    fullSubtitleParts.add(seasonPart)
-                    playerSubtitleParts.add(seasonPart)
-                }
                 if (!omdb?.year.isNullOrBlank()) {
                     fullSubtitleParts.add(omdb!!.year)
                     playerSubtitleParts.add(omdb!!.year)
@@ -113,18 +117,8 @@ object VideoCuratedMetadataResolver {
                     fullSubtitleParts.add(omdb!!.formattedRating)
                 }
 
-                val subtitle = if (fullSubtitleParts.isNotEmpty()) {
-                    fullSubtitleParts.joinToString(" • ")
-                } else {
-                    parsed.seasonBadgeLong ?: "TV Series"
-                }
-
-                val playerSubtitle = if (playerSubtitleParts.isNotEmpty()) {
-                    playerSubtitleParts.joinToString(" • ")
-                } else {
-                    subtitle
-                }
-
+                val subtitle = fullSubtitleParts.joinToString(" • ")
+                val playerSubtitle = playerSubtitleParts.joinToString(" • ")
                 val album = omdb?.genre?.takeIf { it.isNotBlank() } ?: "TV Series"
 
                 CuratedMediaMetadata(

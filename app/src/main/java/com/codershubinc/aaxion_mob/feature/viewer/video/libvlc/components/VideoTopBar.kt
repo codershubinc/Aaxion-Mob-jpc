@@ -74,79 +74,101 @@ fun VideoTopBar(
                     tint = Color.White
                 )
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
-                Column(modifier = Modifier.weight(1f, fill = false)) {
-                    Text(
-                        text = state.title,
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Box(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.72f),
+                                    Color.Black.copy(alpha = 0.52f)
+                                )
+                            )
+                        )
+                        .border(
+                            0.5.dp,
+                            GlassBrushes.specularBorder(Color.White.copy(alpha = 0.15f)),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = state.title,
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        // IMDb Rating Badge (e.g. ★ 8.3)
-                        if (!state.curatedRating.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(3.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            // IMDb Rating Badge (e.g. ★ 8.3)
+                            if (!state.curatedRating.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0xFFF5C518).copy(alpha = 0.20f))
+                                        .border(0.5.dp, Color(0xFFF5C518).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = state.curatedRating!!,
+                                        color = Color(0xFFF5C518),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            // Curated Subtitle (Season / Year / Runtime)
+                            if (!state.curatedSubtitle.isNullOrBlank()) {
+                                Text(
+                                    text = state.curatedSubtitle!!,
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            // Engine Badge
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFFF5C518).copy(alpha = 0.20f))
-                                    .border(0.5.dp, Color(0xFFF5C518).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    .background(accentColor.copy(alpha = 0.18f))
+                                    .border(0.5.dp, GlassBrushes.specularBorder(accentColor), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
                             ) {
                                 Text(
-                                    text = state.curatedRating!!,
-                                    color = Color(0xFFF5C518),
+                                    text = "LIBVLC",
+                                    color = accentColor,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                        }
 
-                        // Curated Subtitle (Season / Year / Runtime)
-                        if (!state.curatedSubtitle.isNullOrBlank()) {
-                            Text(
-                                text = state.curatedSubtitle!!,
-                                color = TextSecondary,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        // Engine Badge
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(accentColor.copy(alpha = 0.18f))
-                                .border(0.5.dp, GlassBrushes.specularBorder(accentColor), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = "LIBVLC",
-                                color = accentColor,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        if (state.videoWidth > 0 && state.videoHeight > 0) {
-                            val resLabel = when {
-                                state.videoWidth >= 3840 -> "4K UHD"
-                                state.videoWidth >= 1920 -> "1080p FHD"
-                                state.videoWidth >= 1280 -> "720p HD"
-                                else -> "${state.videoWidth}x${state.videoHeight}"
+                            if (state.videoWidth > 0 && state.videoHeight > 0) {
+                                val resLabel = when {
+                                    state.videoWidth >= 3840 -> "4K UHD"
+                                    state.videoWidth >= 1920 -> "1080p FHD"
+                                    state.videoWidth >= 1280 -> "720p HD"
+                                    else -> "${state.videoWidth}x${state.videoHeight}"
+                                }
+                                Text(
+                                    text = resLabel,
+                                    color = TextSecondary,
+                                    fontSize = 11.sp
+                                )
                             }
-                            Text(
-                                text = resLabel,
-                                color = TextSecondary,
-                                fontSize = 11.sp
-                            )
                         }
                     }
                 }

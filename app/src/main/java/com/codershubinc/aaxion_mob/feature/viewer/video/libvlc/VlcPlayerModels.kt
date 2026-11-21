@@ -81,7 +81,7 @@ data class EpisodeItem(
  */
 data class GestureOverlayState(
     val brightnessLevel: Float? = null,
-    val volumeLevel: Int? = null,
+    val volumeLevel: Float? = null,
     val maxVolume: Int = 15,
     val seekTargetMs: Long? = null,
     val seekDeltaMs: Long = 0L,

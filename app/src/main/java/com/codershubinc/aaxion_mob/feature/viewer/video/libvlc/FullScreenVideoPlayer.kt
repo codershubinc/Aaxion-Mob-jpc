@@ -184,7 +184,10 @@ fun FullScreenVideoPlayer(
                             val region = VideoGestureHelper.resolveRegion(offset.x, viewportSize.width.toFloat())
                             activeDragMode = when (region) {
                                 GestureRegion.LEFT_BRIGHTNESS -> DragMode.BRIGHTNESS
-                                GestureRegion.RIGHT_VOLUME -> DragMode.VOLUME
+                                GestureRegion.RIGHT_VOLUME -> {
+                                    stateManager.onVolumeGestureStart()
+                                    DragMode.VOLUME
+                                }
                                 GestureRegion.CENTER_SEEK -> DragMode.SEEK
                             }
                         },

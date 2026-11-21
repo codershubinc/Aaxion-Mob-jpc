@@ -51,13 +51,13 @@ object VolumeHelper {
 
     /**
      * Adjusts the volume by a normalized fraction delta [-1.0f..1.0f].
-     * Returns the updated volume level.
+     * Returns the updated normalized volume fraction [0f..1f].
      */
-    fun adjustVolumeDelta(context: Context, currentVolume: Int, deltaFraction: Float): Int {
+    fun adjustVolumeDelta(context: Context, currentFraction: Float, deltaFraction: Float): Float {
         val max = getMaxVolume(context)
-        val deltaSteps = (deltaFraction * max).toInt()
-        val target = (currentVolume + deltaSteps).coerceIn(0, max)
+        val updated = (currentFraction + deltaFraction).coerceIn(0f, 1f)
+        val target = (updated * max).toInt().coerceIn(0, max)
         setVolume(context, target)
-        return target
+        return updated
     }
 }

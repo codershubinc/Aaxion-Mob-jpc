@@ -140,7 +140,7 @@ fun VideoGestureOverlay(
 
         // 4. Volume HUD (Right Side)
         if (gestureState.volumeLevel != null) {
-            val fraction = (gestureState.volumeLevel.toFloat() / gestureState.maxVolume.coerceAtLeast(1)).coerceIn(0f, 1f)
+            val fraction = gestureState.volumeLevel.coerceIn(0f, 1f)
             val percent = (fraction * 100).toInt()
             Box(
                 modifier = Modifier
@@ -158,7 +158,7 @@ fun VideoGestureOverlay(
                     Icon(
                         imageVector = if (percent == 0) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
                         contentDescription = "Volume",
-                        tint = StreamerGreen,
+                        tint = accentColor,
                         modifier = Modifier.size(26.dp)
                     )
 
@@ -175,7 +175,7 @@ fun VideoGestureOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .fillMaxHeight(fraction)
-                                .background(StreamerGreen)
+                                .background(accentColor)
                         )
                     }
 

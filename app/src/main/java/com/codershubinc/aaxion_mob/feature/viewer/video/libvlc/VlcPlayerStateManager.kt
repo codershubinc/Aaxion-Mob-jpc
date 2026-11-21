@@ -69,6 +69,11 @@ class VlcPlayerStateManager(
     private var gestureHideJob: Job? = null
     private var skipBadgeJob: Job? = null
     private var lastRecordedProgressMs: Long = 0L
+    private var volumeFraction: Float = {
+        val max = VolumeHelper.getMaxVolume(context)
+        val cur = VolumeHelper.getCurrentVolume(context)
+        if (max > 0) (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f) else 0.5f
+    }()
 
     // Track auto-selection and user overrides
     private var hasAutoAppliedAudio = false
@@ -262,15 +267,22 @@ class VlcPlayerStateManager(
         scheduleGestureAutoHide()
     }
 
+    fun onVolumeGestureStart() {
+        val max = VolumeHelper.getMaxVolume(context)
+        val cur = VolumeHelper.getCurrentVolume(context)
+        if (max > 0) {
+            volumeFraction = (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
+        }
+    }
+
     fun onVolumeGesture(deltaFraction: Float) {
         if (_uiState.value.isLocked) return
         val max = VolumeHelper.getMaxVolume(context)
-        val current = VolumeHelper.getCurrentVolume(context)
-        val updated = VolumeHelper.adjustVolumeDelta(context, current, deltaFraction)
-        val percent = (updated.toFloat() / max * 100).toInt()
+        volumeFraction = VolumeHelper.adjustVolumeDelta(context, volumeFraction, deltaFraction)
+        val percent = (volumeFraction * 100).toInt()
         _uiState.update { it.copy(volumePercent = percent) }
 
-        _gestureState.update { it.copy(volumeLevel = updated, maxVolume = max) }
+        _gestureState.update { it.copy(volumeLevel = volumeFraction, maxVolume = max) }
         scheduleGestureAutoHide()
     }
 

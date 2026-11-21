@@ -1,8 +1,13 @@
 package com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,16 +20,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.VlcPlayerState
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.TimeFormatHelper
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
  * Bottom control overlay featuring seek bar scrubber, playback controls,
- * timestamp indicators, and screen lock toggle.
+ * timestamp indicators, and screen lock toggle styled with Aaxion's native glass theme.
  */
 @Composable
 fun VideoBottomControls(
@@ -35,6 +42,7 @@ fun VideoBottomControls(
     onToggleLock: () -> Unit,
     onNextEpisode: (() -> Unit)? = null,
     onOpenEpisodes: () -> Unit = {},
+    accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
     var isDraggingSlider by remember { mutableStateOf(false) }
@@ -82,7 +90,7 @@ fun VideoBottomControls(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Seeker Slider
+            // Seeker Slider with active Accent Color
             val sliderValue = if (state.durationMs > 0L) {
                 val current = if (isDraggingSlider) sliderScrubPositionMs else state.currentPositionMs
                 (current.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -99,9 +107,9 @@ fun VideoBottomControls(
                     isDraggingSlider = false
                 },
                 colors = SliderDefaults.colors(
-                    thumbColor = StreamerOrange,
-                    activeTrackColor = StreamerOrange,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                    thumbColor = accentColor,
+                    activeTrackColor = accentColor,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.20f)
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -115,112 +123,115 @@ fun VideoBottomControls(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 // Left: Screen Lock Button
-                IconButton(
+                GlassPillIconButton(
                     onClick = onToggleLock,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (state.isLocked) StreamerOrange.copy(alpha = 0.25f)
-                            else Color.White.copy(alpha = 0.10f)
-                        )
-                ) {
-                    Icon(
-                        imageVector = if (state.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
-                        contentDescription = if (state.isLocked) "Unlock screen" else "Lock screen",
-                        tint = if (state.isLocked) StreamerOrange else Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                    icon = if (state.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                    contentDescription = if (state.isLocked) "Unlock screen" else "Lock screen",
+                    size = 40.dp,
+                    iconSize = 19.dp,
+                    tint = if (state.isLocked) accentColor else Color.White,
+                    accentHighlight = if (state.isLocked) accentColor else null
+                )
 
-                // Center: Rewind 10s, Large Play/Pause, Forward 10s
+                // Center: Rewind 10s, Flagship Glass Play/Pause, Forward 10s, Next Episode
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     // Rewind 10s
-                    IconButton(
+                    GlassPillIconButton(
                         onClick = { onSeekDelta(-10000L) },
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Replay10,
-                            contentDescription = "Rewind 10 seconds",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
+                        icon = Icons.Default.Replay10,
+                        contentDescription = "Rewind 10 seconds",
+                        size = 42.dp,
+                        iconSize = 22.dp,
+                        tint = Color.White
+                    )
 
-                    // Main Play / Pause Button
-                    IconButton(
-                        onClick = onTogglePlayPause,
+                    // Flagship Primary Glass Play / Pause Button
+                    val playInteractionSource = remember { MutableInteractionSource() }
+                    val isPlayPressed by playInteractionSource.collectIsPressedAsState()
+                    val playScale by animateFloatAsState(
+                        targetValue = if (isPlayPressed) 0.92f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "play_btn_scale"
+                    )
+
+                    Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(54.dp)
+                            .graphicsLayer {
+                                scaleX = playScale
+                                scaleY = playScale
+                            }
                             .clip(CircleShape)
-                            .background(StreamerOrange)
-                            .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        accentColor,
+                                        accentColor.copy(alpha = 0.85f)
+                                    )
+                                )
+                            )
+                            .border(
+                                1.dp,
+                                GlassBrushes.specularBorder(Color.White.copy(alpha = 0.35f)),
+                                CircleShape
+                            )
+                            .clickable(
+                                interactionSource = playInteractionSource,
+                                indication = ripple(color = Color.White),
+                                onClick = onTogglePlayPause
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (state.isPlaying) "Pause" else "Play",
-                            tint = Color.Black,
-                            modifier = Modifier.size(32.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp)
                         )
                     }
 
                     // Forward 10s
-                    IconButton(
+                    GlassPillIconButton(
                         onClick = { onSeekDelta(10000L) },
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Forward10,
-                            contentDescription = "Forward 10 seconds",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
+                        icon = Icons.Default.Forward10,
+                        contentDescription = "Forward 10 seconds",
+                        size = 42.dp,
+                        iconSize = 22.dp,
+                        tint = Color.White
+                    )
 
-                    // Next Episode (if next episode available)
+                    // Next Episode (if available in directory playlist)
                     if (state.hasNextEpisode && onNextEpisode != null) {
-                        IconButton(
+                        GlassPillIconButton(
                             onClick = onNextEpisode,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.10f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SkipNext,
-                                contentDescription = "Next Episode",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                            icon = Icons.Default.SkipNext,
+                            contentDescription = "Next Episode",
+                            size = 42.dp,
+                            iconSize = 22.dp,
+                            tint = Color.White
+                        )
                     }
                 }
 
                 // Right: Small Interactive Episode Tile next to controllers
+                val hasEpisodes = state.episodes.isNotEmpty()
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            if (state.episodes.isNotEmpty()) StreamerOrange.copy(alpha = 0.18f)
-                            else Color.White.copy(alpha = 0.10f)
-                        )
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .background(if (hasEpisodes) accentColor.copy(alpha = 0.16f) else Surface2)
                         .border(
-                            0.8.dp,
-                            if (state.episodes.isNotEmpty()) StreamerOrange.copy(alpha = 0.40f) else GlassHairline,
-                            RoundedCornerShape(20.dp)
+                            1.dp,
+                            GlassBrushes.specularBorder(if (hasEpisodes) accentColor else null),
+                            RoundedCornerShape(CornerRadiusPill)
                         )
                         .clickable(onClick = onOpenEpisodes)
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -229,19 +240,19 @@ fun VideoBottomControls(
                         Icon(
                             imageVector = Icons.Default.VideoLibrary,
                             contentDescription = "Open episodes",
-                            tint = if (state.episodes.isNotEmpty()) StreamerOrange else Color.White,
-                            modifier = Modifier.size(16.dp)
+                            tint = if (hasEpisodes) accentColor else Color.White,
+                            modifier = Modifier.size(15.dp)
                         )
                         val tileText = when {
                             state.episodes.size > 1 && state.currentEpisodeIndex >= 0 ->
                                 "EP ${state.currentEpisodeIndex + 1}/${state.episodes.size}"
-                            state.episodes.isNotEmpty() ->
+                            hasEpisodes ->
                                 "${state.episodes.size} Ep"
                             else -> "Episodes"
                         }
                         Text(
                             text = tileText,
-                            color = Color.White,
+                            color = if (hasEpisodes) Color.White else TextSecondary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )

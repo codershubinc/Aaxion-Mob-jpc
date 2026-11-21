@@ -29,6 +29,7 @@ import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.EpisodeItem
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.TimeFormatHelper
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
@@ -42,6 +43,7 @@ fun EpisodeListSheet(
     isLoading: Boolean,
     onSelectEpisode: (FileItem) -> Unit,
     onDismiss: () -> Unit,
+    accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
     val configuration = LocalConfiguration.current
@@ -87,8 +89,8 @@ fun EpisodeListSheet(
                     }
                 )
                 .clip(containerShape)
-                .background(Color(0xFF0F0F14).copy(alpha = 0.96f))
-                .border(0.8.dp, GlassHairline, containerShape)
+                .background(GlassBrushes.elevatedPopupSurface(accentColor))
+                .border(1.dp, GlassBrushes.specularBorder(accentColor.copy(alpha = 0.35f)), containerShape)
                 .clickable(enabled = false) {} // Prevent dismiss click inside panel
                 .padding(horizontal = 18.dp, vertical = 14.dp)
         ) {
@@ -110,13 +112,13 @@ fun EpisodeListSheet(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .background(StreamerOrange.copy(alpha = 0.20f)),
+                                .background(accentColor.copy(alpha = 0.18f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.VideoLibrary,
                                 contentDescription = null,
-                                tint = StreamerOrange,
+                                tint = accentColor,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -139,20 +141,14 @@ fun EpisodeListSheet(
                         }
                     }
 
-                    IconButton(
+                    GlassPillIconButton(
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close episodes list",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close episodes list",
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                        tint = Color.White
+                    )
                 }
 
                 // Search Filter for large directories
@@ -178,10 +174,10 @@ fun EpisodeListSheet(
                             )
                         },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = StreamerOrange,
+                            focusedBorderColor = accentColor,
                             unfocusedBorderColor = Color.White.copy(alpha = 0.15f),
-                            focusedContainerColor = Color.White.copy(alpha = 0.05f),
-                            unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
+                            focusedContainerColor = Surface2,
+                            unfocusedContainerColor = Surface2,
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White
                         ),
@@ -208,7 +204,7 @@ fun EpisodeListSheet(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 CircularProgressIndicator(
-                                    color = StreamerOrange,
+                                    color = accentColor,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(28.dp)
                                 )
@@ -251,6 +247,7 @@ fun EpisodeListSheet(
                                 EpisodeRowItem(
                                     index = index,
                                     episode = episode,
+                                    accentColor = accentColor,
                                     onClick = {
                                         if (!episode.isCurrent) {
                                             onSelectEpisode(episode.file)
@@ -271,6 +268,7 @@ fun EpisodeListSheet(
 private fun EpisodeRowItem(
     index: Int,
     episode: EpisodeItem,
+    accentColor: Color,
     onClick: () -> Unit
 ) {
     val isCurrent = episode.isCurrent
@@ -279,23 +277,23 @@ private fun EpisodeRowItem(
     val background = if (isCurrent) {
         Brush.horizontalGradient(
             colors = listOf(
-                StreamerOrange.copy(alpha = 0.22f),
-                StreamerOrange.copy(alpha = 0.08f)
+                accentColor.copy(alpha = 0.22f),
+                accentColor.copy(alpha = 0.08f)
             )
         )
     } else {
         Brush.horizontalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.03f)
+                Surface2,
+                Surface1
             )
         )
     }
 
     val borderModifier = if (isCurrent) {
-        Modifier.border(1.dp, StreamerOrange.copy(alpha = 0.65f), rowShape)
+        Modifier.border(1.dp, GlassBrushes.specularBorder(accentColor.copy(alpha = 0.65f)), rowShape)
     } else {
-        Modifier.border(0.5.dp, Color.White.copy(alpha = 0.08f), rowShape)
+        Modifier.border(0.5.dp, GlassHairline, rowShape)
     }
 
     Column(
@@ -326,14 +324,14 @@ private fun EpisodeRowItem(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(
-                            if (isCurrent) StreamerOrange else Color.White.copy(alpha = 0.12f)
+                            if (isCurrent) accentColor else Color.White.copy(alpha = 0.12f)
                         )
                         .padding(horizontal = 7.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = badgeText,
-                        color = if (isCurrent) Color.Black else Color.White,
+                        color = Color.White,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -347,7 +345,7 @@ private fun EpisodeRowItem(
 
                     Text(
                         text = title,
-                        color = if (isCurrent) StreamerOrange else Color.White,
+                        color = if (isCurrent) accentColor else Color.White,
                         fontSize = 13.sp,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
@@ -362,7 +360,7 @@ private fun EpisodeRowItem(
                         if (isCurrent) {
                             Text(
                                 text = "NOW PLAYING",
-                                color = StreamerOrange,
+                                color = accentColor,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -395,7 +393,7 @@ private fun EpisodeRowItem(
                     Icon(
                         imageVector = Icons.Default.PlayCircle,
                         contentDescription = "Currently playing",
-                        tint = StreamerOrange,
+                        tint = accentColor,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -423,7 +421,7 @@ private fun EpisodeRowItem(
             Spacer(modifier = Modifier.height(6.dp))
             LinearProgressIndicator(
                 progress = { episode.progressFraction },
-                color = StreamerOrange,
+                color = accentColor,
                 trackColor = Color.White.copy(alpha = 0.12f),
                 modifier = Modifier
                     .fillMaxWidth()

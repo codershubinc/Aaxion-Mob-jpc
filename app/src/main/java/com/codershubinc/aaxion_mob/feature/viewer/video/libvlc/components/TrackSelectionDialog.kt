@@ -28,11 +28,12 @@ import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.AudioTrack
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.SubtitleTrack
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.TimeFormatHelper
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
  * Simplified, modern modal dialog for quickly changing audio and subtitle tracks,
- * with optional expandable sync delay adjustment.
+ * with optional expandable sync delay adjustment styled to Aaxion's glass theme.
  */
 @Composable
 fun TrackSelectionDialog(
@@ -46,7 +47,8 @@ fun TrackSelectionDialog(
     onSelectSubtitle: (Int) -> Unit,
     onAdjustAudioDelay: (Long) -> Unit,
     onAdjustSubtitleDelay: (Long) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    accentColor: Color = LocalAccentColor.current
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var isDelayExpanded by remember { mutableStateOf(false) }
@@ -61,8 +63,8 @@ fun TrackSelectionDialog(
                 .widthIn(max = 390.dp)
                 .fillMaxWidth(0.92f)
                 .clip(dialogShape)
-                .background(Color(0xFF0F0F14).copy(alpha = 0.96f))
-                .border(0.8.dp, GlassHairline, dialogShape)
+                .background(GlassBrushes.elevatedPopupSurface(accentColor))
+                .border(1.dp, GlassBrushes.specularBorder(accentColor.copy(alpha = 0.35f)), dialogShape)
                 .padding(18.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -79,7 +81,7 @@ fun TrackSelectionDialog(
                         Icon(
                             imageVector = Icons.Default.Tune,
                             contentDescription = null,
-                            tint = StreamerOrange,
+                            tint = accentColor,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
@@ -90,20 +92,14 @@ fun TrackSelectionDialog(
                         )
                     }
 
-                    IconButton(
+                    GlassPillIconButton(
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close",
+                        size = 30.dp,
+                        iconSize = 16.dp,
+                        tint = Color.White
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -121,7 +117,7 @@ fun TrackSelectionDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(Surface2)
                         .padding(3.dp)
                 ) {
                     val activeSubLabel = if (selectedSubtitleId == -1) "Off" else "${actualSubtitleTracks.size}"
@@ -129,6 +125,7 @@ fun TrackSelectionDialog(
                         text = "Audio (${actualAudioTracks.size})",
                         icon = Icons.AutoMirrored.Filled.VolumeUp,
                         isSelected = selectedTab == 0,
+                        accentColor = accentColor,
                         onClick = { selectedTab = 0 },
                         modifier = Modifier.weight(1f)
                     )
@@ -136,6 +133,7 @@ fun TrackSelectionDialog(
                         text = "Subtitles ($activeSubLabel)",
                         icon = Icons.Default.Subtitles,
                         isSelected = selectedTab == 1,
+                        accentColor = accentColor,
                         onClick = { selectedTab = 1 },
                         modifier = Modifier.weight(1f)
                     )
@@ -171,7 +169,7 @@ fun TrackSelectionDialog(
                                 SimplifiedTrackRow(
                                     title = track.name,
                                     isSelected = isSelected,
-                                    accentColor = StreamerGreen,
+                                    accentColor = accentColor,
                                     onClick = { onSelectAudio(track.id) }
                                 )
                             }
@@ -185,6 +183,7 @@ fun TrackSelectionDialog(
                         onToggle = { isDelayExpanded = !isDelayExpanded },
                         currentDelayUs = audioDelayUs,
                         label = "Audio Delay",
+                        accentColor = accentColor,
                         onAdjust = onAdjustAudioDelay
                     )
                 } else {
@@ -200,7 +199,7 @@ fun TrackSelectionDialog(
                             SimplifiedTrackRow(
                                 title = "Off (Disable Subtitles)",
                                 isSelected = selectedSubtitleId == -1,
-                                accentColor = StreamerOrange,
+                                accentColor = accentColor,
                                 onClick = { onSelectSubtitle(-1) }
                             )
                         }
@@ -210,7 +209,7 @@ fun TrackSelectionDialog(
                             SimplifiedTrackRow(
                                 title = track.name,
                                 isSelected = isSelected,
-                                accentColor = StreamerOrange,
+                                accentColor = accentColor,
                                 onClick = { onSelectSubtitle(track.id) }
                             )
                         }
@@ -223,6 +222,7 @@ fun TrackSelectionDialog(
                         onToggle = { isDelayExpanded = !isDelayExpanded },
                         currentDelayUs = subtitleDelayUs,
                         label = "Subtitle Delay",
+                        accentColor = accentColor,
                         onAdjust = onAdjustSubtitleDelay
                     )
                 }
@@ -236,13 +236,19 @@ private fun TabPill(
     text: String,
     icon: ImageVector,
     isSelected: Boolean,
+    accentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (isSelected) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+            .background(if (isSelected) accentColor.copy(alpha = 0.18f) else Color.Transparent)
+            .border(
+                width = if (isSelected) 0.8.dp else 0.dp,
+                color = if (isSelected) accentColor.copy(alpha = 0.40f) else Color.Transparent,
+                shape = RoundedCornerShape(8.dp)
+            )
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
@@ -251,7 +257,7 @@ private fun TabPill(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isSelected) StreamerOrange else TextSecondary,
+            tint = if (isSelected) accentColor else TextSecondary,
             modifier = Modifier.size(15.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
@@ -277,11 +283,11 @@ private fun SimplifiedTrackRow(
             .clip(RoundedCornerShape(10.dp))
             .background(
                 if (isSelected) accentColor.copy(alpha = 0.16f)
-                else Color.White.copy(alpha = 0.05f)
+                else Surface2
             )
             .border(
                 width = if (isSelected) 1.dp else 0.5.dp,
-                color = if (isSelected) accentColor.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.06f),
+                brush = GlassBrushes.specularBorder(if (isSelected) accentColor else null),
                 shape = RoundedCornerShape(10.dp)
             )
             .clickable(onClick = onClick)
@@ -316,14 +322,15 @@ private fun DelayExpanderSection(
     onToggle: () -> Unit,
     currentDelayUs: Long,
     label: String,
+    accentColor: Color,
     onAdjust: (Long) -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.04f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(10.dp))
+            .background(Surface2)
+            .border(0.5.dp, GlassHairline, RoundedCornerShape(10.dp))
     ) {
         Row(
             modifier = Modifier
@@ -340,7 +347,7 @@ private fun DelayExpanderSection(
                 Icon(
                     imageVector = Icons.Default.Sync,
                     contentDescription = null,
-                    tint = TextSecondary,
+                    tint = accentColor,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
@@ -372,7 +379,7 @@ private fun DelayExpanderSection(
                 }
 
                 if (currentDelayUs != 0L) {
-                    DelayButton("Reset") { onAdjust(-currentDelayUs) }
+                    DelayButton("Reset", accentColor = accentColor) { onAdjust(-currentDelayUs) }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -387,18 +394,24 @@ private fun DelayExpanderSection(
 @Composable
 private fun DelayButton(
     text: String,
+    accentColor: Color? = null,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(Color.White.copy(alpha = 0.12f))
+            .background(if (accentColor != null) accentColor.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.10f))
+            .border(
+                0.5.dp,
+                GlassBrushes.specularBorder(accentColor),
+                RoundedCornerShape(6.dp)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 7.dp, vertical = 4.dp)
     ) {
         Text(
             text = text,
-            color = Color.White,
+            color = accentColor ?: Color.White,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold
         )

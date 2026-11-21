@@ -6,6 +6,8 @@ import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -40,7 +42,8 @@ import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.BrightnessHe
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.DragMode
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.GestureRegion
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.VideoGestureHelper
-import com.codershubinc.aaxion_mob.ui.theme.StreamerOrange
+import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import org.videolan.libvlc.util.VLCVideoLayout
 
 /**
@@ -59,6 +62,7 @@ fun FullScreenVideoPlayer(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val accentColor = LocalAccentColor.current
     val stateManager = remember(file.rawPath, streamUrl) {
         VlcPlayerStateManager(
             context = context,
@@ -250,24 +254,31 @@ fun FullScreenVideoPlayer(
             VideoGestureOverlay(
                 gestureState = gestureState,
                 isBuffering = state.isBuffering,
-                errorMessage = state.errorMessage
+                errorMessage = state.errorMessage,
+                accentColor = accentColor
             )
 
             // 3. Locked indicator floating pill when screen is locked
             if (state.isLocked && state.areControlsVisible) {
-                IconButton(
-                    onClick = { stateManager.setLocked(false) },
+                Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .padding(start = 24.dp)
-                        .size(52.dp)
+                        .size(50.dp)
                         .clip(CircleShape)
-                        .background(StreamerOrange.copy(alpha = 0.85f))
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(accentColor, accentColor.copy(alpha = 0.85f))
+                            )
+                        )
+                        .border(1.dp, GlassBrushes.specularBorder(Color.White.copy(alpha = 0.40f)), CircleShape)
+                        .clickable(onClick = { stateManager.setLocked(false) }),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Unlock screen controls",
-                        tint = Color.Black,
+                        tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -289,6 +300,7 @@ fun FullScreenVideoPlayer(
                         onOpenTracksClick = { showTracksDialog = true },
                         onOpenSpeedClick = { showSpeedDialog = true },
                         onOpenEpisodesClick = { showEpisodesSheet = true },
+                        accentColor = accentColor,
                         modifier = Modifier.align(Alignment.TopCenter)
                     )
 
@@ -301,6 +313,7 @@ fun FullScreenVideoPlayer(
                         onToggleLock = { stateManager.setLocked(true) },
                         onNextEpisode = { stateManager.playNextEpisode() },
                         onOpenEpisodes = { showEpisodesSheet = true },
+                        accentColor = accentColor,
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -319,7 +332,8 @@ fun FullScreenVideoPlayer(
                     onSelectEpisode = { newEpisode ->
                         stateManager.switchEpisode(newEpisode)
                     },
-                    onDismiss = { showEpisodesSheet = false }
+                    onDismiss = { showEpisodesSheet = false },
+                    accentColor = accentColor
                 )
             }
 
@@ -336,7 +350,8 @@ fun FullScreenVideoPlayer(
                     onSelectSubtitle = { trackId -> stateManager.selectSubtitleTrack(trackId) },
                     onAdjustAudioDelay = { deltaUs -> stateManager.adjustAudioDelay(deltaUs) },
                     onAdjustSubtitleDelay = { deltaUs -> stateManager.adjustSubtitleDelay(deltaUs) },
-                    onDismiss = { showTracksDialog = false }
+                    onDismiss = { showTracksDialog = false },
+                    accentColor = accentColor
                 )
             }
 
@@ -345,7 +360,8 @@ fun FullScreenVideoPlayer(
                 PlaybackSpeedDialog(
                     currentSpeed = state.playbackSpeed,
                     onSelectSpeed = { speed -> stateManager.setPlaybackSpeed(speed) },
-                    onDismiss = { showSpeedDialog = false }
+                    onDismiss = { showSpeedDialog = false },
+                    accentColor = accentColor
                 )
             }
         }

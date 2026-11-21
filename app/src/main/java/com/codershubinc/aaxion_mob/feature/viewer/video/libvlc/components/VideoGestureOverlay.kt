@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeMute
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -30,6 +32,7 @@ fun VideoGestureOverlay(
     gestureState: GestureOverlayState,
     isBuffering: Boolean,
     errorMessage: String?,
+    accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -47,7 +50,7 @@ fun VideoGestureOverlay(
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator(
-                    color = StreamerOrange,
+                    color = accentColor,
                     strokeWidth = 3.dp,
                     modifier = Modifier.size(36.dp)
                 )
@@ -104,7 +107,7 @@ fun VideoGestureOverlay(
                     Icon(
                         imageVector = Icons.Default.BrightnessMedium,
                         contentDescription = "Brightness",
-                        tint = StreamerOrange,
+                        tint = accentColor,
                         modifier = Modifier.size(26.dp)
                     )
 
@@ -121,7 +124,7 @@ fun VideoGestureOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .fillMaxHeight(gestureState.brightnessLevel.coerceIn(0f, 1f))
-                                .background(StreamerOrange)
+                                .background(accentColor)
                         )
                     }
 
@@ -153,7 +156,7 @@ fun VideoGestureOverlay(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = if (percent == 0) Icons.Default.VolumeMute else Icons.Default.VolumeUp,
+                        imageVector = if (percent == 0) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
                         contentDescription = "Volume",
                         tint = StreamerGreen,
                         modifier = Modifier.size(26.dp)
@@ -210,7 +213,7 @@ fun VideoGestureOverlay(
                     val formattedDelta = TimeFormatHelper.formatSeekDelta(gestureState.seekDeltaMs)
                     Text(
                         text = "[$formattedDelta]",
-                        color = if (gestureState.seekDeltaMs >= 0) StreamerGreen else StreamerOrange,
+                        color = if (gestureState.seekDeltaMs >= 0) StreamerGreen else accentColor,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )

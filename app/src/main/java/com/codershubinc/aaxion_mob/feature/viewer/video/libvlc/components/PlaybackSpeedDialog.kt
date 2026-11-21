@@ -21,16 +21,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.PlaybackSpeed
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
- * Modal dialog for selecting video playback rate / speed.
+ * Modal dialog for selecting video playback rate / speed, styled with Aaxion's glass theme.
  */
 @Composable
 fun PlaybackSpeedDialog(
     currentSpeed: Float,
     onSelectSpeed: (Float) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    accentColor: Color = LocalAccentColor.current
 ) {
     val dialogShape = RoundedCornerShape(22.dp)
 
@@ -42,8 +44,8 @@ fun PlaybackSpeedDialog(
             modifier = Modifier
                 .fillMaxWidth(0.88f)
                 .clip(dialogShape)
-                .background(Color(0xFF0F0F14).copy(alpha = 0.96f))
-                .border(0.8.dp, GlassHairline, dialogShape)
+                .background(GlassBrushes.elevatedPopupSurface(accentColor))
+                .border(1.dp, GlassBrushes.specularBorder(accentColor.copy(alpha = 0.35f)), dialogShape)
                 .padding(20.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -60,7 +62,7 @@ fun PlaybackSpeedDialog(
                         Icon(
                             imageVector = Icons.Default.Speed,
                             contentDescription = null,
-                            tint = StreamerOrange,
+                            tint = accentColor,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
@@ -71,20 +73,14 @@ fun PlaybackSpeedDialog(
                         )
                     }
 
-                    IconButton(
+                    GlassPillIconButton(
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close dialog",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close dialog",
+                        size = 30.dp,
+                        iconSize = 16.dp,
+                        tint = Color.White
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -102,6 +98,7 @@ fun PlaybackSpeedDialog(
                             SpeedChip(
                                 label = speed1.label,
                                 isSelected = isSelected1,
+                                accentColor = accentColor,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     onSelectSpeed(speed1.speed)
@@ -115,6 +112,7 @@ fun PlaybackSpeedDialog(
                                 SpeedChip(
                                     label = speed2.label,
                                     isSelected = isSelected2,
+                                    accentColor = accentColor,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
                                         onSelectSpeed(speed2.speed)
@@ -136,6 +134,7 @@ fun PlaybackSpeedDialog(
 private fun SpeedChip(
     label: String,
     isSelected: Boolean,
+    accentColor: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -143,12 +142,12 @@ private fun SpeedChip(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(
-                if (isSelected) StreamerOrange.copy(alpha = 0.20f)
-                else Color.White.copy(alpha = 0.06f)
+                if (isSelected) accentColor.copy(alpha = 0.20f)
+                else Surface2
             )
             .border(
-                width = 0.8.dp,
-                color = if (isSelected) StreamerOrange else Color.Transparent,
+                width = if (isSelected) 1.dp else 0.5.dp,
+                brush = GlassBrushes.specularBorder(if (isSelected) accentColor else null),
                 shape = RoundedCornerShape(12.dp)
             )
             .clickable(onClick = onClick)
@@ -157,7 +156,7 @@ private fun SpeedChip(
     ) {
         Text(
             text = label,
-            color = if (isSelected) StreamerOrange else Color.White,
+            color = if (isSelected) accentColor else Color.White,
             fontSize = 13.5.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
         )

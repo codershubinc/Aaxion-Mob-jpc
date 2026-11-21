@@ -43,6 +43,7 @@ fun VideoResumeModal(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val accentColor = LocalAccentColor.current
     val dialogShape = RoundedCornerShape(24.dp)
     val cachedMeta = remember(file.rawPath) {
         VideoMetadataCacheDb.getInstance(context).get(file.rawPath)
@@ -57,7 +58,7 @@ fun VideoResumeModal(
                 .fillMaxWidth(0.92f)
                 .clip(dialogShape)
                 .background(Color(0xFF0C0C10).copy(alpha = 0.98f))
-                .border(0.8.dp, GlassBrushes.specularBorder(StreamerOrange), dialogShape)
+                .border(0.8.dp, GlassBrushes.specularBorder(accentColor), dialogShape)
                 .padding(22.dp)
         ) {
             Column(
@@ -74,13 +75,13 @@ fun VideoResumeModal(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(StreamerOrange.copy(alpha = 0.16f)),
+                            .background(accentColor.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Videocam,
                             contentDescription = null,
-                            tint = StreamerOrange,
+                            tint = accentColor,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -129,13 +130,13 @@ fun VideoResumeModal(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(StreamerOrange.copy(alpha = 0.14f))
-                        .border(0.5.dp, StreamerOrange.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                        .background(accentColor.copy(alpha = 0.14f))
+                        .border(0.5.dp, GlassBrushes.specularBorder(accentColor), RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = "Last watched position: ${progress.formattedPosition}",
-                        color = StreamerOrange,
+                        color = accentColor,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -206,7 +207,7 @@ fun VideoResumeModal(
                     },
                     icon = Icons.Default.PlayArrow,
                     isPrimary = true,
-                    accentColor = StreamerOrange,
+                    accentColor = accentColor,
                     cornerRadius = 14.dp,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -255,7 +256,7 @@ fun VideoResumeModal(
                         },
                         icon = Icons.Default.Info,
                         isPrimary = false,
-                        accentColor = StreamerOrange,
+                        accentColor = accentColor,
                         cornerRadius = 14.dp,
                         modifier = Modifier.fillMaxWidth()
                     )

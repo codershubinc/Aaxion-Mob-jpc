@@ -2,6 +2,7 @@ package com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.AspectRatio
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.VlcPlayerState
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
@@ -35,6 +37,7 @@ fun VideoTopBar(
     onOpenTracksClick: () -> Unit,
     onOpenSpeedClick: () -> Unit,
     onOpenEpisodesClick: () -> Unit = {},
+    accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -62,19 +65,14 @@ fun VideoTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f, fill = false)
             ) {
-                IconButton(
+                GlassPillIconButton(
                     onClick = onBackClick,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.12f))
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Close player",
-                        tint = Color.White
-                    )
-                }
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Close player",
+                    size = 38.dp,
+                    iconSize = 18.dp,
+                    tint = Color.White
+                )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
@@ -92,16 +90,17 @@ fun VideoTopBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // VLC Engine Badge
+                        // Engine Badge
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(StreamerOrange.copy(alpha = 0.20f))
+                                .background(accentColor.copy(alpha = 0.18f))
+                                .border(0.5.dp, GlassBrushes.specularBorder(accentColor), RoundedCornerShape(4.dp))
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = "LIBVLC",
-                                color = StreamerOrange,
+                                color = accentColor,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -132,78 +131,58 @@ fun VideoTopBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // Episodes List Button
-                IconButton(
+                GlassPillIconButton(
                     onClick = onOpenEpisodesClick,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (state.episodes.isNotEmpty()) StreamerOrange.copy(alpha = 0.20f)
-                            else Color.White.copy(alpha = 0.10f)
-                        )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.VideoLibrary,
-                        contentDescription = "Episode list (${state.episodes.size})",
-                        tint = if (state.episodes.isNotEmpty()) StreamerOrange else Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                    icon = Icons.Default.VideoLibrary,
+                    contentDescription = "Episode list (${state.episodes.size})",
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    tint = if (state.episodes.isNotEmpty()) accentColor else Color.White,
+                    accentHighlight = if (state.episodes.isNotEmpty()) accentColor else null
+                )
 
                 // Aspect Ratio Button
-                IconButton(
+                GlassPillIconButton(
                     onClick = onCycleAspectRatio,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.10f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AspectRatio,
-                        contentDescription = "Aspect ratio: ${state.aspectRatio.label}",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                    icon = Icons.Default.AspectRatio,
+                    contentDescription = "Aspect ratio: ${state.aspectRatio.label}",
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    tint = Color.White
+                )
 
                 // Audio & Subtitle Tracks Button
-                IconButton(
+                val hasSubActive = state.selectedSubtitleTrackId != -1
+                GlassPillIconButton(
                     onClick = onOpenTracksClick,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (state.selectedSubtitleTrackId != -1) StreamerGreen.copy(alpha = 0.25f)
-                            else Color.White.copy(alpha = 0.10f)
-                        )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Subtitles,
-                        contentDescription = "Audio and subtitle tracks",
-                        tint = if (state.selectedSubtitleTrackId != -1) StreamerGreen else Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                    icon = Icons.Default.Subtitles,
+                    contentDescription = "Audio and subtitle tracks",
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    tint = if (hasSubActive) accentColor else Color.White,
+                    accentHighlight = if (hasSubActive) accentColor else null
+                )
 
                 // Playback Speed Button Chip
+                val hasSpeedOverride = Math.abs(state.playbackSpeed - 1.0f) > 0.05f
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .border(0.5.dp, GlassHairline, RoundedCornerShape(16.dp))
-                ) {
-                    IconButton(
-                        onClick = onOpenSpeedClick,
-                        modifier = Modifier.height(34.dp)
-                    ) {
-                        Text(
-                            text = "${state.playbackSpeed}x",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .background(if (hasSpeedOverride) accentColor.copy(alpha = 0.20f) else Surface2)
+                        .border(
+                            1.dp,
+                            GlassBrushes.specularBorder(if (hasSpeedOverride) accentColor else null),
+                            RoundedCornerShape(CornerRadiusPill)
                         )
-                    }
+                        .clickable(onClick = onOpenSpeedClick)
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = "${state.playbackSpeed}x",
+                        color = if (hasSpeedOverride) accentColor else Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

@@ -31,6 +31,7 @@ class WatchLibraryIntegrationTest {
             id = "item_123",
             title = "Inception",
             imdbId = "tt1375666",
+            tmdbId = "414906",
             type = "movie",
             status = "completed",
             rating = 9.0
@@ -38,6 +39,7 @@ class WatchLibraryIntegrationTest {
         assertEquals("item_123", movieItem.id)
         assertEquals("Inception", movieItem.title)
         assertEquals("tt1375666", movieItem.imdbId)
+        assertEquals("414906", movieItem.tmdbId)
         assertEquals("movie", movieItem.type)
         assertEquals("completed", movieItem.status)
         assertEquals(9.0, movieItem.rating ?: 0.0, 0.001)
@@ -46,12 +48,15 @@ class WatchLibraryIntegrationTest {
             id = "series_456",
             title = "Severance",
             imdbId = "tt11280740",
+            tmdbId = "95396",
             type = "series",
             status = "watching",
             season = 2,
             episode = 1
         )
         assertEquals("series", seriesItem.type)
+        assertEquals("tt11280740", seriesItem.imdbId)
+        assertEquals("95396", seriesItem.tmdbId)
         assertEquals(2, seriesItem.season)
         assertEquals(1, seriesItem.episode)
     }

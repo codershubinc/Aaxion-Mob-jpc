@@ -763,9 +763,9 @@ class VlcPlayerStateManager(
             val result = withContext(Dispatchers.IO) {
                 WatchLibraryManager.scrobble(
                     context = context,
-                    title = title,
                     imdbId = resolvedImdbId,
                     type = if (isSeries) "series" else "movie",
+                    title = title,
                     season = if (isSeries) season else null,
                     episode = if (isSeries) episode else null,
                     rating = ratingDouble

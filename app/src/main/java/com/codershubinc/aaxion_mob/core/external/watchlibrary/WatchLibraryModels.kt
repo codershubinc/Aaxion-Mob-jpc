@@ -7,6 +7,7 @@ data class WatchLibraryItem(
     val id: String = "",
     val title: String = "",
     val imdbId: String? = null,
+    val tmdbId: String? = null,
     val type: String = "movie", // "movie" or "series"
     val status: String = "completed", // "completed", "watching", "plan_to_watch", "dropped"
     val season: Int? = null,

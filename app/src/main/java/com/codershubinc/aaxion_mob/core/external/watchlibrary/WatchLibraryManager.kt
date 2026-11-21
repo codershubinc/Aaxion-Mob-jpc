@@ -81,13 +81,15 @@ object WatchLibraryManager {
         val endpoint = "${ApiEndpoints.WATCH_LIBRARY.IMDB_CHECK}$encoded"
         val fullUrl = ApiEndpoints.url(baseUrl, endpoint)
 
+        val cleanKey = if (apiKey.startsWith("Bearer ", ignoreCase = true)) apiKey.substring(7).trim() else apiKey
+
         val requestBuilder = Request.Builder()
             .url(fullUrl)
             .get()
 
-        if (apiKey.isNotBlank()) {
-            requestBuilder.header("Authorization", "Bearer $apiKey")
-            requestBuilder.header("x-api-key", apiKey)
+        if (cleanKey.isNotBlank()) {
+            requestBuilder.header("Authorization", "Bearer $cleanKey")
+            requestBuilder.header("x-api-key", cleanKey)
         }
 
         try {
@@ -108,6 +110,7 @@ object WatchLibraryManager {
                             id = itemObj.optString("id", ""),
                             title = itemObj.optString("title", ""),
                             imdbId = itemObj.optString("imdbId", "").takeIf { it.isNotBlank() },
+                            tmdbId = itemObj.optString("tmdbId", "").takeIf { it.isNotBlank() },
                             type = itemObj.optString("type", "movie"),
                             status = itemObj.optString("status", "completed"),
                             season = progressObj?.optInt("season") ?: itemObj.optInt("season").takeIf { it > 0 },
@@ -131,11 +134,12 @@ object WatchLibraryManager {
      */
     suspend fun scrobble(
         context: Context,
-        title: String,
         imdbId: String,
         type: String, // "movie" or "series"
+        title: String? = null,
         season: Int? = null,
         episode: Int? = null,
+        tmdbId: String? = null,
         rating: Double? = null
     ): WatchLibraryResult<WatchLibraryItem> = withContext(Dispatchers.IO) {
         val baseUrl = getBaseUrl(context)
@@ -145,11 +149,17 @@ object WatchLibraryManager {
             return@withContext WatchLibraryResult.Error("Watch Library API key is not configured in Settings")
         }
 
+        val cleanKey = if (apiKey.startsWith("Bearer ", ignoreCase = true)) apiKey.substring(7).trim() else apiKey
         val isSeries = type.equals("series", ignoreCase = true)
+
         val payload = JSONObject().apply {
-            put("title", title)
             put("imdbId", imdbId)
-            put("type", if (isSeries) "series" else "movie")
+            if (!tmdbId.isNullOrBlank()) {
+                put("tmdbId", tmdbId)
+            }
+            if (!title.isNullOrBlank()) {
+                put("title", title)
+            }
             if (isSeries) {
                 put("season", season ?: 1)
                 put("episode", episode ?: 1)
@@ -162,11 +172,11 @@ object WatchLibraryManager {
             }
         }
 
-        val url = "${ApiEndpoints.url(baseUrl, ApiEndpoints.WATCH_LIBRARY.SCROBBLE)}?apiKey=$apiKey"
+        val url = ApiEndpoints.url(baseUrl, ApiEndpoints.WATCH_LIBRARY.SCROBBLE)
         val request = Request.Builder()
             .url(url)
-            .header("Authorization", "Bearer $apiKey")
-            .header("x-api-key", apiKey)
+            .header("Authorization", "Bearer $cleanKey")
+            .header("x-api-key", cleanKey)
             .post(payload.toString().toRequestBody(jsonMediaType))
             .build()
 
@@ -179,8 +189,9 @@ object WatchLibraryManager {
                     val progressObj = itemObj?.optJSONObject("progress")
                     val item = WatchLibraryItem(
                         id = itemObj?.optString("id", "") ?: "",
-                        title = itemObj?.optString("title", title) ?: title,
+                        title = itemObj?.optString("title", title ?: "") ?: (title ?: ""),
                         imdbId = itemObj?.optString("imdbId", imdbId) ?: imdbId,
+                        tmdbId = itemObj?.optString("tmdbId", tmdbId ?: "")?.takeIf { it.isNotBlank() } ?: tmdbId,
                         type = itemObj?.optString("type", if (isSeries) "series" else "movie") ?: if (isSeries) "series" else "movie",
                         status = itemObj?.optString("status", if (isSeries) "watching" else "completed") ?: if (isSeries) "watching" else "completed",
                         season = progressObj?.optInt("season") ?: season,

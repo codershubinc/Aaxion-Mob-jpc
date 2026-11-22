@@ -25,6 +25,9 @@ import com.codershubinc.aaxion_mob.ui.theme.*
 @Composable
 fun DirectoryActionSection(
     file: FileItem,
+    cachedOmdb: com.codershubinc.aaxion_mob.core.data.OmdbMediaItem? = null,
+    parsedMedia: com.codershubinc.aaxion_mob.core.media.ParsedMediaInfo? = null,
+    onOmdbUpdated: ((com.codershubinc.aaxion_mob.core.data.OmdbMediaItem?) -> Unit)? = null,
     onOpen: () -> Unit
 ) {
     val context = LocalContext.current
@@ -132,5 +135,16 @@ fun DirectoryActionSection(
                 }
             )
         }
+    }
+
+    if (onOmdbUpdated != null) {
+        InsetGlassDivider(startIndent = 56.dp)
+        ImdbMetadataSubmenu(
+            file = file,
+            cachedOmdb = cachedOmdb,
+            parsedMedia = parsedMedia,
+            isSeriesDefault = currentExplicitType == DirectoryMediaType.SERIES,
+            onOmdbUpdated = { onOmdbUpdated(it) }
+        )
     }
 }

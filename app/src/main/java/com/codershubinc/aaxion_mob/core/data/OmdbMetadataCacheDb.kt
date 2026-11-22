@@ -220,6 +220,35 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
         }
     }
 
+    fun delete(rawPath: String, queryKey: String? = null) {
+        try {
+            val whereList = mutableListOf<String>()
+            val argsList = mutableListOf<String>()
+            if (rawPath.isNotBlank()) {
+                whereList.add("$COL_RAW_PATH = ?")
+                argsList.add(rawPath)
+            }
+            if (!queryKey.isNullOrBlank()) {
+                whereList.add("$COL_QUERY_KEY = ?")
+                argsList.add(queryKey.lowercase(Locale.US).trim())
+            }
+            if (whereList.isNotEmpty()) {
+                val whereClause = whereList.joinToString(" OR ")
+                writableDatabase.delete(TABLE_OMDB, whereClause, argsList.toTypedArray())
+            }
+            val updated = _cachedItems.value.toMutableMap()
+            if (!queryKey.isNullOrBlank()) {
+                updated.remove(queryKey.lowercase(Locale.US).trim())
+            }
+            if (rawPath.isNotBlank()) {
+                updated.values.removeAll { it.rawPath == rawPath }
+                _byPathMap.remove(rawPath)
+            }
+            _cachedItems.value = updated
+        } catch (_: Exception) {
+        }
+    }
+
     fun clear() {
         try {
             writableDatabase.delete(TABLE_OMDB, null, null)

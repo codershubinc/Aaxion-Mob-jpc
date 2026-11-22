@@ -171,31 +171,11 @@ fun VideoActionSection(
 
     InsetGlassDivider(startIndent = 56.dp)
     val isSeries = resolvedDirType == DirectoryMediaType.SERIES || parsedMedia?.isSeries == true
-    ModalActionItem(
-        icon = Icons.Default.Sync,
-        title = if (cachedOmdb != null) "Refresh OMDB Metadata" else "Fetch OMDB Metadata",
-        subtitle = if (isFetchingOmdb) "Querying OMDB API..." else if (cachedOmdb != null) "Refetch poster, IMDb rating & synopsis" else "Query OMDB using clean title & year",
-        accentColor = AccentAmber,
-        onClick = {
-            if (!isFetchingOmdb) {
-                isFetchingOmdb = true
-                scope.launch {
-                    val res = OmdbClient.fetchMovieMetadata(
-                        context = context,
-                        fileName = file.name,
-                        rawPath = file.rawPath,
-                        isSeries = isSeries,
-                        forceRefresh = true
-                    )
-                    isFetchingOmdb = false
-                    onOmdbUpdated(res)
-                    if (res != null) {
-                        AaxionToast.show(context, "OMDB: ${res.title} (${res.year})")
-                    } else {
-                        AaxionToast.show(context, "No OMDB match found")
-                    }
-                }
-            }
-        }
+    ImdbMetadataSubmenu(
+        file = file,
+        cachedOmdb = cachedOmdb,
+        parsedMedia = parsedMedia,
+        isSeriesDefault = isSeries,
+        onOmdbUpdated = onOmdbUpdated
     )
 }

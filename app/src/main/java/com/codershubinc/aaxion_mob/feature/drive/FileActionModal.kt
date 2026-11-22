@@ -79,7 +79,7 @@ fun FileActionModal(
     val omdbDb = remember(context) { OmdbMetadataCacheDb.getInstance(context) }
     val omdbMap by omdbDb.cachedItems.collectAsState()
     var cachedOmdb by remember(omdbMap, file.rawPath, parsedMedia) {
-        mutableStateOf(if (parsedMedia != null) omdbDb.getForMedia(parsedMedia, file.rawPath) else null)
+        mutableStateOf(omdbDb.getForMedia(parsedMedia, file.rawPath) ?: omdbDb.getByPath(file.rawPath))
     }
 
     Dialog(
@@ -153,6 +153,9 @@ fun FileActionModal(
                         file.isDir -> {
                             DirectoryActionSection(
                                 file = file,
+                                cachedOmdb = cachedOmdb,
+                                parsedMedia = parsedMedia,
+                                onOmdbUpdated = { cachedOmdb = it },
                                 onOpen = onOpen
                             )
                         }

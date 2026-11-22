@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -95,6 +96,7 @@ fun DriveFilesView(
     var pendingResumeVideo by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Triple<FileItem, String, VideoProgress>?>(null) }
     var showCreateFolderDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showVolumeSwitcher by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var singleFileActionTarget by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
 
     val selectedFiles = androidx.compose.runtime.remember { mutableStateListOf<FileItem>() }
     val isSelectionMode = androidx.compose.runtime.remember { derivedStateOf { selectedFiles.isNotEmpty() } }
@@ -464,6 +466,25 @@ fun DriveFilesView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            if (selectedFiles.size == 1) {
+                                val singleFile = selectedFiles.first()
+                                IconButton(
+                                    onClick = { singleFileActionTarget = singleFile },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .border(0.8.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Menu,
+                                        contentDescription = "Options for ${singleFile.name}",
+                                        tint = TextPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
                             val allCurrentSelected = viewModel.filteredFiles.isNotEmpty() &&
                                     selectedFiles.size >= viewModel.filteredFiles.size
                             TextButton(
@@ -595,6 +616,45 @@ fun DriveFilesView(
                 pendingResumeVideo = null
             },
             onDismiss = { pendingResumeVideo = null }
+        )
+    }
+
+    // Contextual options modal for single selected item from selection island
+    singleFileActionTarget?.let { file ->
+        FileActionModal(
+            file = file,
+            baseUrl = serverUri,
+            token = token,
+            onDismiss = { singleFileActionTarget = null },
+            onOpen = {
+                singleFileActionTarget = null
+                selectedFiles.clear()
+                if (file.isDir) {
+                    viewModel.navigateTo(serverUri, token, file.rawPath, tokenManager = tokenManager)
+                } else if (file.isAudio) {
+                    val streamUrl = file.buildStreamUrl(serverUri, token)
+                    MediaPlayerManager.getInstance(context).play(
+                        file = file,
+                        streamUrl = streamUrl,
+                        token = token,
+                        baseUrl = serverUri,
+                        siblingFiles = viewModel.files
+                    )
+                } else if (file.isVideo) {
+                    val streamUrl = file.buildStreamUrl(serverUri, token)
+                    val vlcManager = VlcPlayerManager.getInstance(context)
+                    val progress = vlcManager.getProgress(file.rawPath)
+                    if (progress != null && progress.positionMs >= 5000L) {
+                        pendingResumeVideo = Triple(file, streamUrl, progress)
+                    } else {
+                        vlcManager.launchVlc(context, file, streamUrl, resume = false, token = token, serverUri = serverUri)
+                    }
+                } else if (canOpenFileInViewer(file)) {
+                    activeViewingFile = file
+                } else {
+                    pendingOpenInAppFile = file
+                }
+            }
         )
     }
 

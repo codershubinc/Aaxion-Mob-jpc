@@ -296,42 +296,16 @@ fun FileGridItem(
         } else {
             file.displayName(30)
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp)
-        ) {
-            Text(
-                text = displayTitle,
-                color = TextPrimary,
-                fontSize = 11.sp,
-                fontWeight = if (hasOmdbPoster) FontWeight.SemiBold else FontWeight.Normal,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-
-            if (!isSelectionMode) {
-                Spacer(modifier = Modifier.width(2.dp))
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .clickable { showActionModal = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "More options",
-                        tint = TextTertiary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-            }
-        }
+        Text(
+            text = displayTitle,
+            color = TextPrimary,
+            fontSize = 11.sp,
+            fontWeight = if (hasOmdbPoster) FontWeight.SemiBold else FontWeight.Normal,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // Subtitle: Series title for episodes, year for movies
         val subtitleText = when {

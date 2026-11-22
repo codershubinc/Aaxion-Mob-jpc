@@ -290,22 +290,48 @@ fun FileGridItem(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Title and season/episode info
+        // Title and season/episode info with minimal three dots next to name
         val displayTitle = if (hasOmdbPoster) {
             parsedMedia?.getCompactGridTitle(omdbItem?.title) ?: omdbItem!!.title
         } else {
             file.displayName(30)
         }
-        Text(
-            text = displayTitle,
-            color = TextPrimary,
-            fontSize = 11.sp,
-            fontWeight = if (hasOmdbPoster) FontWeight.SemiBold else FontWeight.Normal,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp)
+        ) {
+            Text(
+                text = displayTitle,
+                color = TextPrimary,
+                fontSize = 11.sp,
+                fontWeight = if (hasOmdbPoster) FontWeight.SemiBold else FontWeight.Normal,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+
+            if (!isSelectionMode) {
+                Spacer(modifier = Modifier.width(2.dp))
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .clickable { showActionModal = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "More options",
+                        tint = TextTertiary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+        }
 
         // Subtitle: Series title for episodes, year for movies
         val subtitleText = when {
@@ -370,28 +396,6 @@ fun FileGridItem(
                     modifier = Modifier.size(13.dp)
                 )
             }
-        }
-    } else {
-        // Small hamburger menu for more options
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(4.dp)
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.65f))
-                .border(0.6.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-                .clickable {
-                    showActionModal = true
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Menu,
-                contentDescription = "More options",
-                tint = Color.White.copy(alpha = 0.90f),
-                modifier = Modifier.size(13.dp)
-            )
         }
     }
 }

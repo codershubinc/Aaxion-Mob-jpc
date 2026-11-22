@@ -274,14 +274,38 @@ fun FileListItem(
                 } else {
                     file.displayName(40)
                 }
-                Text(
-                    text = displayTitle,
-                    color = TextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = displayTitle,
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+
+                    if (!isSelectionMode) {
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .clickable { showActionModal = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "More options",
+                                tint = TextTertiary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (hasOmdbPoster && omdbItem!!.rating.isNotBlank() && omdbItem.rating != "N/A") {
@@ -396,18 +420,6 @@ fun FileListItem(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                }
-
-                IconButton(
-                    onClick = { showActionModal = true },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Menu,
-                        contentDescription = "More options",
-                        tint = TextTertiary,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             }
         }

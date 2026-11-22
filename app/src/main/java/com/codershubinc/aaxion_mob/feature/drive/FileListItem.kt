@@ -52,7 +52,6 @@ fun FileListItem(
     val context = LocalContext.current
     val accentColor = LocalAccentColor.current
     val haptic = LocalHapticFeedback.current
-    var menuExpanded by remember { mutableStateOf(false) }
     var showActionModal by remember { mutableStateOf(false) }
 
     val isVideo = file.isVideo
@@ -399,25 +398,15 @@ fun FileListItem(
                     }
                 }
 
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "More",
-                            tint = TextTertiary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    FileActionMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        file = file,
-                        baseUrl = baseUrl,
-                        token = token
+                IconButton(
+                    onClick = { showActionModal = true },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Menu,
+                        contentDescription = "More options",
+                        tint = TextTertiary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

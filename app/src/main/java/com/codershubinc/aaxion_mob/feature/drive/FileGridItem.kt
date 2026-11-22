@@ -371,6 +371,28 @@ fun FileGridItem(
                 )
             }
         }
+    } else {
+        // Small hamburger menu for more options
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.65f))
+                .border(0.6.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                .clickable {
+                    showActionModal = true
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Menu,
+                contentDescription = "More options",
+                tint = Color.White.copy(alpha = 0.90f),
+                modifier = Modifier.size(13.dp)
+            )
+        }
     }
 }
 

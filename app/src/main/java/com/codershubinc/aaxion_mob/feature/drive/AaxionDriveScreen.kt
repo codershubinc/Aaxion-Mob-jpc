@@ -115,6 +115,16 @@ fun AaxionDriveScreen(
     var isGridView by rememberSaveable { mutableStateOf(true) }
     var isSidebarVisible by remember(isDesktop) { mutableStateOf(isDesktop) }
 
+    // Intercept Back gesture to close sidebar if open on tablet layout
+    BackHandler(enabled = !isDesktop && isSidebarVisible) {
+        isSidebarVisible = false
+    }
+
+    // Intercept Back gesture when on non-home tab (Drive, Music, Storage, Settings) to return to Home
+    BackHandler(enabled = currentTab != 0) {
+        currentTab = 0
+    }
+
     val playerManager = remember { MediaPlayerManager.getInstance(context) }
     val playerState by playerManager.state.collectAsState()
 

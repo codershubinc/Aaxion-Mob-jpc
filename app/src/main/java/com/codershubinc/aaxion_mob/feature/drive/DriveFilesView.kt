@@ -104,6 +104,16 @@ fun DriveFilesView(
         selectedFiles.clear()
     }
 
+    // Intercept Back button to clear search filter if user is actively searching
+    BackHandler(enabled = !isSelectionMode.value && viewModel.searchQuery.isNotBlank()) {
+        viewModel.searchQuery = ""
+    }
+
+    // Intercept Back button / gesture to navigate to previous directory in Drive
+    BackHandler(enabled = !isSelectionMode.value && viewModel.searchQuery.isBlank() && viewModel.canNavigateUp) {
+        viewModel.navigateUp(serverUri, token, tokenManager = tokenManager)
+    }
+
     // Auto-clear selection when navigating to a different directory
     androidx.compose.runtime.LaunchedEffect(viewModel.currentPath) {
         selectedFiles.clear()

@@ -113,7 +113,7 @@ class DriveViewModel : ViewModel() {
     val pathHistory = mutableStateListOf<String>()
 
     val canNavigateUp: Boolean
-        get() = pathHistory.isNotEmpty() || (currentPath != "/" && currentPath.isNotEmpty())
+        get() = DrivePathHelper.canNavigateUp(currentPath)
 
     private var lastBaseUrl: String = ""
     private var lastToken: String = ""
@@ -212,6 +212,9 @@ class DriveViewModel : ViewModel() {
 
         val effectiveBase = baseUrl.ifBlank { lastBaseUrl }
         val effectiveTok = token.ifBlank { lastToken }
+
+        currentPath = path
+        updateUiState()
 
         viewModelScope.launch {
             isLoading = true
@@ -321,11 +324,20 @@ class DriveViewModel : ViewModel() {
         path: String,
         tokenManager: TokenManager? = null
     ) {
-        if (currentPath != path) {
-            if (pathHistory.isEmpty() || pathHistory.last() != currentPath) {
-                pathHistory.add(currentPath)
+        val targetPath = DrivePathHelper.normalizePath(path)
+        val normalizedCurrent = DrivePathHelper.normalizePath(currentPath)
+        if (normalizedCurrent != targetPath) {
+            val existingIndex = pathHistory.lastIndexOf(targetPath)
+            if (existingIndex != -1) {
+                while (pathHistory.size > existingIndex) {
+                    pathHistory.removeAt(pathHistory.size - 1)
+                }
+            } else if (targetPath == "/") {
+                pathHistory.clear()
+            } else {
+                pathHistory.add(normalizedCurrent)
             }
-            fetchFiles(baseUrl, token, path, tokenManager)
+            fetchFiles(baseUrl, token, targetPath, tokenManager)
         }
     }
 
@@ -334,22 +346,31 @@ class DriveViewModel : ViewModel() {
         token: String,
         tokenManager: TokenManager? = null
     ): Boolean {
-        while (pathHistory.isNotEmpty() && pathHistory.last() == currentPath) {
-            pathHistory.removeAt(pathHistory.size - 1)
-        }
-
         val effectiveBase = baseUrl.ifBlank { lastBaseUrl }
         val effectiveTok = token.ifBlank { lastToken }
 
+        val normalizedCurrent = DrivePathHelper.normalizePath(currentPath)
+
+        while (pathHistory.isNotEmpty() && DrivePathHelper.normalizePath(pathHistory.last()) == normalizedCurrent) {
+            pathHistory.removeAt(pathHistory.size - 1)
+        }
+
         if (pathHistory.isNotEmpty()) {
-            val previous = pathHistory.removeAt(pathHistory.size - 1)
-            fetchFiles(effectiveBase, effectiveTok, previous, tokenManager)
-            return true
-        } else if (currentPath != "/" && currentPath.isNotEmpty()) {
-            val parent = currentPath.substringBeforeLast("/", "").ifEmpty { "/" }
+            val last = pathHistory.last()
+            if (DrivePathHelper.isAncestor(last, normalizedCurrent)) {
+                val previous = pathHistory.removeAt(pathHistory.size - 1)
+                fetchFiles(effectiveBase, effectiveTok, previous, tokenManager)
+                return true
+            }
+        }
+
+        if (DrivePathHelper.canNavigateUp(normalizedCurrent)) {
+            val parent = DrivePathHelper.getParentPath(normalizedCurrent)
+            pathHistory.removeAll { it.length >= normalizedCurrent.length }
             fetchFiles(effectiveBase, effectiveTok, parent, tokenManager)
             return true
         }
+
         return false
     }
 

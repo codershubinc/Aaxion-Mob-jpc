@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -146,6 +147,50 @@ fun DriveFilesView(
     val dirTypesMap by dirManager.directoryTypes.collectAsState()
     val omdbDb = androidx.compose.runtime.remember(context) { com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb.getInstance(context) }
     val omdbMap by omdbDb.cachedItems.collectAsState()
+    val recentManager = androidx.compose.runtime.remember(context) {
+        com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context)
+    }
+    val recentItems by recentManager.recentItems.collectAsState()
+    val effectiveDirType = androidx.compose.runtime.remember(viewModel.currentPath, dirTypesMap) {
+        dirManager.resolveDirectoryType(viewModel.currentPath)
+    }
+    val lastPlayedSeriesEpisode = androidx.compose.runtime.remember(
+        effectiveDirType,
+        viewModel.currentPath,
+        viewModel.searchQuery,
+        recentItems
+    ) {
+        if (effectiveDirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES &&
+            viewModel.searchQuery.isBlank()
+        ) {
+            SeriesContinueHelper.findLastPlayedEpisode(viewModel.currentPath, recentItems)
+        } else {
+            null
+        }
+    }
+
+    val onResumeSeriesEpisode: (com.codershubinc.aaxion_mob.core.media.RecentMediaItem, String, String?, Boolean) -> Unit =
+        { ep, formattedTitle, posterUrl, shouldResume ->
+            val fileItem = viewModel.files.firstOrNull { it.rawPath == ep.rawPath }
+                ?: FileItem(
+                    name = ep.rawPath.substringAfterLast('/').ifBlank { ep.title },
+                    isDir = false,
+                    size = ep.size,
+                    path = ep.rawPath,
+                    rawPath = ep.rawPath
+                )
+            val streamUrl = fileItem.buildStreamUrl(serverUri, token)
+            VlcPlayerManager.getInstance(context).launchVlc(
+                context = context,
+                file = fileItem,
+                streamUrl = streamUrl,
+                resume = shouldResume,
+                token = token,
+                customTitle = formattedTitle,
+                posterUrl = posterUrl,
+                serverUri = serverUri
+            )
+        }
 
     // Sync directory media type when path changes
     androidx.compose.runtime.LaunchedEffect(viewModel.currentPath) {
@@ -268,6 +313,20 @@ fun DriveFilesView(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (lastPlayedSeriesEpisode != null) {
+                        item(
+                            key = "continue_episode_header",
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
+                            SeriesContinueEpisodeHeader(
+                                episode = lastPlayedSeriesEpisode,
+                                omdbMap = omdbMap,
+                                onResumeClick = { title, poster, resume ->
+                                    onResumeSeriesEpisode(lastPlayedSeriesEpisode, title, poster, resume)
+                                }
+                            )
+                        }
+                    }
                     items(
                         items = viewModel.filteredFiles,
                         key = { it.rawPath },
@@ -335,6 +394,19 @@ fun DriveFilesView(
                     contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (lastPlayedSeriesEpisode != null) {
+                        item(key = "continue_episode_header") {
+                            Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                SeriesContinueEpisodeHeader(
+                                    episode = lastPlayedSeriesEpisode,
+                                    omdbMap = omdbMap,
+                                    onResumeClick = { title, poster, resume ->
+                                        onResumeSeriesEpisode(lastPlayedSeriesEpisode, title, poster, resume)
+                                    }
+                                )
+                            }
+                        }
+                    }
                     items(
                         items = viewModel.filteredFiles,
                         key = { it.rawPath },

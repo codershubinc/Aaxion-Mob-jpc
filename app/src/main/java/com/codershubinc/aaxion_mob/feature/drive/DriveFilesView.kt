@@ -308,7 +308,12 @@ fun DriveFilesView(
                 LazyVerticalGrid(
                     columns = if (isTablet) GridCells.Adaptive(minSize = 136.dp) else GridCells.Fixed(3),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        top = 12.dp,
+                        end = 16.dp,
+                        bottom = if (lastPlayedSeriesEpisode != null && !isSelectionMode.value) 136.dp else 96.dp
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -376,7 +381,12 @@ fun DriveFilesView(
                 // Responsive full-width list
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(
+                        start = 8.dp,
+                        top = 8.dp,
+                        end = 8.dp,
+                        bottom = if (lastPlayedSeriesEpisode != null && !isSelectionMode.value) 136.dp else 96.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(
@@ -441,14 +451,14 @@ fun DriveFilesView(
                 }
             }
 
-            // Compact floating "Continue Episode" island over the top-right corner
+            // Compact floating "Continue Episode" island over the bottom-right corner
             androidx.compose.animation.AnimatedVisibility(
                 visible = lastPlayedSeriesEpisode != null && !isSelectionMode.value,
-                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 10.dp, end = 12.dp)
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = 14.dp, end = 16.dp)
             ) {
                 lastPlayedSeriesEpisode?.let { ep ->
                     SeriesContinueEpisodeHeader(

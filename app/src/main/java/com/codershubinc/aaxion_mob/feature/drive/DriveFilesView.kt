@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -313,20 +312,6 @@ fun DriveFilesView(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    if (lastPlayedSeriesEpisode != null) {
-                        item(
-                            key = "continue_episode_header",
-                            span = { GridItemSpan(maxLineSpan) }
-                        ) {
-                            SeriesContinueEpisodeHeader(
-                                episode = lastPlayedSeriesEpisode,
-                                omdbMap = omdbMap,
-                                onResumeClick = { title, poster, resume ->
-                                    onResumeSeriesEpisode(lastPlayedSeriesEpisode, title, poster, resume)
-                                }
-                            )
-                        }
-                    }
                     items(
                         items = viewModel.filteredFiles,
                         key = { it.rawPath },
@@ -394,19 +379,6 @@ fun DriveFilesView(
                     contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (lastPlayedSeriesEpisode != null) {
-                        item(key = "continue_episode_header") {
-                            Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                SeriesContinueEpisodeHeader(
-                                    episode = lastPlayedSeriesEpisode,
-                                    omdbMap = omdbMap,
-                                    onResumeClick = { title, poster, resume ->
-                                        onResumeSeriesEpisode(lastPlayedSeriesEpisode, title, poster, resume)
-                                    }
-                                )
-                            }
-                        }
-                    }
                     items(
                         items = viewModel.filteredFiles,
                         key = { it.rawPath },
@@ -466,6 +438,26 @@ fun DriveFilesView(
                             }
                         )
                     }
+                }
+            }
+
+            // Compact floating "Continue Episode" island over the top-right corner
+            androidx.compose.animation.AnimatedVisibility(
+                visible = lastPlayedSeriesEpisode != null && !isSelectionMode.value,
+                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 12.dp)
+            ) {
+                lastPlayedSeriesEpisode?.let { ep ->
+                    SeriesContinueEpisodeHeader(
+                        episode = ep,
+                        omdbMap = omdbMap,
+                        onResumeClick = { title, poster, resume ->
+                            onResumeSeriesEpisode(ep, title, poster, resume)
+                        }
+                    )
                 }
             }
 

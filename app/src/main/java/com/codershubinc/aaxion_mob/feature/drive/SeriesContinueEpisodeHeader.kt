@@ -7,28 +7,23 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.core.data.OmdbMediaItem
 import com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb
-import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
 import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
 import com.codershubinc.aaxion_mob.core.media.RecentMediaItem
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
@@ -36,8 +31,8 @@ import com.codershubinc.aaxion_mob.ui.designsystem.formatTimeMs
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
- * Compact Obsidian Glass header card displayed at the top of a Series directory
- * showing the last played episode with playback progress and one-tap resume.
+ * Compact floating island pill anchored at the top-right of a Series directory
+ * showing the last played episode with one-tap resume.
  */
 @Composable
 fun SeriesContinueEpisodeHeader(
@@ -60,17 +55,17 @@ fun SeriesContinueEpisodeHeader(
     }
 
     val formattedTitle = remember(parsed, cachedOmdb, episode.title) {
-        parsed.getFormattedTitle(cachedOmdb?.title)
-            .ifBlank { episode.title }
+        parsed.getFormattedTitle(cachedOmdb?.title).ifBlank { episode.title }
+    }
+    val compactTitle = remember(cachedOmdb, parsed, episode.title) {
+        cachedOmdb?.title?.takeIf { it.isNotBlank() }
+            ?: parsed.cleanTitle.takeIf { it.isNotBlank() }
+            ?: episode.title
     }
     val posterUrl = remember(cachedOmdb, episode.artworkUrl) {
         cachedOmdb?.posterUrl?.takeIf { cachedOmdb.hasPoster } ?: episode.artworkUrl
     }
-    val posterSource = remember(posterUrl) {
-        PosterCacheManager.getInstance(context).resolvePosterSource(posterUrl)
-    }
 
-    // Check VlcPlayerManager for freshest saved position
     val vlcProgress = remember(episode.rawPath, episode.progressMs) {
         VlcPlayerManager.getInstance(context).getProgress(episode.rawPath)
     }
@@ -81,166 +76,77 @@ fun SeriesContinueEpisodeHeader(
         (effectivePosMs.toFloat() / effectiveDurMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    val cardShape = RoundedCornerShape(16.dp)
-    val headerBrush = Brush.horizontalGradient(
-        colors = listOf(
-            AccentViolet.copy(alpha = 0.16f),
-            Surface2.copy(alpha = 0.92f),
-            Surface1.copy(alpha = 0.96f)
-        )
-    )
+    val pillShape = RoundedCornerShape(22.dp)
 
-    Box(
+    Surface(
         modifier = modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .background(headerBrush)
-            .border(0.9.dp, AccentViolet.copy(alpha = 0.42f), cardShape)
+            .widthIn(min = 120.dp, max = 210.dp)
+            .clip(pillShape)
+            .border(0.8.dp, AccentViolet.copy(alpha = 0.55f), pillShape)
             .clickable {
                 onResumeClick(formattedTitle, posterUrl, shouldResume)
-            }
+            },
+        color = Color(0xEC0F131D),
+        shadowElevation = 10.dp,
+        shape = pillShape
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.width(IntrinsicSize.Max)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                modifier = Modifier.padding(start = 7.dp, end = 11.dp, top = 6.dp, bottom = 6.dp)
             ) {
-                // Poster / Series Badge
+                // Compact Play Circle
                 Box(
                     modifier = Modifier
-                        .width(42.dp)
-                        .height(58.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Surface2)
-                        .border(0.75.dp, GlassHairline, RoundedCornerShape(8.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (posterSource != null) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(posterSource)
-                                .crossfade(true)
-                                .size(180)
-                                .build(),
-                            contentDescription = formattedTitle,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.LiveTv,
-                            contentDescription = null,
-                            tint = AccentViolet,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    parsed.seasonEpisodeBadge?.let { badge ->
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(2.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(Color.Black.copy(alpha = 0.88f))
-                                .border(0.5.dp, AccentViolet.copy(alpha = 0.7f), RoundedCornerShape(3.dp))
-                                .padding(horizontal = 3.dp, vertical = 0.5.dp)
-                        ) {
-                            Text(
-                                text = badge,
-                                color = AccentViolet,
-                                fontSize = 7.sp,
-                                fontFamily = JetBrainsMono,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LiveTv,
-                            contentDescription = null,
-                            tint = AccentViolet,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "CONTINUE EPISODE",
-                            color = AccentViolet,
-                            fontSize = 9.5.sp,
-                            fontFamily = ModernSans,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(3.dp))
-
-                    Text(
-                        text = formattedTitle,
-                        color = TextPrimary,
-                        fontSize = 13.5.sp,
-                        fontFamily = ModernSans,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    val progressText = when {
-                        effectivePosMs > 0L && effectiveDurMs > 0L -> {
-                            val pct = ((effectivePosMs * 100) / effectiveDurMs).toInt().coerceIn(0, 100)
-                            "${formatTimeMs(effectivePosMs)} / ${formatTimeMs(effectiveDurMs)} • $pct%"
-                        }
-                        effectivePosMs > 0L -> "Resume from ${formatTimeMs(effectivePosMs)}"
-                        else -> "Last played episode"
-                    }
-                    Text(
-                        text = progressText,
-                        color = TextSecondary,
-                        fontSize = 11.sp,
-                        fontFamily = JetBrainsMono,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                // Play / Resume Action Button
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
+                        .size(26.dp)
                         .clip(CircleShape)
-                        .background(AccentViolet)
-                        .clickable {
-                            onResumeClick(formattedTitle, posterUrl, shouldResume)
-                        },
+                        .background(AccentViolet.copy(alpha = 0.22f))
+                        .border(0.8.dp, AccentViolet.copy(alpha = 0.7f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = "Continue Episode",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        tint = AccentViolet,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(7.dp))
+
+                Column {
+                    val topLabel = buildString {
+                        append(parsed.seasonEpisodeBadge ?: "Continue")
+                        if (effectivePosMs > 0L) {
+                            append(" • ")
+                            append(formatTimeMs(effectivePosMs))
+                        }
+                    }
+                    Text(
+                        text = topLabel,
+                        color = AccentViolet,
+                        fontSize = 9.5.sp,
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = compactTitle,
+                        color = TextPrimary,
+                        fontSize = 11.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            // Sleek bottom progress bar when duration is known
             if (progressFraction > 0f) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(3.dp)
+                        .height(2.dp)
                         .background(Color.White.copy(alpha = 0.08f))
                 ) {
                     Box(

@@ -126,7 +126,9 @@ data class VlcPlayerState(
     val watchLibraryStatus: WatchLibraryMediaStatus = WatchLibraryMediaStatus.Idle,
     val isNeverAddToWatchLibrary: Boolean = false,
     val isInCustomMediaDir: Boolean = false,
-    val isScrobbling: Boolean = false
+    val isScrobbling: Boolean = false,
+    val upNextCountdownSeconds: Int? = null,
+    val isUpNextDismissed: Boolean = false
 ) {
     val progressFraction: Float
         get() = if (durationMs > 0) (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
@@ -136,6 +138,18 @@ data class VlcPlayerState(
 
     val hasNextEpisode: Boolean
         get() = currentEpisodeIndex != -1 && currentEpisodeIndex + 1 < episodes.size
+
+    val nextEpisode: EpisodeItem?
+        get() = if (hasNextEpisode) episodes[currentEpisodeIndex + 1] else null
+
+    val showUpNextOverlay: Boolean
+        get() {
+            if (!hasNextEpisode || isUpNextDismissed) return false
+            if (upNextCountdownSeconds != null) return true
+            return durationMs > 30_000L &&
+                currentPositionMs > 0L &&
+                (durationMs - currentPositionMs) in 1L..25_000L
+        }
 
     val hasPreviousEpisode: Boolean
         get() = currentEpisodeIndex > 0

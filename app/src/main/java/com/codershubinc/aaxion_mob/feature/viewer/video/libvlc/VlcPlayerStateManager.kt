@@ -85,6 +85,7 @@ class VlcPlayerStateManager(
     }
     private var gestureHideJob: Job? = null
     private var skipBadgeJob: Job? = null
+    private var upNextCountdownJob: Job? = null
     private var lastRecordedProgressMs: Long = 0L
     private var volumeFraction: Float = {
         val max = VolumeHelper.getMaxVolume(context)
@@ -387,65 +388,31 @@ class VlcPlayerStateManager(
      * 3. Server-generated video thumbnail endpoint
      */
     private fun resolveArtworkCandidate(): String? {
-        if (!currentArtworkUrl.isNullOrBlank()) {
-            return currentArtworkUrl
-        }
-        val omdbDb = OmdbMetadataCacheDb.getInstance(context)
-        val parsed = MediaTitleParser.parse(currentFile.name, isSeriesHint = true)
-        val omdb = omdbDb.getForMedia(parsed, currentFile.rawPath) ?: omdbDb.get(currentFile.rawPath)
-
-        val poster = omdb?.posterUrl?.takeIf { omdb.hasPoster && it.isNotBlank() && it != "N/A" }
-        if (!poster.isNullOrBlank()) {
-            val cached = PosterCacheManager.getInstance(context).getCachedFile(poster)
-            val resolved = if (cached != null && cached.exists()) cached.absolutePath else poster
+        val resolved = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerArtworkHelper.resolveArtworkCandidate(
+            context = context,
+            file = currentFile,
+            serverUri = effectiveServerUri,
+            token = effectiveToken,
+            cachedArtworkUrl = currentArtworkUrl
+        )
+        if (!resolved.isNullOrBlank()) {
             currentArtworkUrl = resolved
-            return resolved
         }
-
-        if (currentFile.isVideo && effectiveServerUri.isNotBlank()) {
-            val thumb = AaxionUrlBuilder.buildThumbUrl(effectiveServerUri, currentFile.rawPath, effectiveToken)
-            currentArtworkUrl = thumb
-            return thumb
-        }
-        return null
+        return resolved
     }
 
-    /**
-     * Background query that resolves OMDB poster metadata (fetching from OMDB if not cached yet),
-     * caches the poster to disk, and updates the system MediaSession notification with high-res artwork.
-     */
     private fun loadArtworkForCurrentMedia() {
         scope.launch(Dispatchers.IO) {
-            val dirManager = com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager.getInstance(context)
-            val dirType = dirManager.resolveDirectoryType(currentFile.rawPath)
-            val isSeries = dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES ||
-                (dirType != com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES)
-
-            val omdbDb = OmdbMetadataCacheDb.getInstance(context)
-            val parsed = MediaTitleParser.parse(currentFile.name, isSeriesHint = isSeries)
-            var omdb = omdbDb.getForMedia(parsed, currentFile.rawPath) ?: omdbDb.get(currentFile.rawPath)
-
-            if (omdb == null) {
-                omdb = OmdbClient.fetchMetadata(context, parsed, currentFile.rawPath)
-            }
-
-            val poster = omdb?.posterUrl?.takeIf { omdb.hasPoster && it.isNotBlank() && it != "N/A" }
-            val resolved = if (!poster.isNullOrBlank()) {
-                val cached = PosterCacheManager.getInstance(context).getCachedFile(poster)
-                if (cached != null && cached.exists()) cached.absolutePath else poster
-            } else if (currentFile.isVideo && effectiveServerUri.isNotBlank()) {
-                AaxionUrlBuilder.buildThumbUrl(effectiveServerUri, currentFile.rawPath, effectiveToken)
-            } else null
-
-            if (!resolved.isNullOrBlank() && resolved != currentArtworkUrl) {
-                currentArtworkUrl = resolved
-            }
-
-            val curated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.resolve(
+            val (effectiveUrl, curated) = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerArtworkHelper.loadCuratedMetadata(
                 context = context,
                 file = currentFile,
-                fallbackArtworkUrl = currentArtworkUrl ?: resolved
+                serverUri = effectiveServerUri,
+                token = effectiveToken,
+                existingArtworkUrl = currentArtworkUrl
             )
+            if (!effectiveUrl.isNullOrBlank()) {
+                currentArtworkUrl = effectiveUrl
+            }
 
             withContext(Dispatchers.Main) {
                 _uiState.update { current ->
@@ -461,8 +428,7 @@ class VlcPlayerStateManager(
                 }
                 syncMediaSession(_uiState.value.isPlaying)
                 val recentMgr = com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context)
-                val currentItems = recentMgr.recentItems.value
-                val existing = currentItems.firstOrNull { it.rawPath == currentFile.rawPath }
+                val existing = recentMgr.recentItems.value.firstOrNull { it.rawPath == currentFile.rawPath }
                 if (existing != null) {
                     recentMgr.recordPlayback(
                         existing.copy(
@@ -559,6 +525,8 @@ class VlcPlayerStateManager(
             userSelectedAudioId = null
             userSelectedSubtitleId = null
             hasAutoScrobbledCurrentMedia = false
+            upNextCountdownJob?.cancel()
+            upNextCountdownJob = null
 
             // 4. Update UI title & state
             val curated = com.codershubinc.aaxion_mob.core.media.VideoCuratedMetadataResolver.resolve(
@@ -590,6 +558,8 @@ class VlcPlayerStateManager(
                     audioTracks = emptyList(),
                     subtitleTracks = emptyList(),
                     isInCustomMediaDir = inCustomDir,
+                    upNextCountdownSeconds = null,
+                    isUpNextDismissed = false,
                     episodes = current.episodes.map { ep ->
                         ep.copy(isCurrent = ep.file.rawPath == newFile.rawPath)
                     }
@@ -625,10 +595,36 @@ class VlcPlayerStateManager(
      * Advances playback to the next episode in the directory playlist if available.
      */
     fun playNextEpisode() {
+        upNextCountdownJob?.cancel()
+        upNextCountdownJob = null
         val list = _uiState.value.episodes
         val currentIdx = list.indexOfFirst { it.isCurrent }
         if (currentIdx != -1 && currentIdx + 1 < list.size) {
             switchEpisode(list[currentIdx + 1].file)
+        }
+    }
+
+    /**
+     * Dismisses the Up Next overlay and cancels any active auto-play countdown for the current episode.
+     */
+    fun dismissUpNext() {
+        upNextCountdownJob?.cancel()
+        upNextCountdownJob = null
+        _uiState.update { it.copy(upNextCountdownSeconds = null, isUpNextDismissed = true) }
+    }
+
+    private fun startUpNextCountdown() {
+        if (!_uiState.value.hasNextEpisode || _uiState.value.isUpNextDismissed) return
+        if (upNextCountdownJob?.isActive == true) return
+        upNextCountdownJob = scope.launch {
+            for (sec in 5 downTo 1) {
+                if (_uiState.value.isUpNextDismissed || !_uiState.value.hasNextEpisode) return@launch
+                _uiState.update { it.copy(upNextCountdownSeconds = sec) }
+                delay(1000L)
+            }
+            if (!_uiState.value.isUpNextDismissed && _uiState.value.hasNextEpisode) {
+                playNextEpisode()
+            }
         }
     }
 
@@ -674,6 +670,20 @@ class VlcPlayerStateManager(
         }
     }
 
+    private fun tryAutoScrobbleCurrentMedia() {
+        if (hasAutoScrobbledCurrentMedia) return
+        val canScrobble = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerWatchLibraryHelper.shouldAutoScrobble(
+            context = context,
+            file = currentFile,
+            omdb = _uiState.value.omdbItem,
+            isNeverAddToWatchLibrary = _uiState.value.isNeverAddToWatchLibrary
+        )
+        if (canScrobble) {
+            hasAutoScrobbledCurrentMedia = true
+            scrobbleToWatchLibrary(isManual = false)
+        }
+    }
+
     private fun saveProgress(currentMs: Long) {
         if (Math.abs(currentMs - lastRecordedProgressMs) > 1000L) {
             lastRecordedProgressMs = currentMs
@@ -683,21 +693,7 @@ class VlcPlayerStateManager(
 
             // 50% Watch Library auto-scrobble check
             if (!hasAutoScrobbledCurrentMedia && duration > 10_000L && currentMs >= (duration * 0.50f)) {
-                val dirManager = com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager.getInstance(context)
-                val dirType = dirManager.resolveDirectoryType(activeFile.rawPath)
-                val isInCustomDir = dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES ||
-                    dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES
-
-                val parsed = MediaTitleParser.parse(activeFile.name)
-                val omdb = _uiState.value.omdbItem
-                val isIgnored = _uiState.value.isNeverAddToWatchLibrary ||
-                    WatchLibraryManager.isNeverAddToWatchLibrary(context, omdb?.imdbId, omdb?.title ?: parsed.cleanTitle)
-
-                // Only auto-scrobble if the video is inside a designated Movies/Series custom directory
-                if (isInCustomDir && !isIgnored && WatchLibraryManager.isAutoScrobbleEnabled(context) && WatchLibraryManager.getApiKey(context).isNotBlank()) {
-                    hasAutoScrobbledCurrentMedia = true
-                    scrobbleToWatchLibrary(isManual = false)
-                }
+                tryAutoScrobbleCurrentMedia()
             }
 
             scope.launch(Dispatchers.IO) {
@@ -727,135 +723,69 @@ class VlcPlayerStateManager(
      * Checks whether the current media exists in the Watch Library backend, updating UI state.
      */
     fun checkWatchLibraryStatus(explicitImdbId: String? = null) {
-        val dirManager = com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager.getInstance(context)
-        val dirType = dirManager.resolveDirectoryType(currentFile.rawPath)
-        val inCustomDir = dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES ||
-            dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES
+        val prefState = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerWatchLibraryHelper.inspectPreferences(
+            context = context,
+            file = currentFile,
+            explicitImdbId = explicitImdbId
+        )
+        _uiState.update {
+            it.copy(
+                isNeverAddToWatchLibrary = prefState.isIgnored,
+                isInCustomMediaDir = prefState.inCustomDir
+            )
+        }
 
-        val parsed = MediaTitleParser.parse(currentFile.name)
-        val omdb = OmdbMetadataCacheDb.getInstance(context).getForMedia(parsed, currentFile.rawPath)
-        val title = omdb?.title?.takeIf { it.isNotBlank() } ?: parsed.cleanTitle
-        val identifier = explicitImdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
-            ?: omdb?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
-            ?: parsed.cleanTitle
-
-        val isIgnored = WatchLibraryManager.isNeverAddToWatchLibrary(context, identifier, title)
-        _uiState.update { it.copy(isNeverAddToWatchLibrary = isIgnored, isInCustomMediaDir = inCustomDir) }
-
-        val baseUrl = WatchLibraryManager.getBaseUrl(context)
-        if (baseUrl.isBlank()) {
+        if (WatchLibraryManager.getBaseUrl(context).isBlank()) {
             _uiState.update { it.copy(watchLibraryStatus = WatchLibraryMediaStatus.Unconfigured) }
             return
         }
 
-        scope.launch(Dispatchers.IO) {
-            withContext(Dispatchers.Main) {
-                _uiState.update { it.copy(watchLibraryStatus = WatchLibraryMediaStatus.Checking) }
-            }
-
-            val res = WatchLibraryManager.checkMediaExists(context, identifier)
-            withContext(Dispatchers.Main) {
-                _uiState.update { current ->
-                    val newStatus = when (res) {
-                        is WatchLibraryResult.Success -> {
-                            if (res.data != null) WatchLibraryMediaStatus.InLibrary(res.data)
-                            else WatchLibraryMediaStatus.NotInLibrary
-                        }
-                        is WatchLibraryResult.Error -> {
-                            WatchLibraryMediaStatus.Error(res.message)
-                        }
-                    }
-                    current.copy(watchLibraryStatus = newStatus)
-                }
-            }
+        scope.launch {
+            _uiState.update { it.copy(watchLibraryStatus = WatchLibraryMediaStatus.Checking) }
+            val newStatus = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerWatchLibraryHelper.fetchStatus(
+                context = context,
+                identifier = prefState.identifier
+            )
+            _uiState.update { it.copy(watchLibraryStatus = newStatus) }
         }
     }
 
-    /**
-     * Toggles the "Never add to Watch Library" local preference for the current media title/show.
-     */
     fun toggleNeverAddToWatchLibrary(neverAdd: Boolean) {
-        val omdb = _uiState.value.omdbItem
-        val parsed = MediaTitleParser.parse(currentFile.name)
-        val title = omdb?.title?.takeIf { it.isNotBlank() } ?: parsed.cleanTitle
-        val imdbId = omdb?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
-
-        WatchLibraryManager.setNeverAddToWatchLibrary(context, imdbId, title, neverAdd)
+        val prefState = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerWatchLibraryHelper.inspectPreferences(
+            context = context,
+            file = currentFile
+        )
+        val omdbId = _uiState.value.omdbItem?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
+        WatchLibraryManager.setNeverAddToWatchLibrary(context, omdbId, prefState.title, neverAdd)
         _uiState.update { it.copy(isNeverAddToWatchLibrary = neverAdd) }
 
         if (neverAdd) {
             AaxionToast.info("Title excluded from Watch Library (saved locally)")
         } else {
             AaxionToast.info("Title unblocked for Watch Library")
-            checkWatchLibraryStatus(imdbId)
+            checkWatchLibraryStatus(omdbId)
         }
     }
 
-    /**
-     * Scrobbles current media to Watch Library (either automatically at 50% or manually on user demand).
-     */
     fun scrobbleToWatchLibrary(isManual: Boolean = true) {
         scope.launch {
-            val apiKey = WatchLibraryManager.getApiKey(context)
-            if (apiKey.isBlank()) {
-                if (isManual) {
-                    AaxionToast.warning("Watch Library API key is not configured in Settings")
-                }
+            if (WatchLibraryManager.getApiKey(context).isBlank()) {
+                if (isManual) AaxionToast.warning("Watch Library API key is not configured in Settings")
                 return@launch
             }
-
             _uiState.update { it.copy(isScrobbling = true) }
-
-            val currentState = _uiState.value
-            val omdb = currentState.omdbItem
-            val parsed = MediaTitleParser.parse(currentFile.name)
-            val isSeries = parsed.isSeries || parsed.seasonNumber != null || parsed.episodeNumber != null
-
-            val title = omdb?.title?.takeIf { it.isNotBlank() } ?: parsed.cleanTitle
-            var imdbId = omdb?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
-
-            if (imdbId == null) {
-                val omdbFetched = withContext(Dispatchers.IO) {
-                    OmdbClient.fetchMetadata(context, parsed, currentFile.rawPath)
-                }
-                imdbId = omdbFetched?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
-            }
-
-            val resolvedImdbId = imdbId ?: ("tt" + Math.abs((parsed.cleanTitle + (parsed.year ?: "")).hashCode()))
-            val ratingDouble = omdb?.rating?.toDoubleOrNull()
-            val season = parsed.seasonNumber ?: 1
-            val episode = parsed.episodeNumber ?: 1
-
-            val result = withContext(Dispatchers.IO) {
-                WatchLibraryManager.scrobble(
-                    context = context,
-                    imdbId = resolvedImdbId,
-                    type = if (isSeries) "series" else "movie",
-                    title = title,
-                    season = if (isSeries) season else null,
-                    episode = if (isSeries) episode else null,
-                    rating = ratingDouble
-                )
-            }
-
+            val outcome = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerWatchLibraryHelper.scrobble(
+                context = context,
+                file = currentFile,
+                omdb = _uiState.value.omdbItem
+            )
             _uiState.update { it.copy(isScrobbling = false) }
-
-            when (result) {
-                is WatchLibraryResult.Success -> {
-                    hasAutoScrobbledCurrentMedia = true
-                    _uiState.update { it.copy(watchLibraryStatus = WatchLibraryMediaStatus.InLibrary(result.data)) }
-                    val displayMsg = if (isSeries) {
-                        "Scrobbled to Watch Library: $title S%02dE%02d".format(season, episode)
-                    } else {
-                        "Scrobbled to Watch Library: $title"
-                    }
-                    AaxionToast.success(displayMsg)
-                }
-                is WatchLibraryResult.Error -> {
-                    if (isManual) {
-                        AaxionToast.error("Scrobble failed: ${result.message}")
-                    }
-                }
+            if (outcome.item != null) {
+                hasAutoScrobbledCurrentMedia = true
+                _uiState.update { it.copy(watchLibraryStatus = WatchLibraryMediaStatus.InLibrary(outcome.item)) }
+                outcome.successMessage?.let { AaxionToast.success(it) }
+            } else if (isManual && outcome.errorMessage != null) {
+                AaxionToast.error(outcome.errorMessage)
             }
         }
     }
@@ -910,12 +840,14 @@ class VlcPlayerStateManager(
                 areControlsVisible = true
             )
         }
+        tryAutoScrobbleCurrentMedia()
         saveProgress(0L)
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
             isPlaying = false,
             positionMs = 0L,
             durationMs = _uiState.value.durationMs
         )
+        startUpNextCountdown()
     }
 
     override fun onBuffering(bufferPercent: Float) {
@@ -1047,6 +979,7 @@ class VlcPlayerStateManager(
         controlsHideJob?.cancel()
         gestureHideJob?.cancel()
         skipBadgeJob?.cancel()
+        upNextCountdownJob?.cancel()
         val vlcManager = com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context)
         vlcManager.unregisterInAppController(this)
         vlcManager.dismissInAppPlayer()

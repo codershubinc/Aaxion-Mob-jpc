@@ -71,6 +71,7 @@ import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.feature.settings.SettingsScreen
 import com.codershubinc.aaxion_mob.feature.music.MusicView
 import com.codershubinc.aaxion_mob.feature.home.HomeScreen
+import com.codershubinc.aaxion_mob.feature.mediahub.MediaHubScreen
 import com.codershubinc.aaxion_mob.feature.storage.StorageAndHubView
 import com.codershubinc.aaxion_mob.feature.storage.StorageInfoTile
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionCard
@@ -195,6 +196,7 @@ fun AaxionDriveScreen(
                             onNavigateToStorage = { currentTab = 3 },
                             onNavigateToSettings = { currentTab = 4 },
                             onNavigateToConnectionManager = onNavigateToConnectionManager,
+                            onNavigateToMediaHub = { currentTab = 5 },
                             isServerOnline = isServerOnline,
                             serverLatencyMs = serverLatencyMs,
                             isTablet = true
@@ -251,6 +253,18 @@ fun AaxionDriveScreen(
                             onBackClick = { currentTab = 0 },
                             onLogout = onLogout,
                             onNavigateToConnectionManager = onNavigateToConnectionManager
+                        )
+                        5 -> MediaHubScreen(
+                            serverUri = activeServerUri,
+                            token = effectiveToken,
+                            isTablet = true,
+                            onBack = { currentTab = 0 },
+                            onNavigateToDrive = { path ->
+                                currentTab = 1
+                                if (path != null) {
+                                    viewModel.navigateTo(activeServerUri, effectiveToken, path, tokenManager = tokenManager)
+                                }
+                            }
                         )
                     }
                 }
@@ -385,6 +399,7 @@ fun AaxionDriveScreen(
                             onNavigateToStorage = { currentTab = 3 },
                             onNavigateToSettings = { currentTab = 4 },
                             onNavigateToConnectionManager = onNavigateToConnectionManager,
+                            onNavigateToMediaHub = { currentTab = 5 },
                             isServerOnline = isServerOnline,
                             serverLatencyMs = serverLatencyMs,
                             isTablet = false
@@ -441,6 +456,18 @@ fun AaxionDriveScreen(
                             onBackClick = { currentTab = 0 },
                             onLogout = onLogout,
                             onNavigateToConnectionManager = onNavigateToConnectionManager
+                        )
+                        5 -> MediaHubScreen(
+                            serverUri = activeServerUri,
+                            token = effectiveToken,
+                            isTablet = false,
+                            onBack = { currentTab = 0 },
+                            onNavigateToDrive = { path ->
+                                currentTab = 1
+                                if (path != null) {
+                                    viewModel.navigateTo(activeServerUri, effectiveToken, path, tokenManager = tokenManager)
+                                }
+                            }
                         )
                     }
                 }

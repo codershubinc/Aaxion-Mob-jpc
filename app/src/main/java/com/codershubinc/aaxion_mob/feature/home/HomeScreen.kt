@@ -24,6 +24,7 @@ fun HomeScreen(
     onNavigateToStorage: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToConnectionManager: () -> Unit,
+    onNavigateToMediaHub: () -> Unit = {},
     isServerOnline: Boolean?,
     serverLatencyMs: Long?,
     isTablet: Boolean
@@ -119,7 +120,12 @@ fun HomeScreen(
             onNavigateToConnectionManager = onNavigateToConnectionManager
         )
 
-        // 4. Marked Media Directories Grid
+        // 4. Unified Movies & Series Hub Entry
+        MediaHubBannerCard(
+            onOpenMediaHub = onNavigateToMediaHub
+        )
+
+        // 5. Marked Media Directories Grid
         MarkedDirectoriesSection(
             serverUri = serverUri,
             token = token,

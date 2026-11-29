@@ -356,6 +356,31 @@ fun FullScreenVideoPlayer(
                 )
             }
 
+            // 7. Auto-Play Next Episode ("Up Next") Floating Overlay
+            val nextEp = state.nextEpisode
+            AnimatedVisibility(
+                visible = state.showUpNextOverlay && nextEp != null && !showEpisodesSheet && !state.isLocked,
+                enter = fadeIn() + slideInHorizontally { it / 2 },
+                exit = fadeOut() + slideOutHorizontally { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(
+                        end = 16.dp,
+                        bottom = if (state.areControlsVisible) 96.dp else 20.dp
+                    )
+            ) {
+                if (nextEp != null) {
+                    UpNextOverlay(
+                        nextEpisode = nextEp,
+                        countdownSeconds = state.upNextCountdownSeconds,
+                        accentColor = accentColor,
+                        onPlayNow = { stateManager.playNextEpisode() },
+                        onDismiss = { stateManager.dismissUpNext() }
+                    )
+                }
+            }
+
             // 8. In-Player Toast Host
             AaxionToastHost()
         }

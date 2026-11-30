@@ -142,7 +142,7 @@ fun MediaHubScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${displayedEntries.size} Watch Library titles",
+                    text = "by Watch Library • ${displayedEntries.size} titles",
                     color = TextTertiary,
                     fontSize = 11.sp,
                     fontFamily = JetBrainsMono

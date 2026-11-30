@@ -67,16 +67,28 @@ fun MediaHubBannerCard(
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Movies & Series Hub",
-                color = TextPrimary,
-                fontSize = 14.sp,
-                fontFamily = ModernSans,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Movies & Series Hub",
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontFamily = ModernSans,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "by Watch Library",
+                    color = AccentAmber,
+                    fontSize = 10.sp,
+                    fontFamily = ModernSans,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Browse your Watch Library movies, series & details",
+                text = "Browse movies, series, ratings & details",
                 color = TextSecondary,
                 fontSize = 11.5.sp,
                 fontFamily = ModernSans

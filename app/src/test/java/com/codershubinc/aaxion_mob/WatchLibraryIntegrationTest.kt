@@ -4,7 +4,10 @@ import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryItem
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaStatus
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryResult
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
+import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.AutoScrobbleMilestoneState
+import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerWatchLibraryHelper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -86,5 +89,40 @@ class WatchLibraryIntegrationTest {
 
         assertEquals("Scrobbled", successResult.data)
         assertEquals("API key invalid", errorResult.message)
+    }
+
+    @Test
+    fun testMovieAutoScrobbleMilestones() {
+        val dur = 100_000L
+        val state = AutoScrobbleMilestoneState()
+
+        // 1. On start -> watching
+        assertEquals("watching", PlayerWatchLibraryHelper.nextAutoScrobbleStatus(false, 0L, dur, false, state))
+        // Repeated call before 50% -> null
+        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(false, 25_000L, dur, false, state))
+
+        // 2. At 50% -> watching
+        assertEquals("watching", PlayerWatchLibraryHelper.nextAutoScrobbleStatus(false, 50_000L, dur, false, state))
+        // Repeated call before 70% -> null
+        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(false, 65_000L, dur, false, state))
+
+        // 3. At 70% -> completed
+        assertEquals("completed", PlayerWatchLibraryHelper.nextAutoScrobbleStatus(false, 70_000L, dur, false, state))
+        // Repeated call / end reached -> null
+        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(false, 100_000L, dur, true, state))
+
+        // 4. Resuming directly past 70% -> immediately completed without sending watching
+        val resumeLateState = AutoScrobbleMilestoneState()
+        assertEquals("completed", PlayerWatchLibraryHelper.nextAutoScrobbleStatus(false, 80_000L, dur, false, resumeLateState))
+        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(false, 90_000L, dur, false, resumeLateState))
+    }
+
+    @Test
+    fun testSeriesAutoScrobbleMilestones() {
+        val dur = 100_000L
+        val state = AutoScrobbleMilestoneState()
+        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 10_000L, dur, false, state))
+        assertEquals("watching", PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 50_000L, dur, false, state))
+        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 80_000L, dur, true, state))
     }
 }

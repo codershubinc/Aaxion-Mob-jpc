@@ -208,7 +208,8 @@ object WatchLibraryManager {
         season: Int? = null,
         episode: Int? = null,
         tmdbId: String? = null,
-        rating: Double? = null
+        rating: Double? = null,
+        status: String? = null
     ): WatchLibraryResult<WatchLibraryItem> = withContext(Dispatchers.IO) {
         val baseUrl = getBaseUrl(context)
         val apiKey = getApiKey(context)
@@ -219,6 +220,7 @@ object WatchLibraryManager {
 
         val cleanKey = if (apiKey.startsWith("Bearer ", ignoreCase = true)) apiKey.substring(7).trim() else apiKey
         val isSeries = type.equals("series", ignoreCase = true)
+        val effectiveStatus = status ?: if (isSeries) "watching" else "completed"
 
         val payload = JSONObject().apply {
             put("imdbId", imdbId)
@@ -231,9 +233,9 @@ object WatchLibraryManager {
             if (isSeries) {
                 put("season", season ?: 1)
                 put("episode", episode ?: 1)
-                put("status", "watching")
+                put("status", effectiveStatus)
             } else {
-                put("status", "completed")
+                put("status", effectiveStatus)
                 if (rating != null && rating > 0.0) {
                     put("rating", rating)
                 }

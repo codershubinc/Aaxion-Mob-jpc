@@ -28,6 +28,18 @@ data class ScrobbleOutcome(
     val errorMessage: String? = null
 )
 
+data class AutoScrobbleMilestoneState(
+    var startSent: Boolean = false,
+    var mid50Sent: Boolean = false,
+    var completedSent: Boolean = false
+) {
+    fun reset() {
+        startSent = false
+        mid50Sent = false
+        completedSent = false
+    }
+}
+
 /**
  * Coordinates Watch Library status checks, ignore preferences, and scrobbling for the in-app VLC player.
  */
@@ -89,10 +101,51 @@ object PlayerWatchLibraryHelper {
             WatchLibraryManager.getApiKey(context).isNotBlank()
     }
 
+    /**
+     * Evaluates Watch Library auto-scrobble milestones:
+     * - Movies: "watching" on start, "watching" at 50%, "completed" at 70% (or end).
+     * - Series: "watching" at 50% (or end).
+     */
+    fun nextAutoScrobbleStatus(
+        isSeries: Boolean,
+        currentMs: Long,
+        durationMs: Long,
+        isEnded: Boolean,
+        milestones: AutoScrobbleMilestoneState
+    ): String? {
+        if (isSeries) {
+            if (!milestones.mid50Sent && (isEnded || (durationMs > 10_000L && currentMs >= durationMs * 0.50f))) {
+                milestones.startSent = true
+                milestones.mid50Sent = true
+                milestones.completedSent = true
+                return "watching"
+            }
+            return null
+        }
+
+        if (!milestones.completedSent && (isEnded || (durationMs > 10_000L && currentMs >= durationMs * 0.70f))) {
+            milestones.startSent = true
+            milestones.mid50Sent = true
+            milestones.completedSent = true
+            return "completed"
+        }
+        if (!milestones.mid50Sent && durationMs > 10_000L && currentMs >= durationMs * 0.50f) {
+            milestones.startSent = true
+            milestones.mid50Sent = true
+            return "watching"
+        }
+        if (!milestones.startSent) {
+            milestones.startSent = true
+            return "watching"
+        }
+        return null
+    }
+
     suspend fun scrobble(
         context: Context,
         file: FileItem,
-        omdb: OmdbMediaItem?
+        omdb: OmdbMediaItem?,
+        status: String? = null
     ): ScrobbleOutcome {
         val parsed = MediaTitleParser.parse(file.name)
         val isSeries = parsed.isSeries || parsed.seasonNumber != null || parsed.episodeNumber != null
@@ -110,6 +163,7 @@ object PlayerWatchLibraryHelper {
         val ratingDouble = omdb?.rating?.toDoubleOrNull()
         val season = parsed.seasonNumber ?: 1
         val episode = parsed.episodeNumber ?: 1
+        val effectiveStatus = status ?: if (isSeries) "watching" else "completed"
 
         return when (
             val result = withContext(Dispatchers.IO) {
@@ -120,15 +174,16 @@ object PlayerWatchLibraryHelper {
                     title = title,
                     season = if (isSeries) season else null,
                     episode = if (isSeries) episode else null,
-                    rating = ratingDouble
+                    rating = ratingDouble,
+                    status = effectiveStatus
                 )
             }
         ) {
             is WatchLibraryResult.Success -> {
                 val msg = if (isSeries) {
-                    "Scrobbled to Watch Library: $title S%02dE%02d".format(season, episode)
+                    "Watch Library ($effectiveStatus): $title S%02dE%02d".format(season, episode)
                 } else {
-                    "Scrobbled to Watch Library: $title"
+                    "Watch Library ($effectiveStatus): $title"
                 }
                 ScrobbleOutcome(item = result.data, successMessage = msg)
             }

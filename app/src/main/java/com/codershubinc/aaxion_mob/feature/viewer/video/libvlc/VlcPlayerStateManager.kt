@@ -98,7 +98,7 @@ class VlcPlayerStateManager(
     private var hasAutoAppliedSubtitles = false
     private var userSelectedAudioId: Int? = null
     private var userSelectedSubtitleId: Int? = null
-    private var hasAutoScrobbledCurrentMedia = false
+    private val autoScrobbleMilestones = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.AutoScrobbleMilestoneState()
 
     init {
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).registerInAppController(this)
@@ -524,7 +524,7 @@ class VlcPlayerStateManager(
             hasAutoAppliedSubtitles = false
             userSelectedAudioId = null
             userSelectedSubtitleId = null
-            hasAutoScrobbledCurrentMedia = false
+            autoScrobbleMilestones.reset()
             upNextCountdownJob?.cancel()
             upNextCountdownJob = null
 
@@ -670,17 +670,30 @@ class VlcPlayerStateManager(
         }
     }
 
-    private fun tryAutoScrobbleCurrentMedia() {
-        if (hasAutoScrobbledCurrentMedia) return
+    private fun tryAutoScrobbleCurrentMedia(
+        currentMs: Long = _uiState.value.currentPositionMs,
+        durationMs: Long = _uiState.value.durationMs,
+        isEnded: Boolean = false
+    ) {
         val canScrobble = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerWatchLibraryHelper.shouldAutoScrobble(
             context = context,
             file = currentFile,
             omdb = _uiState.value.omdbItem,
             isNeverAddToWatchLibrary = _uiState.value.isNeverAddToWatchLibrary
         )
-        if (canScrobble) {
-            hasAutoScrobbledCurrentMedia = true
-            scrobbleToWatchLibrary(isManual = false)
+        if (!canScrobble) return
+
+        val parsed = MediaTitleParser.parse(currentFile.name)
+        val isSeries = parsed.isSeries || parsed.seasonNumber != null || parsed.episodeNumber != null
+        val targetStatus = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerWatchLibraryHelper.nextAutoScrobbleStatus(
+            isSeries = isSeries,
+            currentMs = currentMs,
+            durationMs = durationMs,
+            isEnded = isEnded,
+            milestones = autoScrobbleMilestones
+        )
+        if (targetStatus != null) {
+            scrobbleToWatchLibrary(isManual = false, status = targetStatus)
         }
     }
 
@@ -691,10 +704,8 @@ class VlcPlayerStateManager(
             val activeStream = currentStreamUrl
             val duration = _uiState.value.durationMs
 
-            // 50% Watch Library auto-scrobble check
-            if (!hasAutoScrobbledCurrentMedia && duration > 10_000L && currentMs >= (duration * 0.50f)) {
-                tryAutoScrobbleCurrentMedia()
-            }
+            // Watch Library milestone auto-scrobble check (start / 50% / 70%)
+            tryAutoScrobbleCurrentMedia(currentMs = currentMs, durationMs = duration, isEnded = false)
 
             scope.launch(Dispatchers.IO) {
                 val db = VideoMetadataCacheDb.getInstance(context)
@@ -767,7 +778,7 @@ class VlcPlayerStateManager(
         }
     }
 
-    fun scrobbleToWatchLibrary(isManual: Boolean = true) {
+    fun scrobbleToWatchLibrary(isManual: Boolean = true, status: String? = null) {
         scope.launch {
             if (WatchLibraryManager.getApiKey(context).isBlank()) {
                 if (isManual) AaxionToast.warning("Watch Library API key is not configured in Settings")
@@ -777,11 +788,14 @@ class VlcPlayerStateManager(
             val outcome = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerWatchLibraryHelper.scrobble(
                 context = context,
                 file = currentFile,
-                omdb = _uiState.value.omdbItem
+                omdb = _uiState.value.omdbItem,
+                status = status
             )
             _uiState.update { it.copy(isScrobbling = false) }
             if (outcome.item != null) {
-                hasAutoScrobbledCurrentMedia = true
+                if (status == null || status == "completed") {
+                    autoScrobbleMilestones.completedSent = true
+                }
                 _uiState.update { it.copy(watchLibraryStatus = WatchLibraryMediaStatus.InLibrary(outcome.item)) }
                 outcome.successMessage?.let { AaxionToast.success(it) }
             } else if (isManual && outcome.errorMessage != null) {
@@ -802,6 +816,11 @@ class VlcPlayerStateManager(
             )
         }
         scheduleControlsAutoHide()
+        tryAutoScrobbleCurrentMedia(
+            currentMs = _uiState.value.currentPositionMs,
+            durationMs = _uiState.value.durationMs,
+            isEnded = false
+        )
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
             isPlaying = true,
             positionMs = _uiState.value.currentPositionMs,
@@ -840,7 +859,11 @@ class VlcPlayerStateManager(
                 areControlsVisible = true
             )
         }
-        tryAutoScrobbleCurrentMedia()
+        tryAutoScrobbleCurrentMedia(
+            currentMs = _uiState.value.durationMs,
+            durationMs = _uiState.value.durationMs,
+            isEnded = true
+        )
         saveProgress(0L)
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
             isPlaying = false,

@@ -109,6 +109,7 @@ object ApiEndpoints {
     // ==========================================
     object WATCH_LIBRARY {
         const val DEFAULT_BASE_URL = "http://10.0.2.2:3001"
+        const val LIBRARY = "/api/library"
         const val SCROBBLE = "/api/webhooks/scrobble"
         const val IMDB_CHECK = "/api/imdb/"
         const val MOVIES = "/api/movies"

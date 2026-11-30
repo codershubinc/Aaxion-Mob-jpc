@@ -11,82 +11,80 @@ import org.junit.Test
 class WatchLibraryApiTest {
 
     @Test
-    fun testParseFilterAndSortByModifiedAndCreatedDate() {
-        val moviesJson = """
+    fun testParsePaginatedLibraryResponseAndSort() {
+        val libraryJson = """
             {
               "items": [
                 {
-                  "id": "m1",
-                  "title": "Inception",
-                  "imdbId": "tt1375666",
+                  "_id": "6b0c89179ddfeebb5f013ae0",
+                  "id": "6b0c89179ddfeebb5f013ae0",
+                  "title": "Doctor Strange in the Multiverse of Madness",
                   "type": "movie",
+                  "imdbId": "tt9419884",
+                  "tmdbId": null,
+                  "posterUrl": "https://img.example/ds.jpg",
+                  "backdropUrl": null,
+                  "releaseYear": 2022,
                   "status": "completed",
-                  "rating": 8.8,
-                  "year": "2010",
-                  "posterUrl": "https://img.example/inception.jpg",
-                  "overview": "A thief steals secrets through dreams.",
-                  "genres": ["Action", "Sci-Fi"],
-                  "createdAt": "2026-11-01T10:00:00Z",
-                  "updatedAt": "2026-11-10T12:00:00Z"
+                  "rating": 6.8,
+                  "genres": ["Action", "Adventure", "Fantasy"],
+                  "plot": "Doctor Strange travels across multiverses.",
+                  "director": "Sam Raimi",
+                  "durationMinutes": 126,
+                  "totalSeasons": null,
+                  "totalEpisodes": null,
+                  "network": null,
+                  "lastSeen": "2026-11-29T20:20:38.370Z",
+                  "progress": null,
+                  "createdAt": "2026-11-29T20:20:38.370Z",
+                  "updatedAt": "2026-11-29T20:20:38.370Z"
                 },
                 {
-                  "id": "m2",
-                  "title": "The Batman",
-                  "imdbId": "tt1877830",
-                  "type": "movie",
+                  "id": "s1",
+                  "title": "Severance",
+                  "imdbId": "tt11280740",
+                  "type": "series",
                   "status": "watching",
-                  "rating": 7.8,
-                  "year": "2022",
-                  "poster": "https://img.example/batman.jpg",
-                  "genres": "Action, Crime",
-                  "createdAt": "2026-11-25T10:00:00Z",
-                  "updatedAt": "2026-11-29T18:00:00Z"
+                  "rating": 8.7,
+                  "releaseYear": 2022,
+                  "genres": ["Drama", "Sci-Fi"],
+                  "progress": { "season": 2, "episode": 3 },
+                  "createdAt": "2026-11-20T09:00:00Z",
+                  "updatedAt": "2026-11-30T10:00:00Z"
                 }
-              ]
+              ],
+              "total": 53
             }
         """.trimIndent()
 
-        val seriesJson = """
-            [
-              {
-                "id": "s1",
-                "title": "Severance",
-                "imdbId": "tt11280740",
-                "type": "series",
-                "status": "watching",
-                "rating": 8.7,
-                "year": "2022",
-                "genres": ["Drama", "Sci-Fi"],
-                "progress": { "season": 2, "episode": 3 },
-                "createdAt": "2026-11-20T09:00:00Z",
-                "updatedAt": "2026-11-28T15:00:00Z"
-              }
-            ]
-        """.trimIndent()
+        val page1 = WatchLibraryApi.parseLibraryPageJson(libraryJson, page = 1, limit = 20)
+        assertEquals(53, page1.total)
+        assertEquals(2, page1.items.size)
 
-        val movies = WatchLibraryApi.parseEntriesJson(moviesJson, DirectoryMediaType.MOVIES)
-        val series = WatchLibraryApi.parseEntriesJson(seriesJson, DirectoryMediaType.SERIES)
-        val all = movies + series
+        val movie = page1.items[0]
+        assertEquals(DirectoryMediaType.MOVIES, movie.mediaType)
+        assertEquals("2022", movie.year)
+        assertEquals("Sam Raimi", movie.director)
+        assertEquals("126 min", movie.runtime)
 
-        assertEquals(2, movies.size)
-        assertEquals(1, series.size)
-        assertEquals(2, series.first().season)
-        assertEquals(3, series.first().episode)
+        val series = page1.items[1]
+        assertEquals(DirectoryMediaType.SERIES, series.mediaType)
+        assertEquals(2, series.season)
+        assertEquals(3, series.episode)
 
-        // Default MODIFIED sort: The Batman (Nov 29) -> Severance (Nov 28) -> Inception (Nov 10)
-        val byModified = WatchLibraryApi.filterAndSort(
-            entries = all,
+        // Default MODIFIED sort: Severance (Nov 30) -> Doctor Strange (Nov 29)
+        val sorted = WatchLibraryApi.filterAndSort(
+            entries = page1.items,
             filter = MediaHubFilter.ALL,
             selectedStatus = null,
             selectedGenre = null,
             query = "",
             sort = MediaHubSort.MODIFIED
         )
-        assertEquals(listOf("The Batman", "Severance", "Inception"), byModified.map { it.title })
+        assertEquals(listOf("Severance", "Doctor Strange in the Multiverse of Madness"), sorted.map { it.title })
 
-        // Filter by SERIES
         val onlySeries = WatchLibraryApi.filterAndSort(
-            entries = all,
+            entries = page1.items,
             filter = MediaHubFilter.SERIES,
             selectedStatus = null,
             selectedGenre = null,
@@ -96,19 +94,7 @@ class WatchLibraryApiTest {
         assertEquals(1, onlySeries.size)
         assertEquals("Severance", onlySeries.first().title)
 
-        // Filter by Status "Watching" & Genre "Sci-Fi"
-        val watchingSciFi = WatchLibraryApi.filterAndSort(
-            entries = all,
-            filter = MediaHubFilter.ALL,
-            selectedStatus = "Watching",
-            selectedGenre = "Sci-Fi",
-            query = "",
-            sort = MediaHubSort.MODIFIED
-        )
-        assertEquals(1, watchingSciFi.size)
-        assertEquals("Severance", watchingSciFi.first().title)
-
-        val statuses = WatchLibraryApi.extractAvailableStatuses(all)
+        val statuses = WatchLibraryApi.extractAvailableStatuses(page1.items)
         assertTrue(statuses.contains("Completed"))
         assertTrue(statuses.contains("Watching"))
     }

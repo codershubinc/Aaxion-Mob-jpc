@@ -333,6 +333,12 @@ fun MediaHubDetailsModal(
                             .padding(horizontal = 16.dp, vertical = 11.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        if (entry.director.isNotBlank()) {
+                            DetailMetaLine(label = "Director", value = entry.director)
+                        }
+                        if (entry.network.isNotBlank()) {
+                            DetailMetaLine(label = "Network", value = entry.network)
+                        }
                         if (entry.updatedAt.isNotBlank()) {
                             DetailMetaLine(label = "Last Modified", value = entry.updatedAt.take(19).replace("T", " "))
                         }

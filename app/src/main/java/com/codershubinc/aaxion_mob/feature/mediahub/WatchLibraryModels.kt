@@ -8,11 +8,11 @@ enum class MediaHubFilter(val label: String) {
     SERIES("Series")
 }
 
-enum class MediaHubSort(val label: String) {
-    MODIFIED("Recent"),
-    CREATED("Created"),
-    RATING("Top Rated"),
-    TITLE("A–Z")
+enum class MediaHubSort(val label: String, val apiSort: String, val apiOrder: String) {
+    MODIFIED("Recent", "updatedAt", "desc"),
+    CREATED("Created", "createdAt", "desc"),
+    RATING("Top Rated", "rating", "desc"),
+    TITLE("A–Z", "title", "asc")
 }
 
 data class WatchLibraryMediaEntry(
@@ -29,10 +29,13 @@ data class WatchLibraryMediaEntry(
     val overview: String = "",
     val genres: List<String> = emptyList(),
     val runtime: String = "",
+    val director: String = "",
+    val network: String = "",
     val season: Int? = null,
     val episode: Int? = null,
     val totalSeasons: Int? = null,
     val totalEpisodes: Int? = null,
+    val lastSeen: String = "",
     val createdAt: String = "",
     val updatedAt: String = "",
     val createdAtMs: Long = 0L,
@@ -53,3 +56,10 @@ data class WatchLibraryMediaEntry(
                 word.lowercase().replaceFirstChar { it.uppercase() }
             }
 }
+
+data class WatchLibraryPage(
+    val items: List<WatchLibraryMediaEntry>,
+    val total: Int,
+    val page: Int,
+    val limit: Int
+)

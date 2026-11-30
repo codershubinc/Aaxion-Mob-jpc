@@ -11,9 +11,8 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.text.SimpleDateFormat
@@ -23,10 +22,12 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Watch Library REST API client for the Movies & Series Hub.
- * Fetches movies and series directly from `/api/movies` and `/api/series`,
- * orders by modification/creation date, and pre-caches poster artwork locally.
+ * Queries the paginated `/api/library` endpoint with Bearer token authentication
+ * for extended rate limits and pre-caches poster artwork locally.
  */
 object WatchLibraryApi {
+
+    const val DEFAULT_PAGE_SIZE = 20
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -35,121 +36,106 @@ object WatchLibraryApi {
             .build()
     }
 
-    suspend fun fetchLibrary(context: Context): WatchLibraryResult<List<WatchLibraryMediaEntry>> =
-        withContext(Dispatchers.IO) {
-            val baseUrl = WatchLibraryManager.getBaseUrl(context)
-            val apiKey = WatchLibraryManager.getApiKey(context)
+    suspend fun fetchLibraryPage(
+        context: Context,
+        page: Int = 1,
+        limit: Int = DEFAULT_PAGE_SIZE,
+        sort: MediaHubSort = MediaHubSort.MODIFIED
+    ): WatchLibraryResult<WatchLibraryPage> = withContext(Dispatchers.IO) {
+        val baseUrl = WatchLibraryManager.getBaseUrl(context)
+        val apiKey = WatchLibraryManager.getApiKey(context)
 
-            if (baseUrl.isBlank()) {
-                return@withContext WatchLibraryResult.Error("Watch Library server URL is not configured in Settings")
-            }
-
-            try {
-                coroutineScope {
-                    val moviesDeferred = async {
-                        fetchEndpoint(baseUrl, apiKey, ApiEndpoints.WATCH_LIBRARY.MOVIES, DirectoryMediaType.MOVIES)
-                    }
-                    val seriesDeferred = async {
-                        fetchEndpoint(baseUrl, apiKey, ApiEndpoints.WATCH_LIBRARY.SERIES, DirectoryMediaType.SERIES)
-                    }
-
-                    val moviesRes = moviesDeferred.await()
-                    val seriesRes = seriesDeferred.await()
-
-                    if (moviesRes is WatchLibraryResult.Error && seriesRes is WatchLibraryResult.Error) {
-                        return@coroutineScope WatchLibraryResult.Error(moviesRes.message)
-                    }
-
-                    val combined = mutableListOf<WatchLibraryMediaEntry>()
-                    if (moviesRes is WatchLibraryResult.Success) combined.addAll(moviesRes.data)
-                    if (seriesRes is WatchLibraryResult.Success) combined.addAll(seriesRes.data)
-
-                    val sorted = combined.sortedByDescending { it.effectiveSortMs }
-
-                    // Pre-cache poster images onto local disk cache
-                    val posterCache = PosterCacheManager.getInstance(context)
-                    sorted.forEach { entry ->
-                        if (entry.hasPoster) {
-                            posterCache.cachePosterAsync(entry.posterUrl, this)
-                        }
-                    }
-
-                    WatchLibraryResult.Success(sorted)
-                }
-            } catch (e: Exception) {
-                WatchLibraryResult.Error(e.localizedMessage ?: "Failed to load Watch Library")
-            }
+        if (baseUrl.isBlank()) {
+            return@withContext WatchLibraryResult.Error("Watch Library server URL is not configured in Settings")
         }
 
-    private fun fetchEndpoint(
-        baseUrl: String,
-        apiKey: String,
-        endpoint: String,
-        defaultType: DirectoryMediaType
-    ): WatchLibraryResult<List<WatchLibraryMediaEntry>> {
-        val url = ApiEndpoints.url(baseUrl, endpoint)
+        val rawUrl = ApiEndpoints.url(baseUrl, ApiEndpoints.WATCH_LIBRARY.LIBRARY)
+        val httpUrl = rawUrl.toHttpUrlOrNull()?.newBuilder()
+            ?.addQueryParameter("page", page.coerceAtLeast(1).toString())
+            ?.addQueryParameter("limit", limit.coerceIn(1, 100).toString())
+            ?.addQueryParameter("sort", sort.apiSort)
+            ?.addQueryParameter("order", sort.apiOrder)
+            ?.build()
+            ?: return@withContext WatchLibraryResult.Error("Invalid Watch Library URL")
+
         val cleanKey = if (apiKey.startsWith("Bearer ", ignoreCase = true)) {
             apiKey.substring(7).trim()
         } else {
             apiKey.trim()
         }
 
-        val builder = Request.Builder().url(url).get()
+        val builder = Request.Builder().url(httpUrl).get()
         if (cleanKey.isNotBlank()) {
             builder.header("Authorization", "Bearer $cleanKey")
             builder.header("x-api-key", cleanKey)
         }
 
-        return try {
+        try {
             httpClient.newCall(builder.build()).execute().use { response ->
                 val body = response.body?.string() ?: ""
                 if (response.isSuccessful) {
-                    WatchLibraryResult.Success(parseEntriesJson(body, defaultType))
+                    val parsedPage = parseLibraryPageJson(body, page, limit)
+                    val posterCache = PosterCacheManager.getInstance(context)
+                    parsedPage.items.forEach { entry ->
+                        if (entry.hasPoster) {
+                            posterCache.cachePosterAsync(entry.posterUrl, this)
+                        }
+                    }
+                    WatchLibraryResult.Success(parsedPage)
                 } else {
                     WatchLibraryResult.Error("Watch Library API error (${response.code})")
                 }
             }
         } catch (e: Exception) {
-            WatchLibraryResult.Error(e.localizedMessage ?: "Network error")
+            WatchLibraryResult.Error(e.localizedMessage ?: "Failed to load Watch Library")
         }
     }
 
-    fun parseEntriesJson(
+    fun parseLibraryPageJson(
         jsonString: String,
-        defaultType: DirectoryMediaType
-    ): List<WatchLibraryMediaEntry> {
-        if (jsonString.isBlank()) return emptyList()
+        page: Int = 1,
+        limit: Int = DEFAULT_PAGE_SIZE
+    ): WatchLibraryPage {
+        if (jsonString.isBlank()) return WatchLibraryPage(emptyList(), 0, page, limit)
         return try {
             val root = JsonParser.parseString(jsonString)
-            val array: JsonArray = when {
-                root.isJsonArray -> root.asJsonArray
+            val array: JsonArray
+            val total: Int
+            when {
+                root.isJsonArray -> {
+                    array = root.asJsonArray
+                    total = array.size()
+                }
                 root.isJsonObject -> {
                     val obj = root.asJsonObject
-                    obj.getAsJsonArray("items")
+                    array = obj.getAsJsonArray("items")
                         ?: obj.getAsJsonArray("movies")
                         ?: obj.getAsJsonArray("series")
                         ?: obj.getAsJsonArray("data")
                         ?: obj.getAsJsonArray("results")
-                        ?: return emptyList()
+                        ?: JsonArray()
+                    total = obj.int("total") ?: array.size()
                 }
-                else -> return emptyList()
+                else -> return WatchLibraryPage(emptyList(), 0, page, limit)
             }
 
             val list = ArrayList<WatchLibraryMediaEntry>(array.size())
             for (el in array) {
                 if (!el.isJsonObject) continue
-                parseEntryObject(el.asJsonObject, defaultType)?.let { list.add(it) }
+                parseEntryObject(el.asJsonObject)?.let { list.add(it) }
             }
-            list
+            WatchLibraryPage(
+                items = list,
+                total = total.coerceAtLeast(list.size),
+                page = page,
+                limit = limit
+            )
         } catch (_: Exception) {
-            emptyList()
+            WatchLibraryPage(emptyList(), 0, page, limit)
         }
     }
 
-    private fun parseEntryObject(
-        obj: JsonObject,
-        defaultType: DirectoryMediaType
-    ): WatchLibraryMediaEntry? {
+    private fun parseEntryObject(obj: JsonObject): WatchLibraryMediaEntry? {
         val title = obj.str("title")
             ?: obj.str("name")
             ?: obj.str("originalTitle")
@@ -158,13 +144,13 @@ object WatchLibraryApi {
 
         val imdbId = obj.str("imdbId") ?: obj.str("imdb_id") ?: ""
         val tmdbId = obj.str("tmdbId") ?: obj.str("tmdb_id") ?: ""
-        val id = obj.str("id") ?: obj.str("_id") ?: imdbId.ifBlank { "$defaultType:$title" }
+        val id = obj.str("id") ?: obj.str("_id") ?: imdbId.ifBlank { title }
 
-        val rawType = obj.str("type") ?: obj.str("mediaType") ?: ""
-        val mediaType = when {
-            rawType.equals("series", ignoreCase = true) || rawType.equals("tv", ignoreCase = true) -> DirectoryMediaType.SERIES
-            rawType.equals("movie", ignoreCase = true) -> DirectoryMediaType.MOVIES
-            else -> defaultType
+        val rawType = obj.str("type") ?: obj.str("mediaType") ?: "movie"
+        val mediaType = if (rawType.equals("series", ignoreCase = true) || rawType.equals("tv", ignoreCase = true)) {
+            DirectoryMediaType.SERIES
+        } else {
+            DirectoryMediaType.MOVIES
         }
 
         val status = obj.str("status") ?: ""
@@ -192,7 +178,10 @@ object WatchLibraryApi {
             ?: ""
 
         val genres = parseGenres(obj.get("genres") ?: obj.get("genre"))
-        val runtime = obj.str("runtime") ?: ""
+        val durationMin = obj.int("durationMinutes")
+        val runtime = obj.str("runtime") ?: if (durationMin != null && durationMin > 0) "${durationMin} min" else ""
+        val director = obj.str("director") ?: ""
+        val network = obj.str("network") ?: ""
 
         val progressObj = obj.get("progress")?.takeIf { it.isJsonObject }?.asJsonObject
         val season = obj.int("season") ?: progressObj?.int("season")
@@ -200,11 +189,11 @@ object WatchLibraryApi {
         val totalSeasons = obj.int("totalSeasons") ?: obj.int("numberOfSeasons")
         val totalEpisodes = obj.int("totalEpisodes") ?: obj.int("numberOfEpisodes")
 
+        val lastSeen = obj.str("lastSeen") ?: obj.str("lastWatchedAt") ?: ""
         val updatedAt = obj.str("updatedAt")
             ?: obj.str("updated_at")
             ?: obj.str("modifiedAt")
-            ?: obj.str("lastWatchedAt")
-            ?: ""
+            ?: lastSeen
         val createdAt = obj.str("createdAt")
             ?: obj.str("created_at")
             ?: obj.str("addedAt")
@@ -224,10 +213,13 @@ object WatchLibraryApi {
             overview = overview,
             genres = genres,
             runtime = runtime,
+            director = director,
+            network = network,
             season = season,
             episode = episode,
             totalSeasons = totalSeasons,
             totalEpisodes = totalEpisodes,
+            lastSeen = lastSeen,
             createdAt = createdAt,
             updatedAt = updatedAt,
             createdAtMs = parseIsoTimestamp(createdAt),
@@ -303,6 +295,7 @@ object WatchLibraryApi {
                 entry.title.lowercase(Locale.US).contains(trimmedQuery) ||
                 entry.year.contains(trimmedQuery) ||
                 entry.imdbId.lowercase(Locale.US).contains(trimmedQuery) ||
+                entry.director.lowercase(Locale.US).contains(trimmedQuery) ||
                 entry.genres.any { it.lowercase(Locale.US).contains(trimmedQuery) }
 
             matchesType && matchesStatus && matchesGenre && matchesQuery

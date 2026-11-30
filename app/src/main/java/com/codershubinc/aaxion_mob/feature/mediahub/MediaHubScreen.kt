@@ -7,8 +7,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,7 +52,10 @@ fun MediaHubScreen(
     val accentColor = LocalAccentColor.current
 
     var allEntries by remember { mutableStateOf<List<WatchLibraryMediaEntry>>(emptyList()) }
+    var totalCount by remember { mutableIntStateOf(0) }
+    var currentPage by remember { mutableIntStateOf(1) }
     var isLoading by remember { mutableStateOf(true) }
+    var isLoadingMore by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
@@ -61,20 +66,52 @@ fun MediaHubScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedEntryForDetails by remember { mutableStateOf<WatchLibraryMediaEntry?>(null) }
 
+    val gridState = rememberLazyGridState()
+    val hasMore = allEntries.size < totalCount
+
     BackHandler(enabled = selectedEntryForDetails == null, onBack = onBack)
 
-    LaunchedEffect(refreshTrigger) {
+    LaunchedEffect(refreshTrigger, selectedSort) {
         isLoading = true
         errorMessage = null
-        when (val result = WatchLibraryApi.fetchLibrary(context)) {
+        currentPage = 1
+        when (val result = WatchLibraryApi.fetchLibraryPage(context, page = 1, limit = WatchLibraryApi.DEFAULT_PAGE_SIZE, sort = selectedSort)) {
             is WatchLibraryResult.Success -> {
-                allEntries = result.data
+                allEntries = result.data.items
+                totalCount = result.data.total
             }
             is WatchLibraryResult.Error -> {
                 errorMessage = result.message
             }
         }
         isLoading = false
+    }
+
+    // Auto-paginate when scrolling near the end of loaded entries
+    val shouldLoadMore by remember(allEntries.size, totalCount, isLoading, isLoadingMore) {
+        derivedStateOf {
+            if (!hasMore || isLoading || isLoadingMore) return@derivedStateOf false
+            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisible >= (allEntries.size - 6).coerceAtLeast(0)
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore) {
+            isLoadingMore = true
+            val nextPage = currentPage + 1
+            when (val result = WatchLibraryApi.fetchLibraryPage(context, page = nextPage, limit = WatchLibraryApi.DEFAULT_PAGE_SIZE, sort = selectedSort)) {
+                is WatchLibraryResult.Success -> {
+                    val existingIds = allEntries.map { it.id }.toHashSet()
+                    val newItems = result.data.items.filter { existingIds.add(it.id) }
+                    allEntries = allEntries + newItems
+                    totalCount = result.data.total
+                    currentPage = nextPage
+                }
+                is WatchLibraryResult.Error -> {}
+            }
+            isLoadingMore = false
+        }
     }
 
     val availableStatuses = remember(allEntries) {
@@ -142,7 +179,11 @@ fun MediaHubScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "by Watch Library • ${displayedEntries.size} titles",
+                    text = if (totalCount > 0) {
+                        "by Watch Library • ${displayedEntries.size} / $totalCount"
+                    } else {
+                        "by Watch Library • ${displayedEntries.size} titles"
+                    },
                     color = TextTertiary,
                     fontSize = 11.sp,
                     fontFamily = JetBrainsMono
@@ -370,6 +411,7 @@ fun MediaHubScreen(
             }
             else -> {
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = if (isTablet) GridCells.Adaptive(minSize = 136.dp) else GridCells.Fixed(3),
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 104.dp),
@@ -381,6 +423,31 @@ fun MediaHubScreen(
                             entry = entry,
                             onClick = { selectedEntryForDetails = entry }
                         )
+                    }
+                    if (isLoadingMore || hasMore) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isLoadingMore) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        color = accentColor,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Loaded ${allEntries.size} of $totalCount",
+                                        color = TextTertiary,
+                                        fontSize = 11.sp,
+                                        fontFamily = JetBrainsMono
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

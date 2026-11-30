@@ -68,7 +68,12 @@ import com.codershubinc.aaxion_mob.core.network.NetworkManager
 import com.codershubinc.aaxion_mob.core.network.ConnectionStatus
 import com.codershubinc.aaxion_mob.core.network.ServerPingHelper
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
+import com.codershubinc.aaxion_mob.core.update.AppReleaseInfo
+import com.codershubinc.aaxion_mob.core.update.AppUpdateManager
+import com.codershubinc.aaxion_mob.core.update.UpdateCheckResult
+import com.codershubinc.aaxion_mob.feature.settings.AboutScreen
 import com.codershubinc.aaxion_mob.feature.settings.SettingsScreen
+import com.codershubinc.aaxion_mob.feature.settings.UpdateAvailableDialog
 import com.codershubinc.aaxion_mob.feature.music.MusicView
 import com.codershubinc.aaxion_mob.feature.home.HomeScreen
 import com.codershubinc.aaxion_mob.feature.mediahub.MediaHubScreen
@@ -158,6 +163,21 @@ fun AaxionDriveScreen(
     // Start background network monitoring with zero-latency Wi-Fi/Cellular failover
     LaunchedEffect(Unit) {
         networkManager.startMonitoring(this)
+    }
+
+    var pendingUpdateRelease by remember { mutableStateOf<AppReleaseInfo?>(null) }
+
+    // Silent background auto-update check on startup
+    LaunchedEffect(Unit) {
+        if (AppUpdateManager.shouldRunAutoCheck(context)) {
+            AppUpdateManager.recordAutoCheckTimestamp(context)
+            val result = AppUpdateManager.checkForUpdate()
+            if (result is UpdateCheckResult.UpdateAvailable &&
+                !AppUpdateManager.isReleaseSkipped(context, result.release.tagName)
+            ) {
+                pendingUpdateRelease = result.release
+            }
+        }
     }
 
     // Initial load
@@ -252,7 +272,11 @@ fun AaxionDriveScreen(
                             token = effectiveToken,
                             onBackClick = { currentTab = 0 },
                             onLogout = onLogout,
-                            onNavigateToConnectionManager = onNavigateToConnectionManager
+                            onNavigateToConnectionManager = onNavigateToConnectionManager,
+                            onOpenAbout = { currentTab = 6 }
+                        )
+                        6 -> AboutScreen(
+                            onBackClick = { currentTab = 4 }
                         )
                         5 -> MediaHubScreen(
                             serverUri = activeServerUri,
@@ -455,7 +479,11 @@ fun AaxionDriveScreen(
                             token = effectiveToken,
                             onBackClick = { currentTab = 0 },
                             onLogout = onLogout,
-                            onNavigateToConnectionManager = onNavigateToConnectionManager
+                            onNavigateToConnectionManager = onNavigateToConnectionManager,
+                            onOpenAbout = { currentTab = 6 }
+                        )
+                        6 -> AboutScreen(
+                            onBackClick = { currentTab = 4 }
                         )
                         5 -> MediaHubScreen(
                             serverUri = activeServerUri,
@@ -518,6 +546,17 @@ fun AaxionDriveScreen(
         FloatingIslandPlayer(
             modifier = Modifier.align(Alignment.BottomCenter)
         )
+
+        pendingUpdateRelease?.let { release ->
+            UpdateAvailableDialog(
+                release = release,
+                onDismiss = { pendingUpdateRelease = null },
+                onSkipVersion = {
+                    AppUpdateManager.skipReleaseTag(context, release.tagName)
+                    pendingUpdateRelease = null
+                }
+            )
+        }
     }
 }
 

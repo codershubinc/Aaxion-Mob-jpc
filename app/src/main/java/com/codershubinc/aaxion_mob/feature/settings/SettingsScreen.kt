@@ -56,6 +56,7 @@ fun SettingsScreen(
     onBackClick: () -> Unit,
     onLogout: () -> Unit,
     onNavigateToConnectionManager: () -> Unit,
+    onOpenAbout: () -> Unit = {},
     wrapWithBackground: Boolean = false
 ) {
     val accentColor = LocalAccentColor.current
@@ -1189,7 +1190,57 @@ fun SettingsScreen(
                     }
                 }
 
-                // 6. SECTION: ACCOUNT / TERMINATE
+                // 6. SECTION: ABOUT & UPDATES
+                SettingsSectionHeader("ABOUT & UPDATES")
+                InsetGroupedGlassCard(accentHighlight = accentColor) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenAbout() }
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(accentColor.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "About ${com.codershubinc.aaxion_mob.core.AppConstants.APP_NAME}",
+                                color = TextPrimary,
+                                fontSize = 13.5.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "v${com.codershubinc.aaxion_mob.BuildConfig.VERSION_NAME} • Updates, repository & project info",
+                                color = TextTertiary,
+                                fontSize = 11.sp,
+                                fontFamily = ModernSans
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Open About",
+                            tint = TextTertiary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                // 7. SECTION: ACCOUNT / TERMINATE
                 SettingsSectionHeader("ACCOUNT")
                 InsetGroupedGlassCard(accentHighlight = AaxionDanger) {
                     Row(

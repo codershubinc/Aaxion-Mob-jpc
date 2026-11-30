@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,12 +51,14 @@ fun MediaHubScreen(
 ) {
     val context = LocalContext.current
     val accentColor = LocalAccentColor.current
+    val scope = rememberCoroutineScope()
 
     var allEntries by remember { mutableStateOf<List<WatchLibraryMediaEntry>>(emptyList()) }
     var totalCount by remember { mutableIntStateOf(0) }
     var currentPage by remember { mutableIntStateOf(1) }
     var isLoading by remember { mutableStateOf(true) }
     var isLoadingMore by remember { mutableStateOf(false) }
+    var reachedEnd by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
@@ -67,18 +70,23 @@ fun MediaHubScreen(
     var selectedEntryForDetails by remember { mutableStateOf<WatchLibraryMediaEntry?>(null) }
 
     val gridState = rememberLazyGridState()
-    val hasMore = allEntries.size < totalCount
+    val hasMore = !reachedEnd && allEntries.size < totalCount
 
     BackHandler(enabled = selectedEntryForDetails == null, onBack = onBack)
 
     LaunchedEffect(refreshTrigger, selectedSort) {
         isLoading = true
+        isLoadingMore = false
+        reachedEnd = false
         errorMessage = null
         currentPage = 1
         when (val result = WatchLibraryApi.fetchLibraryPage(context, page = 1, limit = WatchLibraryApi.DEFAULT_PAGE_SIZE, sort = selectedSort)) {
             is WatchLibraryResult.Success -> {
                 allEntries = result.data.items
                 totalCount = result.data.total
+                if (result.data.items.isEmpty() || result.data.items.size >= result.data.total) {
+                    reachedEnd = true
+                }
             }
             is WatchLibraryResult.Error -> {
                 errorMessage = result.message
@@ -87,30 +95,31 @@ fun MediaHubScreen(
         isLoading = false
     }
 
-    // Auto-paginate when scrolling near the end of loaded entries
-    val shouldLoadMore by remember(allEntries.size, totalCount, isLoading, isLoadingMore) {
-        derivedStateOf {
-            if (!hasMore || isLoading || isLoadingMore) return@derivedStateOf false
-            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            lastVisible >= (allEntries.size - 6).coerceAtLeast(0)
-        }
-    }
-
-    LaunchedEffect(shouldLoadMore) {
-        if (shouldLoadMore) {
-            isLoadingMore = true
-            val nextPage = currentPage + 1
-            when (val result = WatchLibraryApi.fetchLibraryPage(context, page = nextPage, limit = WatchLibraryApi.DEFAULT_PAGE_SIZE, sort = selectedSort)) {
-                is WatchLibraryResult.Success -> {
-                    val existingIds = allEntries.map { it.id }.toHashSet()
-                    val newItems = result.data.items.filter { existingIds.add(it.id) }
-                    allEntries = allEntries + newItems
-                    totalCount = result.data.total
-                    currentPage = nextPage
+    fun loadNextPage() {
+        if (isLoading || isLoadingMore || reachedEnd || allEntries.size >= totalCount) return
+        isLoadingMore = true
+        val nextPage = currentPage + 1
+        scope.launch {
+            try {
+                when (val result = WatchLibraryApi.fetchLibraryPage(context, page = nextPage, limit = WatchLibraryApi.DEFAULT_PAGE_SIZE, sort = selectedSort)) {
+                    is WatchLibraryResult.Success -> {
+                        val existingIds = allEntries.map { it.id }.toHashSet()
+                        val newItems = result.data.items.filter { existingIds.add(it.id) }
+                        if (result.data.items.isEmpty() || newItems.isEmpty()) {
+                            reachedEnd = true
+                        } else {
+                            allEntries = allEntries + newItems
+                            totalCount = result.data.total
+                            currentPage = nextPage
+                        }
+                    }
+                    is WatchLibraryResult.Error -> {
+                        com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast.error(result.message)
+                    }
                 }
-                is WatchLibraryResult.Error -> {}
+            } finally {
+                isLoadingMore = false
             }
-            isLoadingMore = false
         }
     }
 
@@ -138,6 +147,17 @@ fun MediaHubScreen(
             query = searchQuery,
             sort = selectedSort
         )
+    }
+
+    // Auto-paginate when scrolling near the end without cancelling on isLoadingMore state changes
+    LaunchedEffect(gridState, displayedEntries.size, hasMore) {
+        snapshotFlow {
+            gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        }.collect { lastVisible ->
+            if (hasMore && !isLoading && !isLoadingMore && lastVisible >= (displayedEntries.size - 6).coerceAtLeast(0)) {
+                loadNextPage()
+            }
+        }
     }
 
     Column(
@@ -440,10 +460,14 @@ fun MediaHubScreen(
                                     )
                                 } else {
                                     Text(
-                                        text = "Loaded ${allEntries.size} of $totalCount",
-                                        color = TextTertiary,
+                                        text = "Tap to load more (${allEntries.size} / $totalCount)",
+                                        color = accentColor,
                                         fontSize = 11.sp,
-                                        fontFamily = JetBrainsMono
+                                        fontFamily = JetBrainsMono,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(CornerRadiusPill))
+                                            .clickable { loadNextPage() }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
                                 }
                             }

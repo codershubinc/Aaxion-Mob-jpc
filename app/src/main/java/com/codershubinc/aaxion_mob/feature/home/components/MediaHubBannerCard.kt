@@ -11,48 +11,24 @@ import androidx.compose.material.icons.filled.MovieFilter
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb
-import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
-import com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager
-import com.codershubinc.aaxion_mob.feature.mediahub.MediaHubAggregator
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
- * Compact Obsidian Glass entry card on HomeScreen for opening the unified Movies & Series Hub.
+ * Compact Obsidian Glass entry card on HomeScreen for opening the Watch Library Movies & Series Hub.
  */
 @Composable
 fun MediaHubBannerCard(
     onOpenMediaHub: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val omdbDb = remember(context) { OmdbMetadataCacheDb.getInstance(context) }
-    val omdbMap by omdbDb.cachedItems.collectAsState()
-    val dirManager = remember(context) { MediaDirectoryManager.getInstance(context) }
-    val dirTypesMap by dirManager.directoryTypes.collectAsState()
-
-    val (movieCount, seriesCount) = remember(omdbMap, dirTypesMap) {
-        val entries = MediaHubAggregator.buildEntries(
-            omdbItems = omdbMap.values,
-            resolveDirType = { path -> dirManager.resolveDirectoryType(path) }
-        )
-        val movies = entries.count { it.mediaType == DirectoryMediaType.MOVIES }
-        val series = entries.count { it.mediaType == DirectoryMediaType.SERIES }
-        movies to series
-    }
-
     val cardShape = RoundedCornerShape(18.dp)
     val bgBrush = Brush.horizontalGradient(
         colors = listOf(
@@ -100,11 +76,7 @@ fun MediaHubBannerCard(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = if (movieCount + seriesCount > 0) {
-                    "$movieCount Movies • $seriesCount Series indexed"
-                } else {
-                    "Browse posters, IMDb ratings & genres"
-                },
+                text = "Browse your Watch Library movies, series & details",
                 color = TextSecondary,
                 fontSize = 11.5.sp,
                 fontFamily = ModernSans

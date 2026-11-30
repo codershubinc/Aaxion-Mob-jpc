@@ -30,14 +30,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
-import com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb
 import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryResult
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
-import com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager
-import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
-import com.codershubinc.aaxion_mob.core.model.FileItem
-import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
+import com.codershubinc.aaxion_mob.ui.designsystem.CloudLoadingIcon
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 @Composable
@@ -50,37 +48,55 @@ fun MediaHubScreen(
 ) {
     val context = LocalContext.current
     val accentColor = LocalAccentColor.current
-    val omdbDb = remember(context) { OmdbMetadataCacheDb.getInstance(context) }
-    val omdbMap by omdbDb.cachedItems.collectAsState()
-    val dirManager = remember(context) { MediaDirectoryManager.getInstance(context) }
-    val dirTypesMap by dirManager.directoryTypes.collectAsState()
-    val vlcManager = remember(context) { VlcPlayerManager.getInstance(context) }
+
+    var allEntries by remember { mutableStateOf<List<WatchLibraryMediaEntry>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var refreshTrigger by remember { mutableIntStateOf(0) }
 
     var selectedFilter by remember { mutableStateOf(MediaHubFilter.ALL) }
-    var selectedSort by remember { mutableStateOf(MediaHubSort.RATING) }
+    var selectedStatus by remember { mutableStateOf<String?>(null) }
     var selectedGenre by remember { mutableStateOf<String?>(null) }
+    var selectedSort by remember { mutableStateOf(MediaHubSort.MODIFIED) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedEntryForDetails by remember { mutableStateOf<WatchLibraryMediaEntry?>(null) }
 
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = selectedEntryForDetails == null, onBack = onBack)
 
-    val allEntries = remember(omdbMap, dirTypesMap) {
-        MediaHubAggregator.buildEntries(
-            omdbItems = omdbMap.values,
-            resolveDirType = { path -> dirManager.resolveDirectoryType(path) },
-            getProgress = { path ->
-                vlcManager.getProgress(path)?.let { it.positionMs to it.durationMs }
+    LaunchedEffect(refreshTrigger) {
+        isLoading = true
+        errorMessage = null
+        when (val result = WatchLibraryApi.fetchLibrary(context)) {
+            is WatchLibraryResult.Success -> {
+                allEntries = result.data
             }
-        )
+            is WatchLibraryResult.Error -> {
+                errorMessage = result.message
+            }
+        }
+        isLoading = false
+    }
+
+    val availableStatuses = remember(allEntries) {
+        WatchLibraryApi.extractAvailableStatuses(allEntries)
     }
 
     val availableGenres = remember(allEntries) {
-        MediaHubAggregator.extractAvailableGenres(allEntries)
+        WatchLibraryApi.extractAvailableGenres(allEntries)
     }
 
-    val displayedEntries = remember(allEntries, selectedFilter, selectedGenre, searchQuery, selectedSort) {
-        MediaHubAggregator.filterAndSort(
+    val displayedEntries = remember(
+        allEntries,
+        selectedFilter,
+        selectedStatus,
+        selectedGenre,
+        searchQuery,
+        selectedSort
+    ) {
+        WatchLibraryApi.filterAndSort(
             entries = allEntries,
             filter = selectedFilter,
+            selectedStatus = selectedStatus,
             selectedGenre = selectedGenre,
             query = searchQuery,
             sort = selectedSort
@@ -126,14 +142,33 @@ fun MediaHubScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${displayedEntries.size} indexed titles",
+                    text = "${displayedEntries.size} Watch Library titles",
                     color = TextTertiary,
                     fontSize = 11.sp,
                     fontFamily = JetBrainsMono
                 )
             }
 
-            // Sort cycle pill
+            // Refresh button
+            IconButton(
+                onClick = { refreshTrigger++ },
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Surface2)
+                    .border(0.8.dp, GlassHairline, CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Refresh Library",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // Sort cycle pill (defaults to Recent / Last Modified)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -167,7 +202,7 @@ fun MediaHubScreen(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = {
-                Text("Search titles, genres, or year...", color = TextTertiary, fontSize = 12.5.sp)
+                Text("Search titles, IMDb ID, genres, or year...", color = TextTertiary, fontSize = 12.5.sp)
             },
             leadingIcon = {
                 Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
@@ -195,7 +230,7 @@ fun MediaHubScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Filter & Genre Pills Row
+        // Categorization Pills Row: Type + Status + Genre
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -211,168 +246,188 @@ fun MediaHubScreen(
                     MediaHubFilter.MOVIES -> AccentAmber
                     MediaHubFilter.SERIES -> AccentViolet
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(CornerRadiusPill))
-                        .background(if (isSelected) chipColor.copy(alpha = 0.22f) else Surface2)
-                        .border(0.8.dp, if (isSelected) chipColor.copy(alpha = 0.7f) else GlassHairline, RoundedCornerShape(CornerRadiusPill))
-                        .clickable { selectedFilter = filter }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = filter.label,
-                        color = if (isSelected) chipColor else TextSecondary,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                HubFilterChip(
+                    label = filter.label,
+                    isSelected = isSelected,
+                    accent = chipColor,
+                    onClick = { selectedFilter = filter }
+                )
+            }
+
+            if (availableStatuses.isNotEmpty()) {
+                Box(modifier = Modifier.width(1.dp).height(18.dp).background(GlassHairline))
+                availableStatuses.forEach { statusLabel ->
+                    val isSelected = selectedStatus == statusLabel
+                    val statusColor = when {
+                        statusLabel.equals("Completed", ignoreCase = true) -> AccentEmerald
+                        statusLabel.equals("Watching", ignoreCase = true) -> AccentPrimary
+                        else -> accentColor
+                    }
+                    HubFilterChip(
+                        label = statusLabel,
+                        isSelected = isSelected,
+                        accent = statusColor,
+                        onClick = { selectedStatus = if (isSelected) null else statusLabel }
                     )
                 }
             }
 
             if (availableGenres.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(18.dp)
-                        .background(GlassHairline)
-                )
+                Box(modifier = Modifier.width(1.dp).height(18.dp).background(GlassHairline))
                 availableGenres.forEach { genre ->
                     val isSelected = selectedGenre == genre
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(CornerRadiusPill))
-                            .background(if (isSelected) AccentPrimary.copy(alpha = 0.20f) else Surface1)
-                            .border(0.7.dp, if (isSelected) AccentPrimary.copy(alpha = 0.65f) else GlassHairline, RoundedCornerShape(CornerRadiusPill))
-                            .clickable {
-                                selectedGenre = if (isSelected) null else genre
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = genre,
-                            color = if (isSelected) AccentPrimary else TextTertiary,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                        )
-                    }
+                    HubFilterChip(
+                        label = genre,
+                        isSelected = isSelected,
+                        accent = AccentPrimary,
+                        onClick = { selectedGenre = if (isSelected) null else genre }
+                    )
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (displayedEntries.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.MovieFilter,
-                        contentDescription = null,
-                        tint = TextMuted,
-                        modifier = Modifier.size(52.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = if (allEntries.isEmpty()) {
-                            "No Movies or Series indexed yet"
-                        } else {
-                            "No titles match your filters"
-                        },
-                        color = TextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (allEntries.isEmpty()) {
-                            "Mark folders as Movies or TV Series in Drive and browse them to populate posters & IMDb ratings here."
-                        } else {
-                            "Try clearing your search query or genre filter."
-                        },
-                        color = TextTertiary,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    if (allEntries.isEmpty()) {
+        when {
+            isLoading && allEntries.isEmpty() -> {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CloudLoadingIcon(color = accentColor)
+                }
+            }
+            errorMessage != null && allEntries.isEmpty() -> {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.CloudOff,
+                            contentDescription = null,
+                            tint = AaxionDanger,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Unable to load Watch Library",
+                            color = TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = errorMessage ?: "Check Watch Library URL & API key in Settings",
+                            color = TextTertiary,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                         Button(
-                            onClick = { onNavigateToDrive(null) },
+                            onClick = { refreshTrigger++ },
                             colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.Black),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Open Drive", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Retry", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     }
                 }
             }
-        } else {
-            LazyVerticalGrid(
-                columns = if (isTablet) GridCells.Adaptive(minSize = 136.dp) else GridCells.Fixed(3),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 104.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                items(displayedEntries, key = { it.rawPath }) { entry ->
-                    MediaHubPosterCard(
-                        entry = entry,
-                        onClick = {
-                            val fileName = entry.rawPath.substringAfterLast('/')
-                            val isVideoFile = FileItem(
-                                name = fileName,
-                                isDir = false,
-                                size = 0L,
-                                path = entry.rawPath,
-                                rawPath = entry.rawPath
-                            ).isVideo
-
-                            if (isVideoFile) {
-                                val fileItem = FileItem(
-                                    name = fileName,
-                                    isDir = false,
-                                    size = 0L,
-                                    path = entry.rawPath,
-                                    rawPath = entry.rawPath
-                                )
-                                val streamUrl = fileItem.buildStreamUrl(serverUri, token)
-                                val shouldResume = entry.progressMs >= 5000L
-                                vlcManager.launchVlc(
-                                    context = context,
-                                    file = fileItem,
-                                    streamUrl = streamUrl,
-                                    resume = shouldResume,
-                                    token = token,
-                                    customTitle = entry.title,
-                                    posterUrl = entry.omdb.posterUrl.takeIf { entry.omdb.hasPoster },
-                                    serverUri = serverUri
-                                )
+            displayedEntries.isEmpty() -> {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.MovieFilter,
+                            contentDescription = null,
+                            tint = TextMuted,
+                            modifier = Modifier.size(52.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = if (allEntries.isEmpty()) "Your Watch Library is empty" else "No titles match your filters",
+                            color = TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (allEntries.isEmpty()) {
+                                "Movies and series you watch or scrobble will appear here."
                             } else {
-                                onNavigateToDrive(entry.rawPath)
-                            }
-                        }
-                    )
+                                "Try clearing your search query or category filters."
+                            },
+                            color = TextTertiary,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+            else -> {
+                LazyVerticalGrid(
+                    columns = if (isTablet) GridCells.Adaptive(minSize = 136.dp) else GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 104.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    items(displayedEntries, key = { "${it.mediaType}:${it.id}:${it.title}" }) { entry ->
+                        MediaHubPosterCard(
+                            entry = entry,
+                            onClick = { selectedEntryForDetails = entry }
+                        )
+                    }
                 }
             }
         }
+    }
+
+    selectedEntryForDetails?.let { entry ->
+        MediaHubDetailsModal(
+            entry = entry,
+            onDismiss = { selectedEntryForDetails = null }
+        )
+    }
+}
+
+@Composable
+private fun HubFilterChip(
+    label: String,
+    isSelected: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(CornerRadiusPill))
+            .background(if (isSelected) accent.copy(alpha = 0.22f) else Surface2)
+            .border(0.8.dp, if (isSelected) accent.copy(alpha = 0.7f) else GlassHairline, RoundedCornerShape(CornerRadiusPill))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (isSelected) accent else TextSecondary,
+            fontSize = 11.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+        )
     }
 }
 
 @Composable
 private fun MediaHubPosterCard(
-    entry: MediaHubEntry,
+    entry: WatchLibraryMediaEntry,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val posterSource = remember(entry.omdb.posterUrl) {
-        if (entry.omdb.hasPoster) {
-            PosterCacheManager.getInstance(context).resolvePosterSource(entry.omdb.posterUrl)
+    val posterSource = remember(entry.posterUrl) {
+        if (entry.hasPoster) {
+            PosterCacheManager.getInstance(context).resolvePosterSource(entry.posterUrl)
         } else null
     }
     val typeColor = if (entry.mediaType == DirectoryMediaType.SERIES) AccentViolet else AccentAmber
@@ -396,6 +451,8 @@ private fun MediaHubPosterCard(
                 AsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(posterSource)
+                        .diskCachePolicy(CachePolicy.ENABLED)
+                        .memoryCachePolicy(CachePolicy.ENABLED)
                         .crossfade(true)
                         .size(280)
                         .build(),
@@ -412,8 +469,7 @@ private fun MediaHubPosterCard(
                 )
             }
 
-            // Rating badge top-left
-            if (entry.omdb.hasRating) {
+            if (entry.rating != null && entry.rating > 0.0) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -423,7 +479,7 @@ private fun MediaHubPosterCard(
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "★ ${entry.omdb.rating}",
+                        text = "★ %.1f".format(entry.rating),
                         color = Color(0xFFFFD700),
                         fontSize = 9.5.sp,
                         fontFamily = JetBrainsMono,
@@ -432,7 +488,30 @@ private fun MediaHubPosterCard(
                 }
             }
 
-            // Type badge bottom-right
+            if (entry.formattedStatus.isNotBlank()) {
+                val statusColor = when {
+                    entry.status.equals("completed", ignoreCase = true) -> AccentEmerald
+                    entry.status.equals("watching", ignoreCase = true) -> AccentPrimary
+                    else -> TextSecondary
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color.Black.copy(alpha = 0.82f))
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = entry.formattedStatus.uppercase(),
+                        color = statusColor,
+                        fontSize = 7.sp,
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -450,24 +529,6 @@ private fun MediaHubPosterCard(
                     fontWeight = FontWeight.Bold
                 )
             }
-
-            // Progress bar at bottom if partially watched
-            if (entry.progressFraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(Color.Black.copy(alpha = 0.5f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(entry.progressFraction)
-                            .fillMaxHeight()
-                            .background(typeColor)
-                    )
-                }
-            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -481,9 +542,16 @@ private fun MediaHubPosterCard(
             overflow = TextOverflow.Ellipsis
         )
 
-        if (entry.year.isNotBlank()) {
+        val subLine = buildString {
+            if (entry.year.isNotBlank()) append(entry.year)
+            if (entry.mediaType == DirectoryMediaType.SERIES && entry.season != null && entry.episode != null) {
+                if (isNotEmpty()) append(" • ")
+                append("S%02dE%02d".format(entry.season, entry.episode))
+            }
+        }
+        if (subLine.isNotBlank()) {
             Text(
-                text = entry.year,
+                text = subLine,
                 color = TextTertiary,
                 fontSize = 10.sp,
                 fontFamily = JetBrainsMono,

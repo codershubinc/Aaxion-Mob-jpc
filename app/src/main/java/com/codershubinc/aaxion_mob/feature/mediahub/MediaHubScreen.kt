@@ -1,10 +1,21 @@
 package com.codershubinc.aaxion_mob.feature.mediahub
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -39,6 +50,7 @@ import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryResult
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.ui.designsystem.CloudLoadingIcon
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 @Composable
@@ -72,6 +84,9 @@ fun MediaHubScreen(
     val gridState = rememberLazyGridState()
     val hasMore = !reachedEnd && allEntries.size < totalCount
 
+    BackHandler(enabled = selectedEntryForDetails != null) {
+        selectedEntryForDetails = null
+    }
     BackHandler(enabled = selectedEntryForDetails == null, onBack = onBack)
 
     LaunchedEffect(refreshTrigger, selectedSort) {
@@ -160,72 +175,61 @@ fun MediaHubScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-    ) {
-        // Top Header Bar
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
         ) {
-            IconButton(
-                onClick = onBack,
+            // Top Header Bar
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Surface2)
-                    .border(0.8.dp, GlassHairline, CircleShape)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                GlassPillIconButton(
+                    onClick = onBack,
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
+                    size = 36.dp,
+                    iconSize = 18.dp,
                     tint = TextPrimary,
-                    modifier = Modifier.size(18.dp)
+                    accentHighlight = accentColor
                 )
-            }
 
-            Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Movies & Series Hub",
-                    color = TextPrimary,
-                    fontSize = 18.sp,
-                    fontFamily = ModernSans,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = if (totalCount > 0) {
-                        "by Watch Library • ${displayedEntries.size} / $totalCount"
-                    } else {
-                        "by Watch Library • ${displayedEntries.size} titles"
-                    },
-                    color = TextTertiary,
-                    fontSize = 11.sp,
-                    fontFamily = JetBrainsMono
-                )
-            }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Movies & Series Hub",
+                        color = TextPrimary,
+                        fontSize = 18.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (totalCount > 0) {
+                            "by Watch Library • ${displayedEntries.size} / $totalCount"
+                        } else {
+                            "by Watch Library • ${displayedEntries.size} titles"
+                        },
+                        color = TextTertiary,
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMono
+                    )
+                }
 
-            // Refresh button
-            IconButton(
-                onClick = { refreshTrigger++ },
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Surface2)
-                    .border(0.8.dp, GlassHairline, CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
+                // Themed Refresh button
+                GlassPillIconButton(
+                    onClick = { refreshTrigger++ },
+                    icon = Icons.Default.Refresh,
                     contentDescription = "Refresh Library",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(17.dp)
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    tint = accentColor,
+                    accentHighlight = accentColor
                 )
-            }
 
             Spacer(modifier = Modifier.width(8.dp))
 
@@ -476,13 +480,48 @@ fun MediaHubScreen(
                 }
             }
         }
-    }
+        }
 
-    selectedEntryForDetails?.let { entry ->
-        MediaHubDetailsModal(
-            entry = entry,
-            onDismiss = { selectedEntryForDetails = null }
-        )
+        // Translucent scrim to dismiss expanded card on external touch / unfocus
+        AnimatedVisibility(
+            visible = selectedEntryForDetails != null,
+            enter = fadeIn(tween(160)),
+            exit = fadeOut(tween(150))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.58f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { selectedEntryForDetails = null }
+                    )
+            )
+        }
+
+        // Smooth animated expanding detail card floating above the other cards
+        AnimatedVisibility(
+            visible = selectedEntryForDetails != null,
+            enter = fadeIn(tween(180)) + scaleIn(
+                initialScale = 0.86f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ) + expandVertically(expandFrom = Alignment.CenterVertically),
+            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.88f) + shrinkVertically(shrinkTowards = Alignment.CenterVertically),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 20.dp)
+        ) {
+            selectedEntryForDetails?.let { entry ->
+                MediaHubExpandedDetailCard(
+                    entry = entry,
+                    onDismiss = { selectedEntryForDetails = null }
+                )
+            }
+        }
     }
 }
 

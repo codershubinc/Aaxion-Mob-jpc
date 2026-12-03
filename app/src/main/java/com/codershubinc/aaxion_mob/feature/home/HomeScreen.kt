@@ -109,23 +109,12 @@ fun HomeScreen(
             onSelectMountPoint = { path -> onNavigateToDrive(path) }
         )
 
-        // 3. Spatial Bento Quick-Access Grid
-        BentoWorkspaceGrid(
-            accentColor = accentColor,
-            displayHost = displayHost,
-            isServerOnline = isServerOnline,
-            onNavigateToDrive = onNavigateToDrive,
-            onNavigateToMusic = onNavigateToMusic,
-            onNavigateToStorage = onNavigateToStorage,
-            onNavigateToConnectionManager = onNavigateToConnectionManager
-        )
-
-        // 4. Unified Movies & Series Hub Entry
+        // 3. Unified Movies & Series Hub Entry
         MediaHubBannerCard(
             onOpenMediaHub = onNavigateToMediaHub
         )
 
-        // 5. Marked Media Directories Grid
+        // 4. Marked Media Directories Grid
         MarkedDirectoriesSection(
             serverUri = serverUri,
             token = token,

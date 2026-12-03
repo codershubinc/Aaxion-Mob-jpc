@@ -104,21 +104,22 @@ object PlayerWatchLibraryHelper {
     /**
      * Evaluates Watch Library auto-scrobble milestones:
      * - Movies: "watching" on start, "watching" at 50%, "completed" at 70% (or end).
-     * - Series: "watching" at 50% (or end).
+     * - Series: "completed" at 50% (or end) if it is the last episode, otherwise "watching".
      */
     fun nextAutoScrobbleStatus(
         isSeries: Boolean,
         currentMs: Long,
         durationMs: Long,
         isEnded: Boolean,
-        milestones: AutoScrobbleMilestoneState
+        milestones: AutoScrobbleMilestoneState,
+        isLastEpisode: Boolean = false
     ): String? {
         if (isSeries) {
             if (!milestones.mid50Sent && (isEnded || (durationMs > 10_000L && currentMs >= durationMs * 0.50f))) {
                 milestones.startSent = true
                 milestones.mid50Sent = true
                 milestones.completedSent = true
-                return "watching"
+                return if (isLastEpisode) "completed" else "watching"
             }
             return null
         }

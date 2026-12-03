@@ -685,12 +685,18 @@ class VlcPlayerStateManager(
 
         val parsed = MediaTitleParser.parse(currentFile.name)
         val isSeries = parsed.isSeries || parsed.seasonNumber != null || parsed.episodeNumber != null
+        val state = _uiState.value
+        val isLastEpisode = isSeries &&
+            state.episodes.isNotEmpty() &&
+            state.currentEpisodeIndex != -1 &&
+            !state.hasNextEpisode
         val targetStatus = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PlayerWatchLibraryHelper.nextAutoScrobbleStatus(
             isSeries = isSeries,
             currentMs = currentMs,
             durationMs = durationMs,
             isEnded = isEnded,
-            milestones = autoScrobbleMilestones
+            milestones = autoScrobbleMilestones,
+            isLastEpisode = isLastEpisode
         )
         if (targetStatus != null) {
             scrobbleToWatchLibrary(isManual = false, status = targetStatus)

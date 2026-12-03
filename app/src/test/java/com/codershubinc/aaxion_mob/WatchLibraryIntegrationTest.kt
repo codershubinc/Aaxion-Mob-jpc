@@ -121,8 +121,14 @@ class WatchLibraryIntegrationTest {
     fun testSeriesAutoScrobbleMilestones() {
         val dur = 100_000L
         val state = AutoScrobbleMilestoneState()
-        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 10_000L, dur, false, state))
-        assertEquals("watching", PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 50_000L, dur, false, state))
-        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 80_000L, dur, true, state))
+        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 10_000L, dur, false, state, isLastEpisode = false))
+        assertEquals("watching", PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 50_000L, dur, false, state, isLastEpisode = false))
+        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 80_000L, dur, true, state, isLastEpisode = false))
+
+        // Last episode in series -> completed at 50%
+        val lastEpState = AutoScrobbleMilestoneState()
+        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 20_000L, dur, false, lastEpState, isLastEpisode = true))
+        assertEquals("completed", PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 50_000L, dur, false, lastEpState, isLastEpisode = true))
+        assertNull(PlayerWatchLibraryHelper.nextAutoScrobbleStatus(true, 100_000L, dur, true, lastEpState, isLastEpisode = true))
     }
 }

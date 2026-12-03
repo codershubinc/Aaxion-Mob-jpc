@@ -5,13 +5,14 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import com.codershubinc.aaxion_mob.BuildConfig
 import com.codershubinc.aaxion_mob.core.AppConstants
-import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
 
 data class AppReleaseInfo(
     val tagName: String,
@@ -37,6 +38,15 @@ object AppUpdateManager {
     private const val KEY_SKIPPED_TAG = "skipped_release_tag"
     private const val KEY_LAST_AUTO_CHECK_TS = "last_auto_check_ts"
     private const val AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L // 6 hours
+
+    // Dedicated unauthenticated client for GitHub API & release asset downloads (no Aaxion Bearer token)
+    private val githubClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
 
     fun isAutoCheckEnabled(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -153,7 +163,7 @@ object AppUpdateManager {
             .build()
 
         try {
-            Fetcher.getInstance().getClient().newCall(request).execute().use { response ->
+            githubClient.newCall(request).execute().use { response ->
                 if (response.code == 404) {
                     return@withContext UpdateCheckResult.UpToDate(currentVersion)
                 }
@@ -190,7 +200,7 @@ object AppUpdateManager {
             val apkFile = File(updatesDir, "AaxionMob-${release.versionName}.apk")
 
             val request = Request.Builder().url(downloadUrl).get().build()
-            Fetcher.getInstance().getClient().newCall(request).execute().use { response ->
+            githubClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     return@withContext Result.failure(IllegalStateException("Download failed (${response.code})"))
                 }

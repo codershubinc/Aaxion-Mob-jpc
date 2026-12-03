@@ -44,7 +44,7 @@ fun VideoTopBar(
     onOpenSpeedClick: () -> Unit,
     onOpenEpisodesClick: () -> Unit = {},
     onTitleClick: () -> Unit = {},
-    onScrobbleClick: () -> Unit = {},
+    onScrobbleClick: (status: String?) -> Unit = {},
     onToggleNeverAdd: (Boolean) -> Unit = {},
     onPopupActiveChanged: (Boolean) -> Unit = {},
     onSelectAudio: (Int) -> Unit = {},
@@ -263,8 +263,8 @@ fun VideoTopBar(
                             ) {
                                 WatchLibraryPopupContent(
                                     state = state,
-                                    onScrobble = {
-                                        onScrobbleClick()
+                                    onScrobble = { status ->
+                                        onScrobbleClick(status)
                                     },
                                     onToggleNeverAdd = onToggleNeverAdd,
                                     onDismiss = { showWlPopup = false },

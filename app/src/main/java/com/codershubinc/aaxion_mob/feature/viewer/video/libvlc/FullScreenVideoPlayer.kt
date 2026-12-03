@@ -301,7 +301,7 @@ fun FullScreenVideoPlayer(
                         onCycleAspectRatio = { stateManager.cycleAspectRatio() },
                         onOpenSpeedClick = { showSpeedDialog = true },
                         onOpenEpisodesClick = { showEpisodesSheet = true },
-                        onScrobbleClick = { stateManager.scrobbleToWatchLibrary(isManual = true) },
+                        onScrobbleClick = { status -> stateManager.scrobbleToWatchLibrary(isManual = true, status = status) },
                         onToggleNeverAdd = { neverAdd -> stateManager.toggleNeverAddToWatchLibrary(neverAdd) },
                         onPopupActiveChanged = { active -> stateManager.setPopupActive(active) },
                         onSelectAudio = { trackId -> stateManager.selectAudioTrack(trackId) },

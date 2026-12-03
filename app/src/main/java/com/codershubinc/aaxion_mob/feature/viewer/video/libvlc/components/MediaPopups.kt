@@ -242,7 +242,7 @@ fun MediaTitlePopupContent(
 @Composable
 fun WatchLibraryPopupContent(
     state: VlcPlayerState,
-    onScrobble: () -> Unit,
+    onScrobble: (status: String?) -> Unit,
     onToggleNeverAdd: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
     accentColor: Color = LocalAccentColor.current,
@@ -415,8 +415,12 @@ fun WatchLibraryPopupContent(
                                         )
                                     }
                                 } else {
+                                    val statusLabel = item.status.replace("_", " ")
+                                        .trim()
+                                        .replaceFirstChar { it.uppercase() }
+                                        .ifBlank { "Completed" }
                                     Text(
-                                        text = "Status: Completed (Watched)",
+                                        text = "Status: $statusLabel",
                                         color = TextSecondary,
                                         fontSize = 11.sp
                                     )
@@ -433,14 +437,10 @@ fun WatchLibraryPopupContent(
                             }
                         }
 
-                        GlassButton(
-                            text = if (state.isScrobbling) "Updating..." else "Update Watch Library",
-                            onClick = onScrobble,
-                            isLoading = state.isScrobbling,
-                            enabled = !state.isScrobbling,
-                            cornerRadius = 8.dp,
-                            accentColor = Color(0xFF388E3C),
-                            modifier = Modifier.fillMaxWidth().height(36.dp)
+                        WatchLibraryStatusActionGrid(
+                            isScrobbling = state.isScrobbling,
+                            activeStatus = item.status,
+                            onScrobbleStatus = { targetStatus -> onScrobble(targetStatus) }
                         )
                     }
 
@@ -509,14 +509,10 @@ fun WatchLibraryPopupContent(
                             }
                         }
 
-                        GlassButton(
-                            text = "Retry Scrobble",
-                            onClick = onScrobble,
-                            isLoading = state.isScrobbling,
-                            enabled = !state.isScrobbling,
-                            cornerRadius = 8.dp,
-                            accentColor = accentColor,
-                            modifier = Modifier.fillMaxWidth().height(36.dp)
+                        WatchLibraryStatusActionGrid(
+                            isScrobbling = state.isScrobbling,
+                            activeStatus = null,
+                            onScrobbleStatus = { targetStatus -> onScrobble(targetStatus) }
                         )
                     }
 
@@ -584,14 +580,10 @@ fun WatchLibraryPopupContent(
                             }
                         }
 
-                        GlassButton(
-                            text = if (state.isScrobbling) "Adding..." else if (!state.isInCustomMediaDir) "+ Add Manually to Watch Library" else "+ Add to Watch Library",
-                            onClick = onScrobble,
-                            isLoading = state.isScrobbling,
-                            enabled = !state.isScrobbling,
-                            cornerRadius = 8.dp,
-                            accentColor = if (state.isInCustomMediaDir) AccentAmber else Color(0xFF1976D2),
-                            modifier = Modifier.fillMaxWidth().height(36.dp)
+                        WatchLibraryStatusActionGrid(
+                            isScrobbling = state.isScrobbling,
+                            activeStatus = null,
+                            onScrobbleStatus = { targetStatus -> onScrobble(targetStatus) }
                         )
                     }
                 }
@@ -651,5 +643,103 @@ fun WatchLibraryPopupContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WatchLibraryStatusActionGrid(
+    isScrobbling: Boolean,
+    activeStatus: String?,
+    onScrobbleStatus: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = if (isScrobbling) "SCROBBLING..." else "SCROBBLE AS",
+            color = TextTertiary,
+            fontSize = 9.5.sp,
+            fontFamily = JetBrainsMono,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            WatchLibraryStatusPill(
+                label = "Watching",
+                color = AccentPrimary,
+                isActive = activeStatus.equals("watching", ignoreCase = true),
+                enabled = !isScrobbling,
+                modifier = Modifier.weight(1f),
+                onClick = { onScrobbleStatus("watching") }
+            )
+            WatchLibraryStatusPill(
+                label = "Completed",
+                color = AccentEmerald,
+                isActive = activeStatus.equals("completed", ignoreCase = true),
+                enabled = !isScrobbling,
+                modifier = Modifier.weight(1f),
+                onClick = { onScrobbleStatus("completed") }
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            WatchLibraryStatusPill(
+                label = "Plan to Watch",
+                color = AccentViolet,
+                isActive = activeStatus.equals("plan_to_watch", ignoreCase = true),
+                enabled = !isScrobbling,
+                modifier = Modifier.weight(1f),
+                onClick = { onScrobbleStatus("plan_to_watch") }
+            )
+            WatchLibraryStatusPill(
+                label = "On Hold",
+                color = AccentAmber,
+                isActive = activeStatus.equals("on_hold", ignoreCase = true),
+                enabled = !isScrobbling,
+                modifier = Modifier.weight(1f),
+                onClick = { onScrobbleStatus("on_hold") }
+            )
+        }
+    }
+}
+
+@Composable
+private fun WatchLibraryStatusPill(
+    label: String,
+    color: Color,
+    isActive: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(9.dp)
+    Box(
+        modifier = modifier
+            .height(32.dp)
+            .clip(shape)
+            .background(if (isActive) color.copy(alpha = 0.24f) else color.copy(alpha = 0.12f))
+            .border(
+                width = if (isActive) 1.dp else 0.75.dp,
+                color = if (isActive) color else color.copy(alpha = 0.45f),
+                shape = shape
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (enabled) color else TextTertiary,
+            fontSize = 11.sp,
+            fontFamily = ModernSans,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

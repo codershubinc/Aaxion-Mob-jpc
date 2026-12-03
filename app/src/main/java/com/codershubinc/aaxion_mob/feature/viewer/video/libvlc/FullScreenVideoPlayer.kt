@@ -123,7 +123,7 @@ fun FullScreenVideoPlayer(
         val view = LocalView.current
         val activity = remember(context) { BrightnessHelper.findActivity(context) }
 
-        // Completely hide system status bar and navigation bar in video player (immersive cinema mode)
+        // Keep screen on and sync system bars (status/notification + navigation bars) with controls visibility
         DisposableEffect(view, activity) {
             val dialogWindow = (view.parent as? DialogWindowProvider)?.window
             val actWindow = activity?.window
@@ -132,7 +132,6 @@ fun FullScreenVideoPlayer(
             targetWindows.forEach { win ->
                 val insets = WindowCompat.getInsetsController(win, win.decorView)
                 insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                insets.hide(WindowInsetsCompat.Type.systemBars())
                 win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
 
@@ -141,6 +140,22 @@ fun FullScreenVideoPlayer(
                     val insets = WindowCompat.getInsetsController(win, win.decorView)
                     insets.show(WindowInsetsCompat.Type.systemBars())
                     win.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+        }
+
+        LaunchedEffect(state.areControlsVisible, state.isLocked, view, activity) {
+            val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+            val actWindow = activity?.window
+            val targetWindows = listOfNotNull(dialogWindow, actWindow)
+
+            val showSystemBars = state.areControlsVisible && !state.isLocked
+            targetWindows.forEach { win ->
+                val insets = WindowCompat.getInsetsController(win, win.decorView)
+                if (showSystemBars) {
+                    insets.show(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    insets.hide(WindowInsetsCompat.Type.systemBars())
                 }
             }
         }

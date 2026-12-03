@@ -424,7 +424,7 @@ fun StorageInfoTile(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
-                                            text = device.device.substringAfterLast("/").ifBlank { "sda1" },
+                                            text = device.displayName,
                                             color = TextPrimary,
                                             fontSize = 13.sp,
                                             fontFamily = ModernSans,

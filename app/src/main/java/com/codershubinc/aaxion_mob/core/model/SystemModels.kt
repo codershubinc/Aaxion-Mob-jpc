@@ -44,4 +44,16 @@ data class ExternalDeviceInfo(
     val available: Long,
     @SerializedName("usage_percentage")
     val usagePercentage: Double
-)
+) {
+    /**
+     * Human-friendly drive name derived from the last directory segment of [mountPoint],
+     * falling back to [device] if the mount point is root or blank.
+     */
+    val displayName: String
+        get() {
+            val fromMount = mountPoint.trim().trimEnd('/').substringAfterLast('/').trim()
+            if (fromMount.isNotBlank()) return fromMount
+            val fromDevice = device.trim().trimEnd('/').substringAfterLast('/').trim()
+            return fromDevice.ifBlank { "External Drive" }
+        }
+}

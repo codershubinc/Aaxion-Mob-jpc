@@ -77,7 +77,7 @@ fun StorageHeroCard(
                 )
             )
             storageInfo.externalDevices.orEmpty().forEach { dev ->
-                val driveName = dev.device.substringAfterLast('/').ifBlank { "External Drive" }
+                val driveName = dev.displayName
                 list.add(
                     HomeStorageDriveItem(
                         title = driveName,

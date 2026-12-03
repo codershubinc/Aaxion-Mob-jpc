@@ -138,7 +138,7 @@ fun SidebarStorageDevices(
                 Spacer(modifier = Modifier.height(6.dp))
                 val targetPath = dev.mountPoint.ifBlank { "/" }
                 StorageVolumeTile(
-                    title = dev.device.substringAfterLast("/").ifBlank { "External Drive" },
+                    title = dev.displayName,
                     subtitleBadge = "USB",
                     mountPoint = dev.mountPoint,
                     icon = Icons.Rounded.Usb,

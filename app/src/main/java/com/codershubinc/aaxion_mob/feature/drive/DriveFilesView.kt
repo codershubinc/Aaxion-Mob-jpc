@@ -828,7 +828,7 @@ fun DriveFilesView(
                     // External mounted devices
                     storageInfo?.externalDevices?.forEach { dev ->
                         InsetGlassDivider(startIndent = 54.dp)
-                        val devName = dev.device.substringAfterLast("/").ifBlank { "External Device" }
+                        val devName = dev.displayName
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -257,14 +257,20 @@ fun SidebarContent(
                 onClick = { onTabSelected(3) },
                 selectedColor = accentColor
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            TabletSidebarItem(
-                icon = Icons.Default.MovieFilter,
-                label = "Watch Library",
-                isSelected = currentTab == 5,
-                onClick = { onTabSelected(5) },
-                selectedColor = AccentAmber
-            )
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val isWatchLibraryAvailable = remember(currentTab) {
+                com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryManager.isConfigured(context)
+            }
+            if (isWatchLibraryAvailable) {
+                Spacer(modifier = Modifier.height(4.dp))
+                TabletSidebarItem(
+                    icon = Icons.Default.MovieFilter,
+                    label = "Watch Library",
+                    isSelected = currentTab == 5,
+                    onClick = { onTabSelected(5) },
+                    selectedColor = AccentAmber
+                )
+            }
         }
 
         // Middle Block (Scrollable): Storage header & devices list

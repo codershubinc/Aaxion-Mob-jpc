@@ -50,6 +50,16 @@ object WatchLibraryManager {
         return prefs.getString(KEY_API_KEY, "")?.trim() ?: ""
     }
 
+    /**
+     * Returns true if the user has configured a Watch Library API key or custom server endpoint.
+     */
+    fun isConfigured(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val hasExplicitEndpoint = !prefs.getString(KEY_BASE_URL, null)?.trim().isNullOrBlank()
+        val hasApiKey = getApiKey(context).isNotBlank()
+        return hasApiKey || hasExplicitEndpoint
+    }
+
     fun setApiKey(context: Context, key: String) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString(KEY_API_KEY, key.trim()).apply()

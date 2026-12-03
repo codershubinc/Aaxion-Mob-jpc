@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuOpen
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MovieFilter
 import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -255,6 +256,14 @@ fun SidebarContent(
                 isSelected = currentTab == 3,
                 onClick = { onTabSelected(3) },
                 selectedColor = accentColor
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            TabletSidebarItem(
+                icon = Icons.Default.MovieFilter,
+                label = "Watch Library",
+                isSelected = currentTab == 5,
+                onClick = { onTabSelected(5) },
+                selectedColor = AccentAmber
             )
         }
 

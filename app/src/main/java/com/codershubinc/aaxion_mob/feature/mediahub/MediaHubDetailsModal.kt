@@ -1,7 +1,8 @@
 package com.codershubinc.aaxion_mob.feature.mediahub
 
-import android.content.Intent
-import android.net.Uri
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,50 +14,53 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
-import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
+import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 
 /**
- * Compact Obsidian Glass expanding detail card floating above the grid cards.
- * Sized to the content it needs and dismissed on external touch or cross button.
+ * Full-bleed glassmorphic popup modal matching the expanded card style:
+ * 20dp rounded corners, warm amber glow border, 1.04x spring-scaled poster,
+ * 78% gradient scrim, and frosted tag chips.
  */
 @Composable
-fun MediaHubExpandedDetailCard(
+fun MediaHubDetailsModal(
     entry: WatchLibraryMediaEntry,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val isTablet = configuration.screenWidthDp >= 600
-    val typeColor = if (entry.mediaType == DirectoryMediaType.SERIES) AccentViolet else AccentAmber
+    val isSeries = entry.mediaType == DirectoryMediaType.SERIES
 
     val posterSource = remember(entry.posterUrl) {
         if (entry.hasPoster) {
@@ -64,49 +68,71 @@ fun MediaHubExpandedDetailCard(
         } else null
     }
 
-    val cardShape = RoundedCornerShape(20.dp)
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
 
-    Surface(
-        modifier = modifier
-            .widthIn(min = 280.dp, max = if (isTablet) 420.dp else 350.dp)
-            .heightIn(max = 500.dp)
-            .clip(cardShape)
-            .border(1.dp, typeColor.copy(alpha = 0.45f), cardShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {} // Consume taps inside card
-            ),
-        color = Color(0xF50C1018),
-        shadowElevation = 20.dp,
-        shape = cardShape
+    val modalScale by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0.90f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "modal_scale"
+    )
+    val posterScale by animateFloatAsState(
+        targetValue = if (appeared) 1.04f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "modal_poster_scale"
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
     ) {
-        Column(
+        SyncDialogWindow(clearDimBehind = true)
+
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            // Header: Poster + Title + Badges + Cross Button
-            Row(
+            val cardShape = RoundedCornerShape(20.dp)
+            Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(typeColor.copy(alpha = 0.16f), Color.Transparent)
-                        )
-                    )
-                    .padding(14.dp),
-                verticalAlignment = Alignment.Top
+                    .widthIn(min = 290.dp, max = if (isTablet) 440.dp else 360.dp)
+                    .fillMaxWidth(0.90f)
+                    .heightIn(min = 430.dp, max = 560.dp)
+                    .graphicsLayer {
+                        scaleX = modalScale
+                        scaleY = modalScale
+                    }
+                    .clip(cardShape)
+                    .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f), cardShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
+                color = Color(0xFF131722),
+                shadowElevation = 24.dp,
+                shape = cardShape
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(74.dp)
-                        .height(110.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Surface2)
-                        .border(0.8.dp, typeColor.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // 1. Full-Bleed Artwork scaled subtly (1.04x)
                     if (posterSource != null) {
                         AsyncImage(
                             model = ImageRequest.Builder(context)
@@ -114,277 +140,218 @@ fun MediaHubExpandedDetailCard(
                                 .diskCachePolicy(CachePolicy.ENABLED)
                                 .memoryCachePolicy(CachePolicy.ENABLED)
                                 .crossfade(true)
-                                .size(280)
+                                .size(480)
                                 .build(),
                             contentDescription = entry.title,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    scaleX = posterScale
+                                    scaleY = posterScale
+                                },
                             contentScale = ContentScale.Crop
                         )
                     } else {
                         Icon(
-                            imageVector = if (entry.mediaType == DirectoryMediaType.SERIES) Icons.Default.LiveTv else Icons.Default.Movie,
+                            imageVector = if (isSeries) Icons.Default.LiveTv else Icons.Default.Movie,
                             contentDescription = null,
-                            tint = typeColor,
-                            modifier = Modifier.size(30.dp)
+                            tint = Color.White.copy(alpha = 0.22f),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .align(Alignment.Center)
                         )
                     }
-                }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                    // 2. Top-Left Close (✕) Button (10dp inset)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(12.dp)
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
+                    // 3. Top-Right Type Badge (12dp inset)
+                    val badgeShape = RoundedCornerShape(6.dp)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp)
+                            .clip(badgeShape)
+                            .then(
+                                if (isSeries) {
+                                    Modifier.background(Color(0xFFF59E0B))
+                                } else {
+                                    Modifier
+                                        .background(Color.Black.copy(alpha = 0.72f))
+                                        .border(0.8.dp, Color.White.copy(alpha = 0.22f), badgeShape)
+                                }
+                            )
+                            .padding(horizontal = 8.dp, vertical = 3.5.dp)
                     ) {
                         Text(
-                            text = entry.title,
-                            color = TextPrimary,
-                            fontSize = 15.5.sp,
+                            text = if (isSeries) "SERIES" else "MOVIE",
+                            color = if (isSeries) Color.Black else Color.White,
+                            fontSize = 10.sp,
                             fontFamily = ModernSans,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .border(0.6.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                                .clickable(onClick = onDismiss),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(5.dp))
-
-                    val metaLine = buildString {
-                        append(if (entry.mediaType == DirectoryMediaType.SERIES) "SERIES" else "MOVIE")
-                        if (entry.year.isNotBlank()) append(" • ${entry.year}")
-                        if (entry.runtime.isNotBlank() && !entry.runtime.equals("N/A", ignoreCase = true)) {
-                            append(" • ${entry.runtime}")
-                        }
-                    }
-                    Text(
-                        text = metaLine,
-                        color = typeColor,
-                        fontSize = 10.5.sp,
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(7.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (entry.rating != null && entry.rating > 0.0) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFFFD700).copy(alpha = 0.16f))
-                                    .border(0.6.dp, Color(0xFFFFD700).copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "★ %.1f".format(entry.rating),
-                                    color = Color(0xFFFFD700),
-                                    fontSize = 10.sp,
-                                    fontFamily = JetBrainsMono,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        if (entry.formattedStatus.isNotBlank()) {
-                            val statusColor = when {
-                                entry.status.equals("completed", ignoreCase = true) -> AccentEmerald
-                                entry.status.equals("watching", ignoreCase = true) -> AccentPrimary
-                                else -> TextSecondary
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(statusColor.copy(alpha = 0.16f))
-                                    .border(0.6.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = entry.formattedStatus,
-                                    color = statusColor,
-                                    fontSize = 10.sp,
-                                    fontFamily = ModernSans,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-
-                    if (entry.mediaType == DirectoryMediaType.SERIES && (entry.season != null || entry.episode != null)) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        val progText = buildString {
-                            append("Progress: ")
-                            entry.season?.let { append("S%02d".format(it)) }
-                            entry.episode?.let { append("E%02d".format(it)) }
-                            if (entry.totalSeasons != null) append(" • ${entry.totalSeasons} Seasons")
-                        }
-                        Text(
-                            text = progText,
-                            color = TextSecondary,
-                            fontSize = 10.5.sp,
-                            fontFamily = JetBrainsMono
+                            letterSpacing = 0.4.sp
                         )
                     }
-                }
-            }
 
-            // Genres row
-            if (entry.genres.isNotEmpty()) {
-                InsetGlassDivider(startIndent = 14.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    entry.genres.forEach { genre ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(CornerRadiusPill))
-                                .background(Surface2)
-                                .border(0.6.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = genre,
-                                color = TextSecondary,
-                                fontSize = 10.sp,
-                                fontFamily = ModernSans
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Overview / Synopsis
-            if (entry.overview.isNotBlank() && !entry.overview.equals("N/A", ignoreCase = true)) {
-                InsetGlassDivider(startIndent = 14.dp)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        text = "SYNOPSIS",
-                        color = typeColor,
-                        fontSize = 9.5.sp,
-                        fontFamily = ModernSans,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = entry.overview,
-                        color = TextSecondary,
-                        fontSize = 11.5.sp,
-                        fontFamily = ModernSans,
-                        lineHeight = 16.sp
-                    )
-                }
-            }
-
-            // Metadata & Dates Footer
-            InsetGlassDivider(startIndent = 14.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (entry.director.isNotBlank()) {
-                    DetailMetaLine(label = "Director", value = entry.director)
-                }
-                if (entry.network.isNotBlank()) {
-                    DetailMetaLine(label = "Network", value = entry.network)
-                }
-                if (entry.updatedAt.isNotBlank()) {
-                    DetailMetaLine(label = "Last Modified", value = entry.updatedAt.take(19).replace("T", " "))
-                }
-                if (entry.createdAt.isNotBlank()) {
-                    DetailMetaLine(label = "Added", value = entry.createdAt.take(19).replace("T", " "))
-                }
-                if (entry.imdbId.isNotBlank()) {
-                    Row(
+                    // 4. Bottom Dark Frosted Scrim (~78% height, transparent to #080A0F)
+                    Box(
                         modifier = Modifier
+                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .clickable {
-                                try {
-                                    val url = "https://www.imdb.com/title/${entry.imdbId}/"
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .fillMaxHeight(0.78f)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color(0xBF080A0F),
+                                        Color(0xF2080A0F),
+                                        Color(0xFF080A0F)
                                     )
-                                } catch (_: Exception) {
-                                    AaxionToast.error("Unable to open IMDb")
+                                )
+                            )
+                    )
+
+                    // 5. Revealed Content Overlay (14dp inset)
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Amber metadata row
+                        val metaText = buildString {
+                            if (isSeries) {
+                                if (entry.season != null) append("S${entry.season}")
+                                if (entry.episode != null) {
+                                    if (isNotEmpty()) append(" • ")
+                                    val epStr = "E%02d".format(entry.episode)
+                                    if (entry.totalEpisodes != null) append("$epStr/${entry.totalEpisodes}") else append(epStr)
+                                }
+                                if (isEmpty()) {
+                                    if (entry.year.isNotBlank()) append(entry.year) else append("Series")
+                                }
+                            } else {
+                                append(entry.year.ifBlank { "Movie" })
+                            }
+                        }
+                        val hasRating = entry.rating != null && entry.rating > 0.0
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFBBF24))
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = metaText,
+                                color = Color(0xFFFBBF24),
+                                fontSize = 11.5.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            if (hasRating) {
+                                Text(
+                                    text = " • ★ %.1f".format(entry.rating),
+                                    color = Color(0xFFCBD5E1),
+                                    fontSize = 11.5.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        // Full untruncated title
+                        Text(
+                            text = entry.title,
+                            style = TextStyle(
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 22.sp,
+                                shadow = Shadow(
+                                    color = Color.Black.copy(alpha = 0.85f),
+                                    offset = Offset(0f, 1.5f),
+                                    blurRadius = 4f
+                                )
+                            )
+                        )
+
+                        // Concise 2-3 line synopsis
+                        if (entry.overview.isNotBlank() && !entry.overview.equals("N/A", ignoreCase = true)) {
+                            Text(
+                                text = entry.overview,
+                                color = Color(0xFFCBD5E1),
+                                fontSize = 12.sp,
+                                fontFamily = ModernSans,
+                                lineHeight = 17.sp,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        // Small dark frosted genre / runtime tag chips
+                        val tags = buildList {
+                            if (entry.runtime.isNotBlank() && !entry.runtime.equals("N/A", ignoreCase = true)) {
+                                add(entry.runtime)
+                            }
+                            addAll(entry.genres.take(4))
+                        }
+                        if (tags.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                tags.forEach { tag ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color.Black.copy(alpha = 0.55f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = tag,
+                                            color = Color(0xFFE2E8F0),
+                                            fontSize = 10.5.sp,
+                                            fontFamily = ModernSans
+                                        )
+                                    }
                                 }
                             }
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "IMDb: ${entry.imdbId}",
-                            color = AccentAmber,
-                            fontSize = 11.sp,
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Open IMDb", color = TextSecondary, fontSize = 10.5.sp)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = "Open IMDb",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(12.dp)
-                            )
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DetailMetaLine(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = label,
-            color = TextTertiary,
-            fontSize = 10.5.sp,
-            fontFamily = ModernSans
-        )
-        Text(
-            text = value,
-            color = TextSecondary,
-            fontSize = 10.5.sp,
-            fontFamily = JetBrainsMono
-        )
     }
 }

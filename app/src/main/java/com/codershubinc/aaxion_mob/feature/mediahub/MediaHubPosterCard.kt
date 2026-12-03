@@ -36,11 +36,10 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
-import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 
 /**
- * Full-bleed glassmorphic 2:3 poster card for the Watch Library grid.
+ * Full-bleed 2:3 glassmorphic poster card for the Watch Library grid.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -76,7 +75,6 @@ fun MediaHubPosterCard(
                 }
             )
     ) {
-        // 1. Full-Bleed Artwork
         if (posterSource != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
@@ -101,7 +99,6 @@ fun MediaHubPosterCard(
             )
         }
 
-        // 2. Top Overlays (10dp padding from edges)
         if (isWatched) {
             Box(
                 modifier = Modifier
@@ -116,7 +113,7 @@ fun MediaHubPosterCard(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = "Watched",
-                    tint = AccentEmerald,
+                    tint = Color(0xFF34D399),
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -149,7 +146,6 @@ fun MediaHubPosterCard(
             )
         }
 
-        // 3. Bottom Frosted Scrim & Text Overlay (bottom 58% fade to #080A0F)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -173,10 +169,20 @@ fun MediaHubPosterCard(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val primaryMeta = when {
-                isSeries && entry.season != null -> "Season ${entry.season}"
-                entry.year.isNotBlank() -> entry.year
-                else -> if (isSeries) "Series" else "Movie"
+            val metaText = buildString {
+                if (isSeries) {
+                    if (entry.season != null) append("S${entry.season}")
+                    if (entry.episode != null) {
+                        if (isNotEmpty()) append(" • ")
+                        val epStr = "E%02d".format(entry.episode)
+                        if (entry.totalEpisodes != null) append("$epStr/${entry.totalEpisodes}") else append(epStr)
+                    }
+                    if (isEmpty()) {
+                        if (entry.year.isNotBlank()) append(entry.year) else append("Series")
+                    }
+                } else {
+                    append(entry.year.ifBlank { "Movie" })
+                }
             }
             val hasRating = entry.rating != null && entry.rating > 0.0
 
@@ -192,7 +198,7 @@ fun MediaHubPosterCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = primaryMeta,
+                    text = metaText,
                     color = Color(0xFFFBBF24),
                     fontSize = 11.sp,
                     fontFamily = ModernSans,

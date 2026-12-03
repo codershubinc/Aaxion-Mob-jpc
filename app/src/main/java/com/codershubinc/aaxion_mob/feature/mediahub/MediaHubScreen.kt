@@ -1,21 +1,10 @@
 package com.codershubinc.aaxion_mob.feature.mediahub
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -47,8 +36,10 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryManager
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryResult
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
+import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.CloudLoadingIcon
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
@@ -84,9 +75,6 @@ fun MediaHubScreen(
     val gridState = rememberLazyGridState()
     val hasMore = !reachedEnd && allEntries.size < totalCount
 
-    BackHandler(enabled = selectedEntryForDetails != null) {
-        selectedEntryForDetails = null
-    }
     BackHandler(enabled = selectedEntryForDetails == null, onBack = onBack)
 
     LaunchedEffect(refreshTrigger, selectedSort) {
@@ -434,15 +422,19 @@ fun MediaHubScreen(
                 }
             }
             else -> {
+                val gridSpacing = if (isTablet) 16.dp else 14.dp
                 LazyVerticalGrid(
                     state = gridState,
-                    columns = if (isTablet) GridCells.Adaptive(minSize = 156.dp) else GridCells.Fixed(2),
+                    columns = if (isTablet) GridCells.Adaptive(minSize = 168.dp) else GridCells.Fixed(2),
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 104.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                    verticalArrangement = Arrangement.spacedBy(gridSpacing)
                 ) {
-                    items(displayedEntries, key = { "${it.mediaType}:${it.id}:${it.title}" }) { entry ->
+                    items(
+                        items = displayedEntries,
+                        key = { "${it.mediaType}:${it.id}:${it.title}" }
+                    ) { entry ->
                         MediaHubPosterCard(
                             entry = entry,
                             onClick = { selectedEntryForDetails = entry }
@@ -482,45 +474,11 @@ fun MediaHubScreen(
         }
         }
 
-        // Translucent scrim to dismiss expanded card on external touch / unfocus
-        AnimatedVisibility(
-            visible = selectedEntryForDetails != null,
-            enter = fadeIn(tween(160)),
-            exit = fadeOut(tween(150))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.58f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { selectedEntryForDetails = null }
-                    )
+        selectedEntryForDetails?.let { entry ->
+            MediaHubDetailsModal(
+                entry = entry,
+                onDismiss = { selectedEntryForDetails = null }
             )
-        }
-
-        // Smooth animated expanding detail card floating above the other cards
-        AnimatedVisibility(
-            visible = selectedEntryForDetails != null,
-            enter = fadeIn(tween(180)) + scaleIn(
-                initialScale = 0.86f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            ) + expandVertically(expandFrom = Alignment.CenterVertically),
-            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.88f) + shrinkVertically(shrinkTowards = Alignment.CenterVertically),
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 20.dp)
-        ) {
-            selectedEntryForDetails?.let { entry ->
-                MediaHubExpandedDetailCard(
-                    entry = entry,
-                    onDismiss = { selectedEntryForDetails = null }
-                )
-            }
         }
     }
 }

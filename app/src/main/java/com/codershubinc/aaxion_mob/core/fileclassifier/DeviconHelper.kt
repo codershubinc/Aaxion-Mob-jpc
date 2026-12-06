@@ -60,8 +60,8 @@ object DeviconHelper {
             ext == "dockerfile" || lowerName == "dockerfile" || lowerName == "containerfile" || lowerName == ".dockerignore" -> "docker/docker-original.svg"
             // Git
             lowerName.startsWith(".git") -> "git/git-original.svg"
-            // Shell & Make
-            ext in setOf("sh", "bash", "zsh") || lowerName in setOf("makefile", "gnumakefile", ".bashrc", ".zshrc", ".profile") -> "bash/bash-original.svg"
+            // Make & Shell dotfiles
+            lowerName in setOf("makefile", "gnumakefile", ".bashrc", ".zshrc", ".profile") -> "bash/bash-original.svg"
             // YAML
             ext in setOf("yaml", "yml") -> "yaml/yaml-original.svg"
             // SQL

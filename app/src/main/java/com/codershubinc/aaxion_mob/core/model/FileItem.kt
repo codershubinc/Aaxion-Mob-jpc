@@ -56,7 +56,7 @@ data class FileItem(
             "copying", "notice", "patents", "todo", "version"
         )
         val CODE_FILENAMES = setOf(
-            "makefile", "gnumakefile", "dockerfile", "containerfile", "gemfile",
+            "makefile", "gnumakefile", "dockerfile", "containerfile", "modelfile", "gemfile",
             "procfile", "vagrantfile", "rakefile", "brewfile", "cmakelists.txt"
         )
 

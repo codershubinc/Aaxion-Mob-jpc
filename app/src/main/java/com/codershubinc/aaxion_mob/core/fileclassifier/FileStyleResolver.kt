@@ -25,14 +25,15 @@ private val FONT_EXTS = setOf("ttf", "otf", "woff", "woff2")
 private val SPREADSHEET_EXTS = setOf("xls", "xlsx", "csv", "tsv", "ods")
 private val PRESENTATION_EXTS = setOf("ppt", "pptx", "odp", "key")
 private val WORD_EXTS = setOf("doc", "docx", "odt")
-private val TEXT_EXTS = setOf("txt", "md", "rtf", "log", "conf", "cfg", "ini")
+private val TEXT_EXTS = setOf("txt", "md", "rtf", "conf", "cfg", "ini")
+private val SHELL_EXTS = setOf("sh", "bash", "zsh", "fish")
 private val CODE_EXTS = setOf(
     "json", "js", "ts", "jsx", "tsx", "go", "rs", "py", "java", "kt", "kts",
-    "cpp", "c", "h", "hpp", "cs", "html", "htm", "css", "scss", "sh", "bash", "zsh",
+    "cpp", "c", "h", "hpp", "cs", "html", "htm", "css", "scss",
     "yaml", "yml", "xml", "sql", "php", "rb", "swift", "dart", "lua", "toml", "env"
 )
 private val KNOWN_CODE_FILENAMES = setOf(
-    "makefile", "gnumakefile", "dockerfile", "containerfile", "gemfile",
+    "makefile", "gnumakefile", "dockerfile", "containerfile", "modelfile", "gemfile",
     "procfile", "vagrantfile", "rakefile", "brewfile", "cmakelists.txt"
 )
 private val KNOWN_DOC_FILENAMES = setOf(
@@ -355,6 +356,57 @@ fun computeFileStyle(
                 tint = pptTint,
                 containerBrush = brushForTint(pptTint),
                 badgeText = ext.uppercase().take(4)
+            )
+        }
+
+        // Shell scripts — high-contrast terminal emerald/mint palette
+        ext in SHELL_EXTS -> {
+            val shellIcon = when (iconPack) {
+                IconPackTheme.MINIMAL_ROUNDED -> Icons.Rounded.Terminal
+                IconPackTheme.OUTLINE -> Icons.Outlined.Terminal
+                IconPackTheme.SYSTEM_FILLED -> Icons.Filled.Terminal
+                IconPackTheme.CYBER_NEON -> Icons.Default.Terminal
+            }
+            val shellTint = Color(0xFF34D399)
+            FileVisualStyle(
+                icon = shellIcon,
+                tint = shellTint,
+                containerBrush = brushForTint(shellTint),
+                badgeText = ext.uppercase().take(4)
+            )
+        }
+
+        // Log files — distinct warm amber/gold accent (separate from .txt)
+        ext == "log" -> {
+            val logIcon = when (iconPack) {
+                IconPackTheme.MINIMAL_ROUNDED -> Icons.Rounded.ReceiptLong
+                IconPackTheme.OUTLINE -> Icons.Outlined.ReceiptLong
+                IconPackTheme.SYSTEM_FILLED -> Icons.Filled.ReceiptLong
+                IconPackTheme.CYBER_NEON -> Icons.Default.Terminal
+            }
+            val logTint = Color(0xFFF59E0B)
+            FileVisualStyle(
+                icon = logIcon,
+                tint = logTint,
+                containerBrush = brushForTint(logTint),
+                badgeText = "LOG"
+            )
+        }
+
+        // Diagnostic heap dumps
+        ext == "hprof" -> {
+            val diagIcon = when (iconPack) {
+                IconPackTheme.MINIMAL_ROUNDED -> Icons.Rounded.BugReport
+                IconPackTheme.OUTLINE -> Icons.Outlined.BugReport
+                IconPackTheme.SYSTEM_FILLED -> Icons.Filled.BugReport
+                IconPackTheme.CYBER_NEON -> Icons.Default.BugReport
+            }
+            val diagTint = Color(0xFFFB7185)
+            FileVisualStyle(
+                icon = diagIcon,
+                tint = diagTint,
+                containerBrush = brushForTint(diagTint),
+                badgeText = "HEAP"
             )
         }
 

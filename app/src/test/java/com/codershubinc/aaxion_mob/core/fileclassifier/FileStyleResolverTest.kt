@@ -85,4 +85,62 @@ class FileStyleResolverTest {
         org.junit.Assert.assertEquals(htmlStyle.icon, htmStyle.icon)
         org.junit.Assert.assertEquals(htmlStyle.tint, htmStyle.tint)
     }
+
+    @Test
+    fun testShellScriptsUseHighContrastTerminalTint() {
+        for (ext in listOf("sh", "bash", "zsh", "fish")) {
+            val file = FileItem(
+                name = "deploy.$ext",
+                isDir = false,
+                size = 512L,
+                path = "/scripts/deploy.$ext",
+                rawPath = "/scripts/deploy.$ext"
+            )
+            val style = computeFileStyle(file, accentColor, iconPack)
+            org.junit.Assert.assertEquals(Color(0xFF34D399), style.tint)
+            assertNull("Shell script should use high-contrast vector icon instead of dark bash SVG", style.deviconUrl)
+            org.junit.Assert.assertEquals(ext.uppercase().take(4), style.badgeText)
+        }
+    }
+
+    @Test
+    fun testLogAndTxtHaveDistinctStyles() {
+        val logFile = FileItem(
+            name = "java_error_in_studio.log",
+            isDir = false,
+            size = 4096L,
+            path = "/logs/java_error_in_studio.log",
+            rawPath = "/logs/java_error_in_studio.log"
+        )
+        val txtFile = FileItem(
+            name = "notes.txt",
+            isDir = false,
+            size = 1024L,
+            path = "/docs/notes.txt",
+            rawPath = "/docs/notes.txt"
+        )
+
+        val logStyle = computeFileStyle(logFile, accentColor, iconPack)
+        val txtStyle = computeFileStyle(txtFile, accentColor, iconPack)
+
+        org.junit.Assert.assertNotEquals("LOG and TXT should use distinct tints", txtStyle.tint, logStyle.tint)
+        org.junit.Assert.assertNotEquals("LOG and TXT should use distinct icons", txtStyle.icon, logStyle.icon)
+        org.junit.Assert.assertEquals("LOG", logStyle.badgeText)
+        org.junit.Assert.assertEquals("TXT", txtStyle.badgeText)
+    }
+
+    @Test
+    fun testExtensionlessDeveloperFilesGetNonGenericStyle() {
+        for (name in listOf("Modelfile", "Dockerfile", "Makefile", "Vagrantfile")) {
+            val file = FileItem(
+                name = name,
+                isDir = false,
+                size = 1024L,
+                path = "/project/$name",
+                rawPath = "/project/$name"
+            )
+            val style = computeFileStyle(file, accentColor, iconPack)
+            org.junit.Assert.assertNotEquals("$name should not fall back to generic FILE badge", "FILE", style.badgeText)
+        }
+    }
 }

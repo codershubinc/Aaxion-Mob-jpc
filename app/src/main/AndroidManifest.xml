@@ -57,7 +57,7 @@
             android:foregroundServiceType="dataSync" />
 
         <receiver
-            android:name=".core.media.MediaActionReceiver"
+            android:name=".core.media.mediasession.MediaActionReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.codershubinc.aaxion_mob.ACTION_PLAY_PAUSE" />

@@ -457,7 +457,7 @@ class VlcPlayerStateManager(
         )
 
         try {
-            com.codershubinc.aaxion_mob.core.media.AaxionMediaSessionManager.getInstance(context).updateForMedia(
+            com.codershubinc.aaxion_mob.core.media.mediasession.AaxionMediaSessionManager.getInstance(context).updateForMedia(
                 title = curated.title,
                 subtitle = curated.subtitle,
                 album = curated.album,
@@ -1013,7 +1013,7 @@ class VlcPlayerStateManager(
         vlcManager.unregisterInAppController(this)
         vlcManager.dismissInAppPlayer()
         try {
-            com.codershubinc.aaxion_mob.core.media.AaxionMediaSessionManager.getInstance(context).clear()
+            com.codershubinc.aaxion_mob.core.media.mediasession.AaxionMediaSessionManager.getInstance(context).clear()
         } catch (_: Exception) {}
         scope.cancel()
         handler.release()

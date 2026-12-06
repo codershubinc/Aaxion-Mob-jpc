@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob.feature.drive
+package com.codershubinc.aaxion_mob.feature.drive.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing

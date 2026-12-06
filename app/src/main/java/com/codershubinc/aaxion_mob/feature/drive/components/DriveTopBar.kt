@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob.feature.drive
+package com.codershubinc.aaxion_mob.feature.drive.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -27,6 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.data.TokenManager
+import com.codershubinc.aaxion_mob.feature.drive.FileCategory
+import com.codershubinc.aaxion_mob.feature.drive.FileViewModel
+import com.codershubinc.aaxion_mob.feature.drive.SortField
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
 import java.util.Locale

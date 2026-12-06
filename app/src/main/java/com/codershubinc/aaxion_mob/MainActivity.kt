@@ -518,7 +518,7 @@ fun AppNavigation(
 
     sharedUris?.let { uris ->
         if (uris.isNotEmpty() && isLoggedIn) {
-            com.codershubinc.aaxion_mob.feature.drive.ShareUploadDialog(
+            com.codershubinc.aaxion_mob.feature.drive.modals.ShareUploadDialog(
                 sharedUris = uris,
                 serverUri = activeServerUri,
                 token = activeAccessToken ?: "",

@@ -71,6 +71,8 @@ import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.core.update.AppReleaseInfo
 import com.codershubinc.aaxion_mob.core.update.AppUpdateManager
 import com.codershubinc.aaxion_mob.core.update.UpdateCheckResult
+import com.codershubinc.aaxion_mob.feature.drive.components.MobileUploadStatus
+import com.codershubinc.aaxion_mob.feature.drive.components.Sidebar
 import com.codershubinc.aaxion_mob.feature.settings.AboutScreen
 import com.codershubinc.aaxion_mob.feature.settings.SettingsScreen
 import com.codershubinc.aaxion_mob.feature.settings.UpdateAvailableDialog

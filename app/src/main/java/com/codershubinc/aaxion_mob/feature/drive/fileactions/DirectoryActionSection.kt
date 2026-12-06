@@ -146,5 +146,13 @@ fun DirectoryActionSection(
             isSeriesDefault = currentExplicitType == DirectoryMediaType.SERIES,
             onOmdbUpdated = { onOmdbUpdated(it) }
         )
+
+        InsetGlassDivider(startIndent = 56.dp)
+        WatchLibrarySubmenu(
+            file = file,
+            cachedOmdb = cachedOmdb,
+            parsedMedia = parsedMedia,
+            isSeriesDefault = currentExplicitType == DirectoryMediaType.SERIES
+        )
     }
 }

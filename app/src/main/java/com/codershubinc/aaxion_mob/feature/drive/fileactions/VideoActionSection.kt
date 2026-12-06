@@ -178,4 +178,12 @@ fun VideoActionSection(
         isSeriesDefault = isSeries,
         onOmdbUpdated = onOmdbUpdated
     )
+
+    InsetGlassDivider(startIndent = 56.dp)
+    WatchLibrarySubmenu(
+        file = file,
+        cachedOmdb = cachedOmdb,
+        parsedMedia = parsedMedia,
+        isSeriesDefault = isSeries
+    )
 }

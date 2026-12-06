@@ -43,6 +43,7 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaEntry
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans

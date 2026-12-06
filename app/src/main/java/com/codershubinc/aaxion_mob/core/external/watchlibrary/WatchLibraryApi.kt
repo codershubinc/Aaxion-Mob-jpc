@@ -1,9 +1,7 @@
-package com.codershubinc.aaxion_mob.feature.mediahub
+package com.codershubinc.aaxion_mob.core.external.watchlibrary
 
 import android.content.Context
 import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
-import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryManager
-import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryResult
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.google.gson.JsonArray

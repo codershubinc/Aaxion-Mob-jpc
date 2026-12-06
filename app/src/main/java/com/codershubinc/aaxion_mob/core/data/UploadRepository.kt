@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob.core.upload
+package com.codershubinc.aaxion_mob.core.data
 
 import android.content.Context
 import android.net.Uri
@@ -7,6 +7,7 @@ import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.codershubinc.aaxion_mob.core.network.CountingRequestBody
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.NetworkManager
+import com.codershubinc.aaxion_mob.core.upload.UploadTask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull

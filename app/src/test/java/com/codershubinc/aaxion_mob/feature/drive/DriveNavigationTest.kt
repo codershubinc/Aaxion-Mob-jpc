@@ -134,4 +134,43 @@ class DriveNavigationTest {
         assertEquals("/", currentPath)
         assertFalse(DrivePathHelper.canNavigateUp(currentPath))
     }
+
+    @Test
+    fun testBuildBreadcrumbSegmentsCollapsesExternalMountPrefixes() {
+        val runMediaSegments = DrivePathHelper.buildBreadcrumbSegments("/run/media/swap/HDD/Movies/Action")
+        assertEquals(3, runMediaSegments.size)
+        assertEquals("HDD", runMediaSegments[0].name)
+        assertEquals("/run/media/swap/HDD", runMediaSegments[0].fullPath)
+        assertTrue(runMediaSegments[0].isRoot)
+        assertTrue(runMediaSegments[0].isExternal)
+        assertEquals("Movies", runMediaSegments[1].name)
+        assertEquals("/run/media/swap/HDD/Movies", runMediaSegments[1].fullPath)
+        assertFalse(runMediaSegments[1].isRoot)
+        assertEquals("Action", runMediaSegments[2].name)
+        assertEquals("/run/media/swap/HDD/Movies/Action", runMediaSegments[2].fullPath)
+
+        val mediaSegments = DrivePathHelper.buildBreadcrumbSegments("/media/swap/USB_DRIVE/Series")
+        assertEquals(2, mediaSegments.size)
+        assertEquals("USB_DRIVE", mediaSegments[0].name)
+        assertEquals("/media/swap/USB_DRIVE", mediaSegments[0].fullPath)
+        assertTrue(mediaSegments[0].isRoot)
+        assertTrue(mediaSegments[0].isExternal)
+        assertEquals("Series", mediaSegments[1].name)
+        assertEquals("/media/swap/USB_DRIVE/Series", mediaSegments[1].fullPath)
+
+        val mntSegments = DrivePathHelper.buildBreadcrumbSegments("/mnt/Backup")
+        assertEquals(1, mntSegments.size)
+        assertEquals("Backup", mntSegments[0].name)
+        assertEquals("/mnt/Backup", mntSegments[0].fullPath)
+        assertTrue(mntSegments[0].isRoot)
+        assertTrue(mntSegments[0].isExternal)
+
+        val standardSegments = DrivePathHelper.buildBreadcrumbSegments("/Movies/2024")
+        assertEquals(3, standardSegments.size)
+        assertEquals("Root", standardSegments[0].name)
+        assertEquals("/", standardSegments[0].fullPath)
+        assertFalse(standardSegments[0].isExternal)
+        assertEquals("Movies", standardSegments[1].name)
+        assertEquals("/Movies", standardSegments[1].fullPath)
+    }
 }

@@ -245,7 +245,7 @@ private fun StorageVolumeTile(
                 }
                 Text(
                     text = mountPoint,
-                    color = TextTertiary,
+                    color = TextSecondary,
                     fontSize = 9.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -298,7 +298,7 @@ private fun StorageVolumeTile(
             )
             Text(
                 text = "${IntentUtils.formatFileSize(freeBytes)} free",
-                color = TextTertiary,
+                color = TextSecondary,
                 fontSize = 9.5.sp
             )
         }

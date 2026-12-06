@@ -25,15 +25,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.codershubinc.aaxion_mob.feature.drive.util.DrivePathHelper
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
-
-data class BreadcrumbSegment(
-    val name: String,
-    val fullPath: String,
-    val isRoot: Boolean = false,
-    val isExternal: Boolean = false
-)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -50,38 +44,7 @@ fun InteractiveBreadcrumbs(
     var customPathInput by remember { mutableStateOf("") }
 
     val segments = remember(currentPath) {
-        val list = mutableListOf<BreadcrumbSegment>()
-        val isExt = currentPath.startsWith("/media") ||
-                currentPath.startsWith("/mnt") ||
-                currentPath.startsWith("/run/media") ||
-                currentPath.startsWith("/storage") ||
-                currentPath.contains("/external")
-
-        // Root segment
-        list.add(
-            BreadcrumbSegment(
-                name = if (isExt) "External" else "Root",
-                fullPath = "/",
-                isRoot = true,
-                isExternal = isExt
-            )
-        )
-
-        // Split non-empty path parts
-        val parts = currentPath.split("/").filter { it.isNotEmpty() }
-        var acc = ""
-        for (i in parts.indices) {
-            acc += "/${parts[i]}"
-            list.add(
-                BreadcrumbSegment(
-                    name = parts[i],
-                    fullPath = acc,
-                    isRoot = false,
-                    isExternal = isExt
-                )
-            )
-        }
-        list
+        DrivePathHelper.buildBreadcrumbSegments(currentPath)
     }
 
     val scrollState = rememberScrollState()

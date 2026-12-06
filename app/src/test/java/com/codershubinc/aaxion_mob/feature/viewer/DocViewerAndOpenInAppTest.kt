@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob
+package com.codershubinc.aaxion_mob.feature.viewer
 
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.util.FileOpenHelper

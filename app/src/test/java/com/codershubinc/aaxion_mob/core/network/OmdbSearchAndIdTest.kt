@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob
+package com.codershubinc.aaxion_mob.core.network
 
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
 import org.junit.Assert.assertEquals

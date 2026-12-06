@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob
+package com.codershubinc.aaxion_mob.core.external.watchlibrary
 
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryItem
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaStatus

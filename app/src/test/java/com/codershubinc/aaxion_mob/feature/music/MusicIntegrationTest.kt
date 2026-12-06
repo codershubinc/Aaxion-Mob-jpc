@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob
+package com.codershubinc.aaxion_mob.feature.music
 
 import com.codershubinc.aaxion_mob.core.model.AddTrackResponse
 import com.codershubinc.aaxion_mob.core.model.MusicTrack

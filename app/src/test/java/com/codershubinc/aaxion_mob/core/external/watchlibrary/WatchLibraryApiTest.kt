@@ -1,9 +1,9 @@
-package com.codershubinc.aaxion_mob
+package com.codershubinc.aaxion_mob.core.external.watchlibrary
 
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
-import com.codershubinc.aaxion_mob.feature.mediahub.MediaHubFilter
-import com.codershubinc.aaxion_mob.feature.mediahub.MediaHubSort
-import com.codershubinc.aaxion_mob.feature.mediahub.WatchLibraryApi
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.MediaHubFilter
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.MediaHubSort
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

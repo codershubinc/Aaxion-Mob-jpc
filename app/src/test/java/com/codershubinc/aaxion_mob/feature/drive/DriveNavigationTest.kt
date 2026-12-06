@@ -1,6 +1,6 @@
-package com.codershubinc.aaxion_mob
+package com.codershubinc.aaxion_mob.feature.drive
 
-import com.codershubinc.aaxion_mob.feature.drive.DrivePathHelper
+import com.codershubinc.aaxion_mob.feature.drive.util.DrivePathHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob
+package com.codershubinc.aaxion_mob.core.media
 
 import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
 import org.junit.Assert.assertEquals

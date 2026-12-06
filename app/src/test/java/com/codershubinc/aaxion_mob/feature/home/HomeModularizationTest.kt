@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob
+package com.codershubinc.aaxion_mob.feature.home
 
 import com.codershubinc.aaxion_mob.core.media.RecentMediaItem
 import com.codershubinc.aaxion_mob.feature.home.components.RecentMediaFilter

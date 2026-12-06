@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob
+package com.codershubinc.aaxion_mob.core.fileclassifier
 
 import androidx.compose.ui.graphics.Color
 import com.codershubinc.aaxion_mob.core.model.FileItem

@@ -1,11 +1,11 @@
-package com.codershubinc.aaxion_mob
+package com.codershubinc.aaxion_mob.core.upload
 
 import android.net.Uri
+import com.codershubinc.aaxion_mob.core.data.UploadStepResult
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.codershubinc.aaxion_mob.core.network.CountingRequestBody
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.upload.UploadStatus
-import com.codershubinc.aaxion_mob.core.upload.UploadStepResult
 import com.codershubinc.aaxion_mob.core.upload.UploadTask
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals

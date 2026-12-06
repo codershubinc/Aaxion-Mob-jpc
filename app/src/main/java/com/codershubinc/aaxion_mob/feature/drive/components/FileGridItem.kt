@@ -51,6 +51,7 @@ fun FileGridItem(
     onLongClick: (() -> Unit)? = null,
     isSelected: Boolean = false,
     isSelectionMode: Boolean = false,
+    isMediaPosterGrid: Boolean = false,
     dirTypesMap: Map<String, com.codershubinc.aaxion_mob.core.media.DirectoryMediaType>? = null,
     omdbMap: Map<String, com.codershubinc.aaxion_mob.core.data.OmdbMediaItem>? = null
 ) {
@@ -114,6 +115,8 @@ fun FileGridItem(
 
     val hasOmdbPoster = isEligibleForPoster && omdbItem != null && omdbItem.hasPoster
     val seasonBadge = if (isEligibleForPoster) parsedMedia?.seasonEpisodeBadge else null
+    val ratingText = omdbItem?.rating?.trim().orEmpty()
+    val hasValidRating = ratingText.isNotEmpty() && !ratingText.equals("N/A", ignoreCase = true)
 
     val accentColor = LocalAccentColor.current
     val selectionBg = if (isSelected) accentColor.copy(alpha = 0.16f) else Color.Transparent
@@ -144,34 +147,50 @@ fun FileGridItem(
                 )
                 .padding(horizontal = 4.dp, vertical = 6.dp)
         ) {
-        if (hasOmdbPoster) {
-            // High-resolution OMDB 2:3 Movie / Series Poster Card
+        if (isEligibleForPoster) {
+            // High-resolution OMDB 2:3 Movie / Series Poster Card (with styled fallback cover)
+            val posterSource = remember(omdbItem?.posterUrl, hasOmdbPoster) {
+                if (hasOmdbPoster) {
+                    com.codershubinc.aaxion_mob.core.data.PosterCacheManager.getInstance(context)
+                        .resolvePosterSource(omdbItem?.posterUrl)
+                } else {
+                    null
+                }
+            }
+            var posterLoadFailed by remember(posterSource) { mutableStateOf(false) }
+
             Box(
                 modifier = Modifier
                     .width(68.dp)
-                    .height(98.dp)
+                    .aspectRatio(2f / 3f)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF0E0E14))
                     .border(0.75.dp, GlassHairline, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                val posterSource = remember(omdbItem?.posterUrl) {
-                    com.codershubinc.aaxion_mob.core.data.PosterCacheManager.getInstance(context)
-                        .resolvePosterSource(omdbItem?.posterUrl)
+                if (hasOmdbPoster && posterSource != null && !posterLoadFailed) {
+                    AsyncImage(
+                        model = coil.request.ImageRequest.Builder(context)
+                            .data(posterSource)
+                            .crossfade(true)
+                            .size(240)
+                            .build(),
+                        contentDescription = omdbItem?.title ?: file.name,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        onError = { posterLoadFailed = true },
+                        onSuccess = { posterLoadFailed = false }
+                    )
+                } else {
+                    PosterPlaceholderCover(
+                        title = parsedMedia?.cleanTitle?.takeIf { it.isNotBlank() } ?: file.displayName(24),
+                        isSeries = parsedMedia?.isSeries == true,
+                        tint = fileStyle.tint
+                    )
                 }
-                AsyncImage(
-                    model = coil.request.ImageRequest.Builder(context)
-                        .data(posterSource)
-                        .crossfade(true)
-                        .size(240)
-                        .build(),
-                    contentDescription = omdbItem!!.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
 
-                // Rating Badge (Top End)
-                if (omdbItem.rating.isNotBlank() && omdbItem.rating != "N/A") {
+                // Rating Badge (Top End) — only when valid non-empty rating is present
+                if (hasValidRating) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -181,7 +200,7 @@ fun FileGridItem(
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
-                            text = "★ ${omdbItem.rating}",
+                            text = "★ $ratingText",
                             color = Color(0xFFFFD700),
                             fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold
@@ -211,10 +230,17 @@ fun FileGridItem(
                 }
             }
         } else {
+            val usePosterFolderRatio = file.isDir && isMediaPosterGrid
+            val tileModifier = if (usePosterFolderRatio) {
+                Modifier
+                    .width(68.dp)
+                    .aspectRatio(2f / 3f)
+            } else {
+                Modifier.size(64.dp)
+            }
             // Translucent obsidian glass tile with specular border and soft radial glow
             Box(
-                modifier = Modifier
-                    .size(64.dp)
+                modifier = tileModifier
                     .clip(RoundedCornerShape(12.dp))
                     .background(GlassSurfaceLow)
                     .border(1.dp, AaxionBorder, RoundedCornerShape(12.dp))
@@ -268,14 +294,33 @@ fun FileGridItem(
                 } else if (file.isDir && designatedType != com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE) {
                     val isMovie = designatedType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES
                     val badgeColor = if (isMovie) StreamerOrange else StreamerPurple
+                    if (usePosterFolderRatio) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(4.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(badgeColor.copy(alpha = 0.22f))
+                                .border(0.5.dp, badgeColor.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = if (isMovie) "MOVIES" else "SERIES",
+                                color = badgeColor,
+                                fontSize = 7.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.3.sp
+                            )
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(2.dp)
+                            .padding(if (usePosterFolderRatio) 4.dp else 2.dp)
                             .size(18.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .clip(CircleShape)
                             .background(badgeColor)
-                            .border(1.2.dp, Color.Black, androidx.compose.foundation.shape.CircleShape),
+                            .border(1.2.dp, Color.Black, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -291,20 +336,21 @@ fun FileGridItem(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Title and season/episode info with minimal three dots next to name
-        val displayTitle = if (hasOmdbPoster) {
-            parsedMedia?.getCompactGridTitle(omdbItem?.title) ?: omdbItem!!.title
+        // Title and season/episode info — keep non-poster filenames on 1 line with MiddleEllipsis
+        val displayTitle = if (isEligibleForPoster) {
+            parsedMedia?.getCompactGridTitle(omdbItem?.title) ?: omdbItem?.title?.takeIf { it.isNotBlank() } ?: file.displayName(30)
         } else {
-            file.displayName(30)
+            file.name
         }
         Text(
             text = displayTitle,
             color = TextPrimary,
             fontSize = 11.sp,
-            fontWeight = if (hasOmdbPoster) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (isEligibleForPoster) FontWeight.SemiBold else FontWeight.Normal,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = if (isEligibleForPoster) 2 else 1,
+            softWrap = isEligibleForPoster,
+            overflow = if (isEligibleForPoster) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -330,7 +376,7 @@ fun FileGridItem(
             )
         }
 
-        if (file.isDir && designatedType != com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE) {
+        if (file.isDir && !isMediaPosterGrid && designatedType != com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE) {
             val isMovie = designatedType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES
             val badgeColor = if (isMovie) StreamerOrange else StreamerPurple
             Spacer(modifier = Modifier.height(2.dp))
@@ -386,5 +432,55 @@ if (showActionModal) {
                 onClick()
             }
         )
+    }
+}
+
+/**
+ * Styled 2:3 glass/gradient fallback cover rendered when a media item has no poster URL
+ * or when image loading fails.
+ */
+@Composable
+private fun PosterPlaceholderCover(
+    title: String,
+    isSeries: Boolean,
+    tint: Color
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        tint.copy(alpha = 0.20f),
+                        Color(0xFF131520),
+                        Color(0xFF0A0C12)
+                    )
+                )
+            )
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = if (isSeries) Icons.Default.Tv else Icons.Default.Movie,
+                contentDescription = null,
+                tint = tint.copy(alpha = 0.65f),
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = title,
+                color = TextSecondary.copy(alpha = 0.85f),
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 10.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

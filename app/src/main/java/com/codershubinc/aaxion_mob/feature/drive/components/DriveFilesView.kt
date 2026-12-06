@@ -328,12 +328,15 @@ fun DriveFilesView(
                         contentType = { if (it.isDir) "dir" else if (it.isImage) "image" else "file" }
                     ) { file ->
                         val isSelected = selectedFiles.any { it.rawPath == file.rawPath }
+                        val isMediaPosterGrid = currentDirType != com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE ||
+                            viewModel.filteredFiles.any { it.isVideo }
                         FileGridItem(
                             file = file,
                             baseUrl = serverUri,
                             token = token,
                             isSelected = isSelected,
                             isSelectionMode = isSelectionMode.value,
+                            isMediaPosterGrid = isMediaPosterGrid,
                             dirTypesMap = dirTypesMap,
                             omdbMap = omdbMap,
                             onClick = {

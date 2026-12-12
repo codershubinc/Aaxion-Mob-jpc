@@ -5,13 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,7 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -247,24 +247,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applySystemBars() {
-        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-        insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-
-        var hideTypes = 0
-        var showTypes = 0
-        if (isStatusBarHiddenCached) {
-            hideTypes = hideTypes or WindowInsetsCompat.Type.statusBars()
-        } else {
-            showTypes = showTypes or WindowInsetsCompat.Type.statusBars()
-        }
-        if (isNavBarHiddenCached) {
-            hideTypes = hideTypes or WindowInsetsCompat.Type.navigationBars()
-        } else {
-            showTypes = showTypes or WindowInsetsCompat.Type.navigationBars()
-        }
-
-        if (hideTypes != 0) insetsController.hide(hideTypes)
-        if (showTypes != 0) insetsController.show(showTypes)
+        com.codershubinc.aaxion_mob.ui.designsystem.applyConfiguredSystemBars(
+            window = window,
+            hideStatusBar = isStatusBarHiddenCached,
+            hideNavBar = isNavBarHiddenCached
+        )
     }
 
     override fun onResume() {
@@ -275,7 +262,10 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(applicationContext).setLauncher(null)
-        com.codershubinc.aaxion_mob.core.media.MediaPlayerManager.getInstance(applicationContext).release()
+        if (!isChangingConfigurations) {
+            com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(applicationContext).release()
+            com.codershubinc.aaxion_mob.core.media.MediaPlayerManager.getInstance(applicationContext).release()
+        }
     }
 }
 
@@ -575,11 +565,13 @@ fun AaxionSplashScreen() {
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.CloudQueue,
-                    contentDescription = null,
-                    tint = accentColor.copy(alpha = alpha),
-                    modifier = Modifier.size(38.dp)
+                Image(
+                    painter = painterResource(id = R.drawable.aaxion_logo),
+                    contentDescription = "Aaxion",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(14.dp))
                 )
             }
 

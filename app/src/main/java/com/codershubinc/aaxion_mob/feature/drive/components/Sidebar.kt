@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_mob.feature.drive.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +50,9 @@ import com.codershubinc.aaxion_mob.ui.theme.*
 import com.codershubinc.aaxion_mob.feature.storage.SidebarStorageDevices
 import androidx.core.net.toUri
 
+import com.codershubinc.aaxion_mob.ui.designsystem.AaxionDynamicBrandWordmark
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
+import com.codershubinc.aaxion_mob.ui.designsystem.resolveAaxionPageBranding
 
 /**
  * Navigation item used inside the sidebar with squircle icon and specular border
@@ -139,7 +143,7 @@ fun SidebarContent(
         modifier = modifier
             .statusBarsPadding()
             .navigationBarsPadding()
-            .width(260.dp)
+            .width(232.dp)
             .fillMaxHeight()
             .clip(sidebarShape)
             .background(GlassBrushes.glassSurface())
@@ -157,6 +161,9 @@ fun SidebarContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                val pageBranding = remember(currentTab, accentColor) {
+                    resolveAaxionPageBranding(currentTab = currentTab, accentColor = accentColor)
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -165,19 +172,26 @@ fun SidebarContent(
                         .clickable { onNavigateToConnectionManager() }
                         .padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.aaxion_logo),
-                        contentDescription = "Aaxion logo",
-                        modifier = Modifier.size(42.dp)
-                    )
+                    Crossfade(
+                        targetState = pageBranding.iconRes,
+                        label = "sidebar_brand_icon"
+                    ) { iconRes ->
+                        Image(
+                            painter = painterResource(id = iconRes),
+                            contentDescription = "Aaxion logo",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text(
-                            text = "AAXION",
-                            color = TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 1.2.sp
+                        AaxionDynamicBrandWordmark(
+                            suffix = pageBranding.suffix,
+                            suffixColor = pageBranding.suffixColor,
+                            primaryFontSize = 14.sp,
+                            suffixFontSize = 13.5.sp
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {

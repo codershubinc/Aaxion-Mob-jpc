@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.core.data.OmdbMediaItem
 import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
 import com.codershubinc.aaxion_mob.core.data.VideoPlaybackMeta
@@ -266,15 +269,28 @@ fun RecentMediaGlassCard(
                             ),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Icon(
-                            imageVector = if (item.isVideo) Icons.Default.Movie else Icons.Default.MusicNote,
-                            contentDescription = null,
-                            tint = mediaTint.copy(alpha = 0.30f),
-                            modifier = Modifier
-                                .padding(start = 20.dp)
-                                .size(44.dp)
-                                .blur(2.dp)
-                        )
+                        if (item.isVideo) {
+                            Icon(
+                                imageVector = Icons.Default.Movie,
+                                contentDescription = null,
+                                tint = mediaTint.copy(alpha = 0.30f),
+                                modifier = Modifier
+                                    .padding(start = 20.dp)
+                                    .size(44.dp)
+                                    .blur(2.dp)
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(id = R.drawable.aaxion_music_logo),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .padding(start = 18.dp)
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .graphicsLayer { alpha = 0.72f }
+                            )
+                        }
                     }
                 }
             }

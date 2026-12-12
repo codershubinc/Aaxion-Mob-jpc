@@ -79,11 +79,14 @@ import com.codershubinc.aaxion_mob.feature.settings.UpdateAvailableDialog
 import com.codershubinc.aaxion_mob.feature.music.MusicView
 import com.codershubinc.aaxion_mob.feature.home.HomeScreen
 import com.codershubinc.aaxion_mob.feature.mediahub.MediaHubScreen
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.feature.storage.StorageAndHubView
 import com.codershubinc.aaxion_mob.feature.storage.StorageInfoTile
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionCard
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -106,8 +109,8 @@ fun AaxionDriveScreen(
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
     val screenWidth = configuration.screenWidthDp
-    val isMobile = screenWidth < 768
-    val isDesktop = screenWidth > 1024
+    val isMobile = screenWidth < 600
+    val isDesktop = screenWidth >= 840
     val isTablet = !isMobile && !isDesktop
 
     val tokenManager = remember { TokenManager.getInstance(context) }
@@ -134,7 +137,14 @@ fun AaxionDriveScreen(
     }
 
     val playerManager = remember { MediaPlayerManager.getInstance(context) }
-    val playerState by playerManager.state.collectAsState()
+    val musicHandler = remember { MusicPlayerHandler.getInstance(context) }
+    val isVideoVisible by remember(playerManager) {
+        playerManager.state.map { it.isVisible }.distinctUntilChanged()
+    }.collectAsState(initial = false)
+    val isMusicVisible by remember(musicHandler) {
+        musicHandler.state.map { it.isVisible }.distinctUntilChanged()
+    }.collectAsState(initial = false)
+    val isPlayerVisible = isVideoVisible || isMusicVisible
 
     // Live server ping and latency managed centrally by NetworkManager
     val networkManager = remember(context) { NetworkManager.getInstance(context) }
@@ -202,7 +212,7 @@ fun AaxionDriveScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .navigationBarsPadding()
-                        .padding(start = if (isDesktop && isSidebarVisible) 268.dp else 0.dp)
+                        .padding(start = if (isDesktop && isSidebarVisible) 236.dp else 0.dp)
                 ) {
                     when (currentTab) {
                         0 -> HomeScreen(
@@ -244,7 +254,8 @@ fun AaxionDriveScreen(
                             tokenManager = tokenManager,
                             isSidebarVisible = isSidebarVisible,
                             onToggleSidebar = { isSidebarVisible = !isSidebarVisible },
-                            isTablet = true
+                            isTablet = true,
+                            isServerOnline = isServerOnline
                         )
                         3 -> StorageAndHubView(
                             serverUri = activeServerUri,
@@ -328,7 +339,7 @@ fun AaxionDriveScreen(
                         ) {
                             val tabs = listOf(
                                 Triple("Home", Icons.Default.Home, 0),
-                                Triple("Drive", Icons.Default.CloudQueue, 1),
+                                Triple("My Drive", Icons.Default.Folder, 1),
                                 Triple("Music", Icons.Default.Headphones, 2),
                                 Triple("Storage", Icons.Default.Storage, 3),
                                 Triple("Settings", Icons.Default.Settings, 4)
@@ -386,17 +397,29 @@ fun AaxionDriveScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = title,
-                                            tint = if (isSelected) tabColor else TextTertiary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                        if (index == 2) {
+                                            Image(
+                                                painter = androidx.compose.ui.res.painterResource(id = R.drawable.aaxion_music_logo),
+                                                contentDescription = title,
+                                                modifier = Modifier
+                                                    .size(21.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .graphicsLayer { alpha = if (isSelected) 1f else 0.72f }
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = title,
+                                                tint = if (isSelected) tabColor else TextTertiary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = title,
                                             color = if (isSelected) tabColor else TextTertiary,
                                             fontSize = 10.sp,
+                                            maxLines = 1,
                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                     }
@@ -451,7 +474,8 @@ fun AaxionDriveScreen(
                             tokenManager = tokenManager,
                             isSidebarVisible = isSidebarVisible,
                             onToggleSidebar = { isSidebarVisible = !isSidebarVisible },
-                            isTablet = false
+                            isTablet = false,
+                            isServerOnline = isServerOnline
                         )
                         3 -> StorageAndHubView(
                             serverUri = activeServerUri,
@@ -540,7 +564,7 @@ fun AaxionDriveScreen(
             MobileUploadStatus(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = if (playerState.isVisible) 142.dp else if (isMobile) 82.dp else 16.dp)
+                    .padding(bottom = if (isPlayerVisible) 142.dp else if (isMobile) 82.dp else 16.dp)
             )
         }
 

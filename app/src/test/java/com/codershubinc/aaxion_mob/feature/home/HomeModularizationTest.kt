@@ -1,8 +1,16 @@
 package com.codershubinc.aaxion_mob.feature.home
 
+import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.core.media.RecentMediaItem
+import com.codershubinc.aaxion_mob.core.media.SavedAudioQueueSession
+import com.codershubinc.aaxion_mob.core.media.SavedAudioQueueTrack
 import com.codershubinc.aaxion_mob.feature.home.components.RecentMediaFilter
+import com.codershubinc.aaxion_mob.feature.home.components.buildContinueMusicStats
+import com.codershubinc.aaxion_mob.ui.designsystem.resolveAaxionPageBranding
+import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_mob.ui.theme.AccentPrimary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -95,6 +103,7 @@ class HomeModularizationTest {
             assertTrue(componentNames.contains("StorageHeroCard.kt"))
             assertTrue(componentNames.contains("BentoWorkspaceGrid.kt"))
             assertTrue(componentNames.contains("ContinuePlayingSection.kt"))
+            assertTrue(componentNames.contains("ContinueMusicCard.kt"))
             assertTrue(componentNames.contains("RecentMediaGlassCard.kt"))
         }
     }
@@ -142,5 +151,63 @@ class HomeModularizationTest {
         assertEquals("/media/backup", ext2.mountPoint)
         assertEquals("sdb1", ext2.device.substringAfterLast('/'))
         assertEquals("NTFS", ext2.filesystemType.uppercase())
+    }
+
+    @Test
+    fun testContinueMusicStatsFormatting() {
+        val tracks = listOf(
+            SavedAudioQueueTrack(
+                id = 1L,
+                title = "Midnight City (Official Video)",
+                artist = "M83",
+                album = "Hurry Up",
+                durationMs = 240_000L,
+                rawPath = "/music/midnight.flac"
+            ),
+            SavedAudioQueueTrack(
+                id = 2L,
+                title = "Solar Waves",
+                artist = "Neon Pulse",
+                album = "",
+                durationMs = 180_000L,
+                rawPath = "/music/solar.mp3"
+            )
+        )
+        val session = SavedAudioQueueSession(
+            queueLabel = "Music Library Queue",
+            currentIndex = 0,
+            positionMs = 120_000L,
+            durationMs = 240_000L,
+            isShuffled = false,
+            items = tracks
+        )
+
+        val stats = buildContinueMusicStats(session, isActivelyPlaying = false)
+        assertEquals("Midnight City", stats.songTitle)
+        assertEquals("M83 • Hurry Up", stats.subtitleLine)
+        assertEquals("02:00 / 04:00 • 50% • 7m queue", stats.statsLine)
+        assertEquals("TRACK 1 OF 2", stats.queueBadgeText)
+        assertEquals(0.5f, stats.progressFraction, 0.001f)
+    }
+
+    @Test
+    fun testResolveAaxionPageBrandingCoversAllTabs() {
+        val home = resolveAaxionPageBranding(currentTab = 0, accentColor = AccentPrimary)
+        assertNull(home.suffix)
+        assertEquals(R.drawable.aaxion_logo, home.iconRes)
+
+        val drive = resolveAaxionPageBranding(currentTab = 1, accentColor = AccentPrimary)
+        assertEquals("drive", drive.suffix)
+        assertEquals(R.drawable.aaxion_logo, drive.iconRes)
+
+        val music = resolveAaxionPageBranding(currentTab = 2, accentColor = AccentPrimary)
+        assertEquals("music", music.suffix)
+        assertEquals(R.drawable.aaxion_music_logo, music.iconRes)
+        assertEquals(AccentEmerald, music.suffixColor)
+
+        assertEquals("hub", resolveAaxionPageBranding(currentTab = 3, accentColor = AccentPrimary).suffix)
+        assertEquals("prefs", resolveAaxionPageBranding(currentTab = 4, accentColor = AccentPrimary).suffix)
+        assertEquals("watch", resolveAaxionPageBranding(currentTab = 5, accentColor = AccentPrimary).suffix)
+        assertEquals("about", resolveAaxionPageBranding(currentTab = 6, accentColor = AccentPrimary).suffix)
     }
 }

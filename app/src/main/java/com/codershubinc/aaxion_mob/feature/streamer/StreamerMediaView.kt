@@ -1,5 +1,6 @@
 package com.codershubinc.aaxion_mob.feature.streamer
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -13,17 +14,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionCard
 import com.codershubinc.aaxion_mob.ui.theme.*
 import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
 import com.codershubinc.aaxion_mob.feature.drive.FileViewModel
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 
 @Composable
 fun StreamerMediaView(
@@ -123,13 +128,23 @@ fun StreamerMediaView(
                         backgroundColor = AaxionCardBg,
                         borderColor = if (isVideo) StreamerOrange.copy(alpha = 0.3f) else StreamerGreen.copy(alpha = 0.3f),
                         onClick = {
-                            MediaPlayerManager.getInstance(context).play(
-                                file = media,
-                                streamUrl = streamUrl,
-                                token = token,
-                                baseUrl = serverUri,
-                                siblingFiles = viewModel.files
-                            )
+                            if (media.isVideo) {
+                                MediaPlayerManager.getInstance(context).play(
+                                    file = media,
+                                    streamUrl = streamUrl,
+                                    token = token,
+                                    baseUrl = serverUri,
+                                    siblingFiles = viewModel.files
+                                )
+                            } else {
+                                MusicPlayerHandler.getInstance(context).playAudioFile(
+                                    file = media,
+                                    streamUrl = streamUrl,
+                                    token = token,
+                                    baseUrl = serverUri,
+                                    siblingFiles = viewModel.files
+                                )
+                            }
                         }
                     ) {
                         Column {
@@ -141,12 +156,23 @@ fun StreamerMediaView(
                                     .background(if (isVideo) StreamerOrange.copy(alpha = 0.12f) else StreamerGreen.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = if (isVideo) Icons.Default.PlayCircleOutline else Icons.Default.MusicNote,
-                                    contentDescription = null,
-                                    tint = if (isVideo) StreamerOrange else StreamerGreen,
-                                    modifier = Modifier.size(36.dp)
-                                )
+                                if (isVideo) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayCircleOutline,
+                                        contentDescription = null,
+                                        tint = StreamerOrange,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                } else {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.aaxion_music_logo),
+                                        contentDescription = media.name,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .size(if (isTablet) 58.dp else 48.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(

@@ -56,103 +56,106 @@ fun DirectoryActionSection(
         DirectoryMediaType.NONE -> Icons.Default.FolderOpen
     }
 
-    // 1. Primary Action: Open Directory
-    InsetGlassDivider(startIndent = 14.dp)
-    ModalActionItem(
-        icon = Icons.Default.FolderOpen,
-        title = "Open Directory",
-        subtitle = "Browse contents of this folder",
-        accentColor = AccentPrimary,
-        onClick = onOpen
-    )
+    // Card 1: Open Directory & Folder Media Designation
+    ActionSectionCard {
+        ModalActionItem(
+            icon = Icons.Default.FolderOpen,
+            title = "Open Directory",
+            subtitle = "Browse contents of this folder",
+            accentColor = AccentPrimary,
+            isPrimaryHighlight = true,
+            onClick = onOpen
+        )
 
-    // 2. Media Designation Action
-    InsetGlassDivider(startIndent = 56.dp)
-    ModalActionItem(
-        icon = currentTypeIcon,
-        title = "Mark Current Folder as",
-        subtitle = "Currently: $currentTypeLabel • Tap to choose",
-        accentColor = currentTypeAccent,
-        onClick = {
-            isMarkSubmenuOpen = !isMarkSubmenuOpen
-        },
-        trailingContent = {
-            Icon(
-                imageVector = if (isMarkSubmenuOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                contentDescription = if (isMarkSubmenuOpen) "Collapse Submenu" else "Expand Submenu",
-                tint = TextSecondary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    )
+        ActionCardDivider(startIndent = 56.dp)
+        ModalActionItem(
+            icon = currentTypeIcon,
+            title = "Mark Current Folder as",
+            subtitle = "Currently: $currentTypeLabel • Tap to choose",
+            accentColor = if (currentExplicitType == DirectoryMediaType.NONE) ActionNeutralIconTint else currentTypeAccent,
+            onClick = {
+                isMarkSubmenuOpen = !isMarkSubmenuOpen
+            },
+            trailingContent = {
+                Icon(
+                    imageVector = if (isMarkSubmenuOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = if (isMarkSubmenuOpen) "Collapse Submenu" else "Expand Submenu",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        )
 
-    AnimatedVisibility(
-        visible = isMarkSubmenuOpen,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Surface2.copy(alpha = 0.5f))
+        AnimatedVisibility(
+            visible = isMarkSubmenuOpen,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
         ) {
-            InsetGlassDivider(startIndent = 28.dp)
-            ModalSubmenuChoiceItem(
-                icon = Icons.Default.LiveTv,
-                title = "TV Series",
-                subtitle = "Auto-fetch posters & metadata for series & seasons",
-                isSelected = currentExplicitType == DirectoryMediaType.SERIES,
-                accentColor = AccentViolet,
-                onClick = {
-                    dirManager.setDirectoryType(file.rawPath, DirectoryMediaType.SERIES)
-                    AaxionToast.show(context, "Marked as TV Series")
-                }
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Surface2.copy(alpha = 0.5f))
+            ) {
+                ActionCardDivider(startIndent = 28.dp)
+                ModalSubmenuChoiceItem(
+                    icon = Icons.Default.LiveTv,
+                    title = "TV Series",
+                    subtitle = "Auto-fetch posters & metadata for series & seasons",
+                    isSelected = currentExplicitType == DirectoryMediaType.SERIES,
+                    accentColor = AccentViolet,
+                    onClick = {
+                        dirManager.setDirectoryType(file.rawPath, DirectoryMediaType.SERIES)
+                        AaxionToast.show(context, "Marked as TV Series")
+                    }
+                )
 
-            InsetGlassDivider(startIndent = 28.dp)
-            ModalSubmenuChoiceItem(
-                icon = Icons.Default.Movie,
-                title = "Movies",
-                subtitle = "Auto-fetch posters & ratings for movie files",
-                isSelected = currentExplicitType == DirectoryMediaType.MOVIES,
-                accentColor = AccentAmber,
-                onClick = {
-                    dirManager.setDirectoryType(file.rawPath, DirectoryMediaType.MOVIES)
-                    AaxionToast.show(context, "Marked as Movies")
-                }
-            )
+                ActionCardDivider(startIndent = 28.dp)
+                ModalSubmenuChoiceItem(
+                    icon = Icons.Default.Movie,
+                    title = "Movies",
+                    subtitle = "Auto-fetch posters & ratings for movie files",
+                    isSelected = currentExplicitType == DirectoryMediaType.MOVIES,
+                    accentColor = AccentAmber,
+                    onClick = {
+                        dirManager.setDirectoryType(file.rawPath, DirectoryMediaType.MOVIES)
+                        AaxionToast.show(context, "Marked as Movies")
+                    }
+                )
 
-            InsetGlassDivider(startIndent = 28.dp)
-            ModalSubmenuChoiceItem(
-                icon = Icons.Default.FolderOpen,
-                title = "None (Standard Folder)",
-                subtitle = "Revert to standard folder browsing",
-                isSelected = currentExplicitType == DirectoryMediaType.NONE,
-                accentColor = TextPrimary,
-                onClick = {
-                    dirManager.setDirectoryType(file.rawPath, DirectoryMediaType.NONE)
-                    AaxionToast.show(context, "Media designation cleared")
-                }
-            )
+                ActionCardDivider(startIndent = 28.dp)
+                ModalSubmenuChoiceItem(
+                    icon = Icons.Default.FolderOpen,
+                    title = "None (Standard Folder)",
+                    subtitle = "Revert to standard folder browsing",
+                    isSelected = currentExplicitType == DirectoryMediaType.NONE,
+                    accentColor = TextPrimary,
+                    onClick = {
+                        dirManager.setDirectoryType(file.rawPath, DirectoryMediaType.NONE)
+                        AaxionToast.show(context, "Media designation cleared")
+                    }
+                )
+            }
         }
     }
 
     if (onOmdbUpdated != null) {
-        InsetGlassDivider(startIndent = 56.dp)
-        ImdbMetadataSubmenu(
-            file = file,
-            cachedOmdb = cachedOmdb,
-            parsedMedia = parsedMedia,
-            isSeriesDefault = currentExplicitType == DirectoryMediaType.SERIES,
-            onOmdbUpdated = { onOmdbUpdated(it) }
-        )
+        // Card 2: Metadata & Watch Library
+        ActionSectionCard {
+            ImdbMetadataSubmenu(
+                file = file,
+                cachedOmdb = cachedOmdb,
+                parsedMedia = parsedMedia,
+                isSeriesDefault = currentExplicitType == DirectoryMediaType.SERIES,
+                onOmdbUpdated = { onOmdbUpdated(it) }
+            )
 
-        InsetGlassDivider(startIndent = 56.dp)
-        WatchLibrarySubmenu(
-            file = file,
-            cachedOmdb = cachedOmdb,
-            parsedMedia = parsedMedia,
-            isSeriesDefault = currentExplicitType == DirectoryMediaType.SERIES
-        )
+            ActionCardDivider(startIndent = 56.dp)
+            WatchLibrarySubmenu(
+                file = file,
+                cachedOmdb = cachedOmdb,
+                parsedMedia = parsedMedia,
+                isSeriesDefault = currentExplicitType == DirectoryMediaType.SERIES
+            )
+        }
     }
 }

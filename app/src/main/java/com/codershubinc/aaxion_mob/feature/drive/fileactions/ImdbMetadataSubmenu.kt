@@ -80,7 +80,7 @@ fun ImdbMetadataSubmenu(
         } else {
             "Auto-detect, custom query, or enter IMDb ID (tt...)"
         },
-        accentColor = AccentAmber,
+        accentColor = ActionNeutralIconTint,
         onClick = { isExpanded = !isExpanded },
         trailingContent = {
             Icon(

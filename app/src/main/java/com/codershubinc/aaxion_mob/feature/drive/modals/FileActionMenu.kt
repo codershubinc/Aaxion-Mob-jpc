@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.DropdownMenuItem
 import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -83,7 +84,7 @@ fun FileActionMenu(
                 },
                 onClick = {
                     onDismissRequest()
-                    MediaPlayerManager.getInstance(context).play(file, streamUrl, token = token, baseUrl = baseUrl)
+                    MusicPlayerHandler.getInstance(context).playAudioFile(file, streamUrl, token = token, baseUrl = baseUrl)
                 }
             )
 
@@ -196,7 +197,7 @@ fun FileActionMenu(
                 },
                 onClick = {
                     onDismissRequest()
-                    MediaPlayerManager.getInstance(context).play(file, streamUrl, token = token, baseUrl = baseUrl)
+                    MusicPlayerHandler.getInstance(context).playAudioFile(file, streamUrl, token = token, baseUrl = baseUrl)
                 }
             )
 

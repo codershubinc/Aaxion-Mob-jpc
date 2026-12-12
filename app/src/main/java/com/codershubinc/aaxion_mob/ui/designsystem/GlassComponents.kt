@@ -459,6 +459,7 @@ fun GlassModalBottomSheet(
         shape = topShape,
         dragHandle = null,
         content = {
+            SyncDialogWindow(preserveWindowFlags = true)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

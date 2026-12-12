@@ -65,14 +65,16 @@ fun DocumentActionSection(
         )
     }
 
-    InsetGlassDivider(startIndent = 14.dp)
-    ModalActionItem(
-        icon = icon,
-        title = title,
-        subtitle = subtitle,
-        accentColor = tint,
-        onClick = onOpen
-    )
+    ActionSectionCard {
+        ModalActionItem(
+            icon = icon,
+            title = title,
+            subtitle = subtitle,
+            accentColor = tint,
+            isPrimaryHighlight = viewerType != FileViewerType.NONE,
+            onClick = onOpen
+        )
+    }
 }
 
 private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

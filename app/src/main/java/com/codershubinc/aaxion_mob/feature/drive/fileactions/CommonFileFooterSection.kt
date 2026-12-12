@@ -28,56 +28,57 @@ fun CommonFileFooterSection(
 ) {
     val context = LocalContext.current
 
-    if (!file.isDir) {
-        // 1. Download File Action
-        InsetGlassDivider(startIndent = 56.dp)
-        ModalActionItem(
-            icon = Icons.Default.Download,
-            title = "Download File",
-            subtitle = "Save a copy directly to your device",
-            accentColor = AccentPrimary,
-            onClick = {
-                onDismiss()
-                IntentUtils.launchDownloadIntent(
-                    context = context,
-                    downloadUrl = downloadUrl,
-                    fileName = file.name,
-                    token = token
-                )
-            }
-        )
+    // Card 3: File & Links
+    ActionSectionCard {
+        if (!file.isDir) {
+            ModalActionItem(
+                icon = Icons.Default.Download,
+                title = "Download File",
+                subtitle = "Save a copy directly to your device",
+                accentColor = ActionNeutralIconTint,
+                onClick = {
+                    onDismiss()
+                    IntentUtils.launchDownloadIntent(
+                        context = context,
+                        downloadUrl = downloadUrl,
+                        fileName = file.name,
+                        token = token
+                    )
+                }
+            )
 
-        // 2. Copy Stream URL Action
-        InsetGlassDivider(startIndent = 56.dp)
+            ActionCardDivider(startIndent = 56.dp)
+            ModalActionItem(
+                icon = Icons.Default.ContentCopy,
+                title = "Copy Stream URL",
+                subtitle = "Copy active authenticated stream link to clipboard",
+                accentColor = ActionNeutralIconTint,
+                onClick = {
+                    onDismiss()
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val clip = ClipData.newPlainText("Stream URL", streamUrl)
+                    clipboard.setPrimaryClip(clip)
+                    AaxionToast.show(context, "Stream link copied to clipboard")
+                }
+            )
+
+            ActionCardDivider(startIndent = 56.dp)
+        }
+
+        // Copy Server Path Action (For all files and directories)
         ModalActionItem(
-            icon = Icons.Default.ContentCopy,
-            title = "Copy Stream URL",
-            subtitle = "Copy active authenticated stream link to clipboard",
-            accentColor = TextSecondary,
+            icon = Icons.Default.Folder,
+            title = "Copy Server Path",
+            subtitle = file.rawPath,
+            isMonospace = true,
+            accentColor = ActionNeutralIconTint,
             onClick = {
                 onDismiss()
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData.newPlainText("Stream URL", streamUrl)
+                val clip = ClipData.newPlainText("File Path", file.rawPath)
                 clipboard.setPrimaryClip(clip)
-                AaxionToast.show(context, "Stream link copied to clipboard")
+                AaxionToast.show(context, "File path copied to clipboard")
             }
         )
     }
-
-    // 3. Copy Server Path Action (For all files and directories)
-    InsetGlassDivider(startIndent = 56.dp)
-    ModalActionItem(
-        icon = Icons.Default.Folder,
-        title = "Copy Server Path",
-        subtitle = file.rawPath,
-        isMonospace = true,
-        accentColor = TextTertiary,
-        onClick = {
-            onDismiss()
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = ClipData.newPlainText("File Path", file.rawPath)
-            clipboard.setPrimaryClip(clip)
-            AaxionToast.show(context, "File path copied to clipboard")
-        }
-    )
 }

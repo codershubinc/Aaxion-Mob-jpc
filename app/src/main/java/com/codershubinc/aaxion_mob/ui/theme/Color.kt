@@ -16,6 +16,12 @@ val Surface1 = Color(0xFF0A0D12) // Cards & Primary Containers
 val Surface2 = Color(0xFF121721) // Interactive & Nested Pills
 val Surface3 = Color(0xFF121721).copy(alpha = 0.88f) // Modals, Action Sheets, Floating Nav
 val SurfaceSheetSolid = Color(0xFF0F141C) // Solid backdrop for sheets (92% opacity)
+val SurfaceModalOled = Color(0xFF0D1017) // Deep OLED modal container surface
+val MiniPlayerBg = Color(0xFF0E1014)     // Floating mini-player pill surface
+val MusicSpotlightDark = Color(0xFF121417) // Music spotlight & filter pill dark fill
+val MusicQuickCardBg = Color(0xFF0E1013)   // Quick Mix secondary dark glass card fill
+val MusicCardContainerBg = Color(0xFF0B0D10) // Track card dark hybrid container
+val MusicSplitTrayBg = Color(0xFF0C0E12)   // Dark metadata tray & split card background
 
 // Backwards compatibility surface aliases
 val GlassSurfaceLow = Surface1
@@ -34,6 +40,16 @@ val GlassHairline = Color.White.copy(alpha = 0.07f) // Subtle 1px hairline borde
 val HairlineBorder = GlassHairline
 val AaxionBorder = Color.White.copy(alpha = 0.07f)
 val AaxionBorderLight = Color.White.copy(alpha = 0.14f)
+val GlassSurfaceTint = Color.White.copy(alpha = 0.04f) // Inset glass section card fill
+val GlassTonalFill = Color.White.copy(alpha = 0.07f) // Tonal button & neutral icon badge fill
+val GlassTonalBorder = Color.White.copy(alpha = 0.10f) // Tonal button border
+val GlassDividerSubtle = Color.White.copy(alpha = 0.06f) // Subtle internal card divider
+val MusicSearchFill = Color.White.copy(alpha = 0.06f) // Music search bar translucent fill
+val MusicCardBorder = Color.White.copy(alpha = 0.08f) // Music card & inactive chip hairline
+val MusicBorderSubtle = Color.White.copy(alpha = 0.10f) // Music search & focus outline
+val MiniPlayerBorder = Color.White.copy(alpha = 0.12f) // Mini-player pill crisp outline
+val MusicTextMuted = Color.White.copy(alpha = 0.55f)
+val MusicTextSecondary = Color.White.copy(alpha = 0.60f)
 val AaxionBorderNeon = Color(0xFF3B82F6).copy(alpha = 0.35f)
 val ScrimDark = Color(0xFF000000).copy(alpha = 0.75f) // Dark scrim overlay
 
@@ -58,6 +74,7 @@ val AaxionDanger = Color(0xFFEF4444)
 
 // Text Hierarchy (Clean slate/cool gray high readability)
 val TextPrimary = Color(0xFFFFFFFF)
+val TextSlateLight = Color(0xFFCBD5E1) // Neutral metadata & utility icon tint
 val TextSecondary = Color(0xFF94A3B8)
 val TextTertiary = Color(0xFF64748B)
 val TextMuted = Color(0xFF334155)
@@ -106,6 +123,12 @@ object GlassBrushes {
         val bottomEdge = Color.White.copy(alpha = 0.04f)
         return Brush.verticalGradient(
             colors = listOf(topHighlight, bottomEdge)
+        )
+    }
+
+    fun modalTopLitBorder(): Brush {
+        return Brush.verticalGradient(
+            colors = listOf(AaxionBorderLight, Color.White.copy(alpha = 0.04f))
         )
     }
 }

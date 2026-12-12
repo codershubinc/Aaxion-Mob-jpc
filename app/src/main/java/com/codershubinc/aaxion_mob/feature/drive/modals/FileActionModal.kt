@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_mob.feature.drive.modals
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -12,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -109,11 +111,10 @@ fun FileActionModal(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = if (isTablet) 460.dp else 420.dp)
+                    .widthIn(max = 500.dp)
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .verticalScroll(rememberScrollState())
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -131,72 +132,113 @@ fun FileActionModal(
                         .background(Color.White.copy(alpha = 0.25f))
                 )
 
-                // Elevated Inset Grouped Card
-                InsetGroupedGlassCard(
-                    accentHighlight = currentAccent,
-                    backgroundColor = Color(0xFF0D1117)
-                ) {
-                    // 1. File Summary & OMDB Header
-                    FileModalHeader(
-                        file = file,
-                        baseUrl = baseUrl,
-                        token = token,
-                        cachedOmdb = cachedOmdb,
-                        parsedMedia = parsedMedia,
-                        resolvedDirType = resolvedDirType,
-                        currentExplicitType = currentExplicitType,
-                        fileStyle = fileStyle
-                    )
+                val modalShape = RoundedCornerShape(CornerRadiusModal)
+                val modalSurfaceColor = SurfaceModalOled
 
-                    // 2. Type-Specific Actions
-                    when {
-                        file.isDir -> {
-                            DirectoryActionSection(
-                                file = file,
-                                cachedOmdb = cachedOmdb,
-                                parsedMedia = parsedMedia,
-                                onOmdbUpdated = { cachedOmdb = it },
-                                onOpen = onOpen
-                            )
-                        }
-                        file.isVideo -> {
-                            VideoActionSection(
+                // Deep OLED Glassmorphic Container with top-lit gradient border and bottom scroll fade
+                Box(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .clip(modalShape)
+                        .background(modalSurfaceColor)
+                        .border(
+                            width = 1.dp,
+                            brush = GlassBrushes.modalTopLitBorder(),
+                            shape = modalShape
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 14.dp)
+                    ) {
+                        // 1. File Summary & OMDB Header
+                        FileModalHeader(
+                            file = file,
+                            baseUrl = baseUrl,
+                            token = token,
+                            cachedOmdb = cachedOmdb,
+                            parsedMedia = parsedMedia,
+                            resolvedDirType = resolvedDirType,
+                            currentExplicitType = currentExplicitType,
+                            fileStyle = fileStyle
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // 2. Type-Specific Actions
+                            when {
+                                file.isDir -> {
+                                    DirectoryActionSection(
+                                        file = file,
+                                        cachedOmdb = cachedOmdb,
+                                        parsedMedia = parsedMedia,
+                                        onOmdbUpdated = { cachedOmdb = it },
+                                        onOpen = onOpen
+                                    )
+                                }
+                                file.isVideo -> {
+                                    VideoActionSection(
+                                        file = file,
+                                        streamUrl = streamUrl,
+                                        token = token,
+                                        baseUrl = baseUrl,
+                                        cachedOmdb = cachedOmdb,
+                                        parsedMedia = parsedMedia,
+                                        resolvedDirType = resolvedDirType,
+                                        onOmdbUpdated = { cachedOmdb = it },
+                                        onOpen = onOpen,
+                                        onDismiss = onDismiss
+                                    )
+                                }
+                                file.isAudio -> {
+                                    AudioActionSection(
+                                        file = file,
+                                        streamUrl = streamUrl,
+                                        token = token,
+                                        baseUrl = baseUrl,
+                                        onDismiss = onDismiss
+                                    )
+                                }
+                                else -> {
+                                    DocumentActionSection(
+                                        file = file,
+                                        onOpen = onOpen
+                                    )
+                                }
+                            }
+
+                            // 3. Common Footer: Download, Copy Stream Link, Copy Path
+                            CommonFileFooterSection(
                                 file = file,
                                 streamUrl = streamUrl,
+                                downloadUrl = downloadUrl,
                                 token = token,
-                                baseUrl = baseUrl,
-                                cachedOmdb = cachedOmdb,
-                                parsedMedia = parsedMedia,
-                                resolvedDirType = resolvedDirType,
-                                onOmdbUpdated = { cachedOmdb = it },
-                                onOpen = onOpen,
                                 onDismiss = onDismiss
-                            )
-                        }
-                        file.isAudio -> {
-                            AudioActionSection(
-                                file = file,
-                                streamUrl = streamUrl,
-                                token = token,
-                                baseUrl = baseUrl,
-                                onDismiss = onDismiss
-                            )
-                        }
-                        else -> {
-                            DocumentActionSection(
-                                file = file,
-                                onOpen = onOpen
                             )
                         }
                     }
 
-                    // 3. Common Footer: Download, Copy Stream Link, Copy Path
-                    CommonFileFooterSection(
-                        file = file,
-                        streamUrl = streamUrl,
-                        downloadUrl = downloadUrl,
-                        token = token,
-                        onDismiss = onDismiss
+                    // Bottom 20.dp scroll fade overlay
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(20.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        modalSurfaceColor
+                                    )
+                                )
+                            )
                     )
                 }
 

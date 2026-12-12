@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -38,6 +39,49 @@ import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
 import com.codershubinc.aaxion_mob.ui.designsystem.components.FileVisualIcon
 import com.codershubinc.aaxion_mob.ui.theme.*
 
+/**
+ * Neutral slate/silver-indigo tint for utility and metadata action icons.
+ */
+val ActionNeutralIconTint = TextSlateLight
+
+/**
+ * Primary warm amber/gold accent reserved for primary playback CTA and IMDb rating badge.
+ */
+val ActionPrimaryAmber = AccentAmber
+
+/**
+ * Inset glass card container matching the OMDB SYNOPSIS card styling.
+ */
+@Composable
+fun ActionSectionCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val cardShape = RoundedCornerShape(CornerRadiusMedium)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(GlassSurfaceTint)
+            .border(1.dp, GlassHairline, cardShape),
+        content = content
+    )
+}
+
+/**
+ * Subtle internal divider between action rows inside an [ActionSectionCard].
+ */
+@Composable
+fun ActionCardDivider(startIndent: Dp = 56.dp) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = startIndent)
+            .height(0.75.dp)
+            .background(GlassDividerSubtle)
+    )
+}
+
 @Composable
 fun ModalActionItem(
     icon: ImageVector,
@@ -45,6 +89,7 @@ fun ModalActionItem(
     subtitle: String,
     accentColor: Color,
     isMonospace: Boolean = false,
+    isPrimaryHighlight: Boolean = false,
     onClick: () -> Unit,
     trailingContent: @Composable (() -> Unit)? = null
 ) {
@@ -58,9 +103,16 @@ fun ModalActionItem(
         Box(
             modifier = Modifier
                 .size(38.dp)
-                .clip(RoundedCornerShape(CornerRadiusPill))
-                .background(Surface2)
-                .border(1.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill)),
+                .clip(CircleShape)
+                .background(
+                    if (isPrimaryHighlight) accentColor.copy(alpha = 0.16f)
+                    else GlassTonalFill
+                )
+                .border(
+                    width = 1.dp,
+                    color = if (isPrimaryHighlight) accentColor.copy(alpha = 0.35f) else GlassTonalBorder,
+                    shape = CircleShape
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -114,14 +166,14 @@ fun ModalCompactPillButton(
         horizontalArrangement = Arrangement.Center,
         modifier = modifier
             .clip(shape)
-            .background(if (isPrimary) accentColor.copy(alpha = 0.20f) else Surface2)
+            .background(if (isPrimary) accentColor.copy(alpha = 0.20f) else GlassTonalFill)
             .border(
-                width = 0.75.dp,
-                color = if (isPrimary) accentColor.copy(alpha = 0.5f) else HairlineBorder,
+                width = 1.dp,
+                color = if (isPrimary) accentColor.copy(alpha = 0.50f) else GlassTonalBorder,
                 shape = shape
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         if (icon != null) {
             Icon(

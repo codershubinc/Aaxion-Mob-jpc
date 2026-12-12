@@ -48,142 +48,145 @@ fun VideoActionSection(
 
     var isFetchingOmdb by remember { mutableStateOf(false) }
 
-    // 1. Primary In-App VLC Playback
-    InsetGlassDivider(startIndent = 14.dp)
-    if (hasResume) {
-        ModalActionItem(
-            icon = Icons.Default.PlayArrow,
-            title = "Resume Video (${videoProgress.formattedPosition})",
-            subtitle = "Continue watching in in-app VLC player",
-            accentColor = StreamerOrange,
-            onClick = {
-                onDismiss()
-                vlcManager.launchVlc(
-                    context = context,
-                    file = file,
-                    streamUrl = streamUrl,
-                    resume = true,
-                    token = token,
-                    customTitle = vlcTitle,
-                    posterUrl = vlcPoster,
-                    serverUri = baseUrl
-                )
-            },
-            trailingContent = {
-                ModalCompactPillButton(
-                    text = "Restart",
-                    icon = Icons.Default.Replay,
-                    onClick = {
-                        onDismiss()
-                        vlcManager.launchVlc(
-                            context = context,
-                            file = file,
-                            streamUrl = streamUrl,
-                            resume = false,
-                            token = token,
-                            customTitle = vlcTitle,
-                            posterUrl = vlcPoster,
-                            serverUri = baseUrl
-                        )
-                    }
-                )
-            }
-        )
-    } else {
-        ModalActionItem(
-            icon = Icons.Default.PlayCircle,
-            title = "Play Video",
-            subtitle = "Full-screen in-app player with gestures & track selection",
-            accentColor = StreamerOrange,
-            onClick = {
-                onDismiss()
-                vlcManager.launchVlc(
-                    context = context,
-                    file = file,
-                    streamUrl = streamUrl,
-                    resume = false,
-                    token = token,
-                    customTitle = vlcTitle,
-                    posterUrl = vlcPoster,
-                    serverUri = baseUrl
-                )
-            }
-        )
-    }
-
-    // 2. Alternate Players Row: Floating Island vs External VLC
-    InsetGlassDivider(startIndent = 56.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ModalCompactPillButton(
-            text = "Floating Island",
-            icon = Icons.Default.Tv,
-            accentColor = AccentPrimary,
-            modifier = Modifier.weight(1f),
-            onClick = {
-                onDismiss()
-                MediaPlayerManager.getInstance(context).play(
-                    file = file,
-                    streamUrl = streamUrl,
-                    token = token,
-                    baseUrl = baseUrl
-                )
-            }
-        )
-
-        ModalCompactPillButton(
-            text = "External VLC / App",
-            icon = Icons.AutoMirrored.Filled.Launch,
-            accentColor = TextSecondary,
-            modifier = Modifier.weight(1f),
-            onClick = {
-                onDismiss()
-                vlcManager.launchExternalVlc(
-                    context = context,
-                    file = file,
-                    streamUrl = streamUrl,
-                    resume = hasResume,
-                    token = token,
-                    customTitle = vlcTitle,
-                    posterUrl = vlcPoster
-                )
-            }
-        )
-    }
-
-    // 3. Metadata & Diagnostics Group
-    InsetGlassDivider(startIndent = 56.dp)
-    ModalActionItem(
-        icon = Icons.Default.Info,
-        title = "Video Stats & Media Info",
-        subtitle = "Inspect resolution, bitrate, and playback metrics",
-        accentColor = AccentAmber,
-        onClick = {
-            onDismiss()
-            vlcManager.inspectVideo(file, streamUrl, token = token)
+    // Card 1: Primary Playback & Alternate Players
+    ActionSectionCard {
+        if (hasResume) {
+            ModalActionItem(
+                icon = Icons.Default.PlayArrow,
+                title = "Resume Video (${videoProgress.formattedPosition})",
+                subtitle = "Continue watching in in-app VLC player",
+                accentColor = ActionPrimaryAmber,
+                isPrimaryHighlight = true,
+                onClick = {
+                    onDismiss()
+                    vlcManager.launchVlc(
+                        context = context,
+                        file = file,
+                        streamUrl = streamUrl,
+                        resume = true,
+                        token = token,
+                        customTitle = vlcTitle,
+                        posterUrl = vlcPoster,
+                        serverUri = baseUrl
+                    )
+                },
+                trailingContent = {
+                    ModalCompactPillButton(
+                        text = "Restart",
+                        icon = Icons.Default.Replay,
+                        onClick = {
+                            onDismiss()
+                            vlcManager.launchVlc(
+                                context = context,
+                                file = file,
+                                streamUrl = streamUrl,
+                                resume = false,
+                                token = token,
+                                customTitle = vlcTitle,
+                                posterUrl = vlcPoster,
+                                serverUri = baseUrl
+                            )
+                        }
+                    )
+                }
+            )
+        } else {
+            ModalActionItem(
+                icon = Icons.Default.PlayCircle,
+                title = "Play Video",
+                subtitle = "Full-screen in-app player with gestures & track selection",
+                accentColor = ActionPrimaryAmber,
+                isPrimaryHighlight = true,
+                onClick = {
+                    onDismiss()
+                    vlcManager.launchVlc(
+                        context = context,
+                        file = file,
+                        streamUrl = streamUrl,
+                        resume = false,
+                        token = token,
+                        customTitle = vlcTitle,
+                        posterUrl = vlcPoster,
+                        serverUri = baseUrl
+                    )
+                }
+            )
         }
-    )
 
-    InsetGlassDivider(startIndent = 56.dp)
-    val isSeries = resolvedDirType == DirectoryMediaType.SERIES || parsedMedia?.isSeries == true
-    ImdbMetadataSubmenu(
-        file = file,
-        cachedOmdb = cachedOmdb,
-        parsedMedia = parsedMedia,
-        isSeriesDefault = isSeries,
-        onOmdbUpdated = onOmdbUpdated
-    )
+        ActionCardDivider(startIndent = 56.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ModalCompactPillButton(
+                text = "Floating Island",
+                icon = Icons.Default.Tv,
+                accentColor = ActionNeutralIconTint,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onDismiss()
+                    MediaPlayerManager.getInstance(context).play(
+                        file = file,
+                        streamUrl = streamUrl,
+                        token = token,
+                        baseUrl = baseUrl
+                    )
+                }
+            )
 
-    InsetGlassDivider(startIndent = 56.dp)
-    WatchLibrarySubmenu(
-        file = file,
-        cachedOmdb = cachedOmdb,
-        parsedMedia = parsedMedia,
-        isSeriesDefault = isSeries
-    )
+            ModalCompactPillButton(
+                text = "External VLC / App",
+                icon = Icons.AutoMirrored.Filled.Launch,
+                accentColor = ActionNeutralIconTint,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onDismiss()
+                    vlcManager.launchExternalVlc(
+                        context = context,
+                        file = file,
+                        streamUrl = streamUrl,
+                        resume = hasResume,
+                        token = token,
+                        customTitle = vlcTitle,
+                        posterUrl = vlcPoster
+                    )
+                }
+            )
+        }
+    }
+
+    // Card 2: Metadata & Library
+    ActionSectionCard {
+        ModalActionItem(
+            icon = Icons.Default.Info,
+            title = "Video Stats & Media Info",
+            subtitle = "Inspect resolution, bitrate, and playback metrics",
+            accentColor = ActionNeutralIconTint,
+            onClick = {
+                onDismiss()
+                vlcManager.inspectVideo(file, streamUrl, token = token)
+            }
+        )
+
+        ActionCardDivider(startIndent = 56.dp)
+        val isSeries = resolvedDirType == DirectoryMediaType.SERIES || parsedMedia?.isSeries == true
+        ImdbMetadataSubmenu(
+            file = file,
+            cachedOmdb = cachedOmdb,
+            parsedMedia = parsedMedia,
+            isSeriesDefault = isSeries,
+            onOmdbUpdated = onOmdbUpdated
+        )
+
+        ActionCardDivider(startIndent = 56.dp)
+        WatchLibrarySubmenu(
+            file = file,
+            cachedOmdb = cachedOmdb,
+            parsedMedia = parsedMedia,
+            isSeriesDefault = isSeries
+        )
+    }
 }

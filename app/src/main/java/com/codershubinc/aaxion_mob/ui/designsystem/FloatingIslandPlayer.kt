@@ -6,6 +6,7 @@ import android.view.TextureView
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,22 +33,33 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.core.data.VideoPlaybackMeta
 import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.media.MediaPlaybackState
 import com.codershubinc.aaxion_mob.core.media.VlcPlaybackSession
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
+import com.codershubinc.aaxion_mob.core.model.cleanMusicTitle
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
+import com.codershubinc.aaxion_mob.feature.music.immersive.ImmersiveAudioScreen
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.ui.theme.*
 import java.util.Locale
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * Format milliseconds into standard mm:ss or hh:mm:ss string.
@@ -69,44 +82,107 @@ fun formatTimeMs(ms: Long): String {
  * Plays audio & video continuously in the background while users explore files,
  * and tracks video sessions, playback stats, and metadata.
  */
+/**
+ * Lightweight header snapshot for [CompactIslandView] excluding position ticks
+ * so progress updates only recompose the thin leaf progress bar.
+ */
+private data class CompactMiniPlayerMeta(
+    val isVisible: Boolean = false,
+    val isExpanded: Boolean = false,
+    val hasFile: Boolean = false,
+    val isVideo: Boolean = false,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val title: String = "Media",
+    val artist: String? = null,
+    val codec: String = "",
+    val artworkUrl: String? = null,
+    val errorMessage: String? = null,
+    val hasQueueNext: Boolean = false
+)
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FloatingIslandPlayer(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val manager = remember { MediaPlayerManager.getInstance(context) }
-    val state by manager.state.collectAsState()
+    val musicHandler = remember(context) { MusicPlayerHandler.getInstance(context) }
+    val videoManager = remember(context) { MediaPlayerManager.getInstance(context) }
+    val vlcManager = remember(context) { VlcPlayerManager.getInstance(context) }
 
-    val vlcManager = remember { VlcPlayerManager.getInstance(context) }
+    val musicMeta by remember(musicHandler) {
+        musicHandler.state.map { s ->
+            val rawName = s.displayTitle ?: s.currentFile?.nameWithoutExtension ?: s.currentFile?.name ?: "Media"
+            CompactMiniPlayerMeta(
+                isVisible = s.isVisible,
+                isExpanded = s.isExpanded,
+                hasFile = s.currentFile != null,
+                isVideo = false,
+                isPlaying = s.isPlaying,
+                isBuffering = s.isBuffering,
+                title = cleanMusicTitle(rawName),
+                artist = s.displayArtist?.takeIf { it.isNotBlank() },
+                codec = s.currentFile?.extension?.uppercase().orEmpty(),
+                artworkUrl = s.artworkUrl,
+                errorMessage = s.errorMessage,
+                hasQueueNext = s.queueSize > 1
+            )
+        }.distinctUntilChanged()
+    }.collectAsState(initial = CompactMiniPlayerMeta())
+
+    val videoMeta by remember(videoManager) {
+        videoManager.state.map { s ->
+            val rawName = s.displayTitle ?: s.currentFile?.nameWithoutExtension ?: s.currentFile?.name ?: "Media"
+            CompactMiniPlayerMeta(
+                isVisible = s.isVisible,
+                isExpanded = s.isExpanded,
+                hasFile = s.currentFile != null,
+                isVideo = s.isVideo,
+                isPlaying = s.isPlaying,
+                isBuffering = s.isBuffering,
+                title = cleanMusicTitle(rawName),
+                artist = s.displayArtist?.takeIf { it.isNotBlank() },
+                codec = s.currentFile?.extension?.uppercase().orEmpty(),
+                artworkUrl = s.artworkUrl,
+                errorMessage = s.errorMessage,
+                hasQueueNext = s.queueSize > 1
+            )
+        }.distinctUntilChanged()
+    }.collectAsState(initial = CompactMiniPlayerMeta())
+
     val vlcSession by vlcManager.activeSession.collectAsState()
 
-    val hasInternal = state.isVisible && state.currentFile != null
-    val hasVlc = vlcSession != null && vlcSession?.isVisible == true
+    val hasMusic = musicMeta.isVisible && musicMeta.hasFile
+    val hasInternalVideo = !hasMusic && videoMeta.isVisible && videoMeta.hasFile
+    val hasVlc = !hasMusic && !hasInternalVideo && vlcSession != null && vlcSession?.isVisible == true
 
-    if (!hasInternal && !hasVlc) return
+    if (!hasMusic && !hasInternalVideo && !hasVlc) return
 
-    val themeAccent = LocalAccentColor.current
-    val mediaAccent = if (hasInternal) {
-        if (state.isVideo) StreamerOrange else StreamerGreen
-    } else {
-        StreamerOrange
+    val mediaAccent = when {
+        hasMusic -> AccentEmerald
+        hasInternalVideo && videoMeta.isVideo -> StreamerOrange
+        hasInternalVideo -> AccentEmerald
+        else -> StreamerOrange
     }
 
     val configuration = LocalConfiguration.current
-    val isMobile = configuration.screenWidthDp < 768
+    val isMobile = configuration.screenWidthDp < 600
 
-    // Position above navigation dock when collapsed
-    val bottomMargin = if (isMobile) 86.dp else 16.dp
+    // Dock cleanly above bottom navigation bar on mobile phones
+    val bottomMargin = if (isMobile) 84.dp else 16.dp
 
     var isVlcExpanded by remember { mutableStateOf(false) }
 
-    // 1. Internal Player Compact Island
-    if (hasInternal) {
+    // 1. Active Player Compact Slim Pill
+    if (hasMusic) {
+        val musicProgressFlow = remember(musicHandler) {
+            musicHandler.state.map { it.progressFraction }.distinctUntilChanged()
+        }
         AnimatedVisibility(
-            visible = state.isVisible && !state.isExpanded,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(250)),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(200)),
+            visible = musicMeta.isVisible && !musicMeta.isExpanded,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(220)),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(180)),
             modifier = modifier
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp)
@@ -117,11 +193,41 @@ fun FloatingIslandPlayer(
                 contentAlignment = Alignment.BottomCenter
             ) {
                 CompactIslandView(
-                    state = state,
+                    meta = musicMeta,
+                    progressFlow = musicProgressFlow,
+                    accentColor = AccentEmerald,
+                    onTogglePlay = { musicHandler.togglePlayPause() },
+                    onNextTrack = { musicHandler.playNext() },
+                    onExpand = { musicHandler.setExpanded(true) },
+                    onClose = { musicHandler.close() }
+                )
+            }
+        }
+    } else if (hasInternalVideo) {
+        val videoProgressFlow = remember(videoManager) {
+            videoManager.state.map { it.progressFraction }.distinctUntilChanged()
+        }
+        AnimatedVisibility(
+            visible = videoMeta.isVisible && !videoMeta.isExpanded,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(220)),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(180)),
+            modifier = modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = bottomMargin)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                CompactIslandView(
+                    meta = videoMeta,
+                    progressFlow = videoProgressFlow,
                     accentColor = mediaAccent,
-                    onTogglePlay = { manager.togglePlayPause() },
-                    onExpand = { manager.setExpanded(true) },
-                    onClose = { manager.close() }
+                    onTogglePlay = { videoManager.togglePlayPause() },
+                    onNextTrack = { videoManager.playNext() },
+                    onExpand = { videoManager.setExpanded(true) },
+                    onClose = { videoManager.close() }
                 )
             }
         }
@@ -129,8 +235,8 @@ fun FloatingIslandPlayer(
         // 2. Video Stats Floating Island Capsule
         AnimatedVisibility(
             visible = !isVlcExpanded,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(250)),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(200)),
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(220)),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(180)),
             modifier = modifier
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp)
@@ -158,11 +264,40 @@ fun FloatingIslandPlayer(
         }
     }
 
-    // Expanded Internal Player Sheet
-    if (hasInternal && state.isExpanded) {
+    // Expanded Music Immersive Stage
+    if (hasMusic && musicMeta.isExpanded) {
+        Dialog(
+            onDismissRequest = { musicHandler.setExpanded(false) },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+                dismissOnBackPress = true,
+                dismissOnClickOutside = false
+            )
+        ) {
+            SyncDialogWindow(clearDimBehind = true)
+            ImmersiveAudioScreen(
+                manager = musicHandler,
+                onCollapse = { musicHandler.setExpanded(false) },
+                onClose = { musicHandler.close() },
+                onOpenExternal = {
+                    val snapshot = musicHandler.state.value
+                    snapshot.currentFile?.let { file ->
+                        IntentUtils.launchStreamIntent(
+                            context = context,
+                            streamUrl = snapshot.streamUrl,
+                            isVideo = false,
+                            title = file.name
+                        )
+                    }
+                }
+            )
+        }
+    } else if (hasInternalVideo && videoMeta.isExpanded) {
+        val state by videoManager.state.collectAsState()
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
-            onDismissRequest = { manager.setExpanded(false) },
+            onDismissRequest = { videoManager.setExpanded(false) },
             sheetState = sheetState,
             containerColor = Color(0xFF0C0C10).copy(alpha = 0.98f),
             scrimColor = Color.Black.copy(alpha = 0.75f),
@@ -170,6 +305,7 @@ fun FloatingIslandPlayer(
             dragHandle = null,
             modifier = Modifier.widthIn(max = 560.dp),
             content = {
+                SyncDialogWindow(preserveWindowFlags = true)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -179,10 +315,10 @@ fun FloatingIslandPlayer(
                 ) {
                     ExpandedIslandView(
                         state = state,
-                        manager = manager,
+                        manager = videoManager,
                         accentColor = mediaAccent,
-                        onCollapse = { manager.setExpanded(false) },
-                        onClose = { manager.close() },
+                        onCollapse = { videoManager.setExpanded(false) },
+                        onClose = { videoManager.close() },
                         onOpenExternal = {
                             state.currentFile?.let { file ->
                                 IntentUtils.launchStreamIntent(
@@ -200,7 +336,7 @@ fun FloatingIslandPlayer(
     }
 
     // Expanded Video Stats & Metadata HUD Sheet
-    if (!hasInternal && hasVlc && isVlcExpanded && vlcSession != null) {
+    if (!hasMusic && !hasInternalVideo && hasVlc && isVlcExpanded && vlcSession != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { isVlcExpanded = false },
@@ -211,6 +347,7 @@ fun FloatingIslandPlayer(
             dragHandle = null,
             modifier = Modifier.widthIn(max = 560.dp),
             content = {
+                SyncDialogWindow(preserveWindowFlags = true)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -238,259 +375,235 @@ fun FloatingIslandPlayer(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CompactIslandView(
-    state: MediaPlaybackState,
+    meta: CompactMiniPlayerMeta,
+    progressFlow: Flow<Float>,
     accentColor: Color,
     onTogglePlay: () -> Unit,
+    onNextTrack: () -> Unit,
     onExpand: () -> Unit,
     onClose: () -> Unit
 ) {
-    val islandShape = RoundedCornerShape(27.dp)
-    val fileName = state.displayTitle ?: state.currentFile?.name ?: "Media"
-    val fileExt = state.currentFile?.extension?.uppercase() ?: ""
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val artPx = remember(density) { with(density) { 44.dp.roundToPx().coerceIn(64, 192) } }
+    val pillShape = RoundedCornerShape(CornerRadiusMedium)
+    var artFailed by remember(meta.artworkUrl) { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
-            .widthIn(min = 260.dp, max = 460.dp)
+            .widthIn(min = 260.dp, max = 520.dp)
             .fillMaxWidth()
-            .height(56.dp)
-            .drawBehind {
-                // Frosted ambient radial backlight glow
-                val glowRadius = size.maxDimension * 0.75f
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = 0.32f),
-                            accentColor.copy(alpha = 0.12f),
-                            Color.Transparent
-                        ),
-                        center = center,
-                        radius = glowRadius
+            .height(64.dp)
+            .clip(pillShape)
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        accentColor.copy(alpha = 0.14f),
+                        MiniPlayerBg,
+                        MiniPlayerBg
                     )
                 )
-            }
-            .clip(islandShape)
+            )
             .border(
                 width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.45f),
-                        accentColor.copy(alpha = 0.40f),
-                        Color.White.copy(alpha = 0.12f)
-                    )
-                ),
-                shape = islandShape
+                color = MiniPlayerBorder,
+                shape = pillShape
             )
             .pointerInput(Unit) {
                 detectVerticalDragGestures { _, dragAmount ->
-                    if (dragAmount < -12f) {
-                        onExpand()
+                    when {
+                        dragAmount < -12f -> onExpand()
+                        dragAmount > 26f -> onClose()
                     }
                 }
             }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onExpand
-            )
+            .clickable(onClick = onExpand)
     ) {
-        // Frosted blur backdrop layers
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .blur(16.dp)
-                .background(accentColor.copy(alpha = 0.22f), islandShape)
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF1E2230).copy(alpha = 0.55f),
-                            Color(0xFF0F121A).copy(alpha = 0.65f)
-                        )
-                    ),
-                    islandShape
-                )
-        )
-
-        // Top specular reflection line
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth(0.92f)
-                .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = 0.50f),
-                            Color.Transparent
-                        )
-                    )
-                )
+        // Thin 2dp leaf-only progress indicator (only node recomposing on 250ms ticks)
+        MiniPlayerProgressBar(
+            progressFlow = progressFlow,
+            accentColor = accentColor,
+            modifier = Modifier.align(Alignment.TopStart)
         )
 
         Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: Album Art Thumbnail (if found) OR Animated Audio Equalizer
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(end = 8.dp)
+            // Left: 44dp rounded square cover art
+            val artShape = RoundedCornerShape(CornerRadiusChip)
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(artShape)
+                    .background(Surface2)
+                    .border(1.dp, MiniPlayerBorder, artShape),
+                contentAlignment = Alignment.Center
             ) {
-                if (state.artworkUrl != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Color.Black.copy(alpha = 0.4f))
-                            .border(0.8.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(9.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(state.artworkUrl)
-                                .crossfade(true)
-                                .size(96)
-                                .build(),
-                            contentDescription = "Artwork",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                        if (state.isPlaying) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(2.dp)
-                                    .size(11.dp)
-                                    .clip(CircleShape)
-                                    .background(AaxionBg.copy(alpha = 0.9f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                AnimatedAudioEqualizer(
-                                    isPlaying = true,
-                                    color = accentColor,
-                                    barWidth = 1.5.dp,
-                                    maxHeight = 7f
-                                )
-                            }
-                        }
-                    }
+                if (!meta.artworkUrl.isNullOrBlank() && !artFailed) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(meta.artworkUrl)
+                            .size(artPx)
+                            .crossfade(false)
+                            .build(),
+                        contentDescription = meta.title,
+                        contentScale = ContentScale.Crop,
+                        onError = { artFailed = true },
+                        modifier = Modifier.fillMaxSize()
+                    )
                 } else {
-                    AnimatedAudioEqualizer(
-                        isPlaying = state.isPlaying,
-                        color = accentColor
+                    Image(
+                        painter = painterResource(id = R.drawable.aaxion_music_logo),
+                        contentDescription = meta.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
 
-            // Center: Marquee filename & time status + format badge
+            Spacer(modifier = Modifier.width(10.dp))
+
+            // Track title + artist / codec metadata
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 6.dp),
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = fileName,
+                    text = meta.title,
                     color = TextPrimary,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
+                    fontFamily = ModernSans,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    modifier = Modifier.basicMarquee()
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (state.errorMessage != null) {
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                if (meta.errorMessage != null) {
                     Text(
-                        text = state.errorMessage ?: "Playback Error",
-                        color = Color(0xFFFF5252),
-                        fontSize = 10.sp,
+                        text = meta.errorMessage,
+                        color = AaxionDanger,
+                        fontSize = 11.sp,
+                        fontFamily = ModernSans,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    val subtitleText = buildString {
+                        if (!meta.artist.isNullOrBlank()) {
+                            append(meta.artist)
+                            if (meta.codec.isNotEmpty()) append(" • ")
+                        }
+                        if (meta.codec.isNotEmpty()) {
+                            append(meta.codec)
+                        }
+                    }.ifEmpty { "Streaming" }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
-                            text = "${formatTimeMs(state.currentPositionMs)} / ${formatTimeMs(state.durationMs)}",
-                            color = TextSecondary,
-                            fontSize = 10.sp
+                            text = subtitleText,
+                            color = MusicTextSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = ModernSans,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (fileExt.isNotEmpty()) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = fileExt,
-                                color = accentColor,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        if (state.playbackSpeed != 1.0f) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "${state.playbackSpeed}x",
-                                color = TextTertiary,
-                                fontSize = 9.sp
-                            )
-                        }
-                        if (state.isBuffering) {
-                            Spacer(modifier = Modifier.width(6.dp))
+                        if (meta.isBuffering) {
                             CircularProgressIndicator(
                                 color = accentColor,
                                 strokeWidth = 1.5.dp,
-                                modifier = Modifier.size(9.dp)
+                                modifier = Modifier.size(10.dp)
                             )
                         }
                     }
                 }
             }
 
-            // Right: Play/Pause and Close buttons
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onTogglePlay,
-                    modifier = Modifier.size(32.dp)
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // Right: 38dp Play/Pause circle button, Next button, and Expand chevron
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(accentColor)
+                        .clickable(onClick = onTogglePlay),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        tint = accentColor,
+                        imageVector = if (meta.isPlaying) Icons.Default.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (meta.isPlaying) "Pause" else "Play",
+                        tint = Color.Black,
                         modifier = Modifier.size(20.dp)
                     )
                 }
 
                 IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.size(28.dp)
+                    onClick = onNextTrack,
+                    modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close Player",
-                        tint = TextTertiary,
-                        modifier = Modifier.size(16.dp)
+                        imageVector = Icons.Default.SkipNext,
+                        contentDescription = "Next Track",
+                        tint = if (meta.hasQueueNext) TextPrimary else MusicTextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onExpand,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowUp,
+                        contentDescription = "Expand Player",
+                        tint = MusicTextSecondary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
+    }
+}
 
-        // Top progress highlight bar (accent line along top edge of capsule)
-        if (state.durationMs > 0L) {
+/**
+ * Leaf composable reading playback progress fraction independently so the
+ * mini-player container and grid cards avoid 250ms tick recompositions.
+ */
+@Composable
+private fun MiniPlayerProgressBar(
+    progressFlow: Flow<Float>,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val progress by progressFlow.collectAsState(initial = 0f)
+
+    if (progress > 0f) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(Color.White.copy(alpha = 0.06f))
+        ) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth(state.progressFraction)
-                    .height(2.5.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(accentColor.copy(alpha = 0.5f), accentColor)
-                        )
-                    )
+                    .fillMaxWidth(progress)
+                    .fillMaxHeight()
+                    .background(accentColor)
             )
         }
     }
@@ -790,11 +903,13 @@ private fun ExpandedIslandView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(36.dp)
+                        Image(
+                            painter = painterResource(id = R.drawable.aaxion_music_logo),
+                            contentDescription = "Audio Track",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(12.dp))
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         AnimatedAudioWaveVisualizer(isPlaying = state.isPlaying, color = accentColor)
@@ -1005,77 +1120,6 @@ private fun VideoTextureSurface(
         },
         modifier = Modifier.fillMaxSize()
     )
-}
-
-/**
- * Animated 3-bar equalizer for compact island pill.
- */
-@Composable
-private fun AnimatedAudioEqualizer(
-    isPlaying: Boolean,
-    color: Color,
-    barWidth: Dp = 3.dp,
-    maxHeight: Float = 16f
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "equalizer_bars")
-
-    val h1 by infiniteTransition.animateFloat(
-        initialValue = maxHeight * 0.25f,
-        targetValue = if (isPlaying) maxHeight else maxHeight * 0.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(400, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "eq_bar1"
-    )
-
-    val h2 by infiniteTransition.animateFloat(
-        initialValue = maxHeight * 0.85f,
-        targetValue = if (isPlaying) maxHeight * 0.3f else maxHeight * 0.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(320, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "eq_bar2"
-    )
-
-    val h3 by infiniteTransition.animateFloat(
-        initialValue = maxHeight * 0.45f,
-        targetValue = if (isPlaying) maxHeight * 1.1f else maxHeight * 0.3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(480, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "eq_bar3"
-    )
-
-    Row(
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.height((maxHeight + 2).dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .width(barWidth)
-                .height(h1.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
-        Box(
-            modifier = Modifier
-                .width(barWidth)
-                .height(h2.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
-        Box(
-            modifier = Modifier
-                .width(barWidth)
-                .height(h3.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
-    }
 }
 
 /**

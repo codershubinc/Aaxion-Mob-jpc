@@ -1,0 +1,241 @@
+package com.codershubinc.aaxion_mob.feature.music.immersive
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.codershubinc.aaxion_mob.core.model.ParsedEditorialTitle
+import com.codershubinc.aaxion_mob.feature.music.ArtworkPaletteColors
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
+import com.codershubinc.aaxion_mob.feature.music.player.MusicQueueEntry
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.MusicCardBorder
+import com.codershubinc.aaxion_mob.ui.theme.MusicSearchFill
+import com.codershubinc.aaxion_mob.ui.theme.MusicTextSecondary
+
+/**
+ * Phone portrait vertical editorial stack with swipe-down minimize and slide-up Playing Queue sheet.
+ */
+@Composable
+internal fun PortraitImmersiveStage(
+    stageMaxWidth: Dp,
+    stageMaxHeight: Dp,
+    meta: ImmersiveAudioMeta,
+    editorial: ParsedEditorialTitle,
+    palette: ArtworkPaletteColors,
+    onPaletteExtracted: (ArtworkPaletteColors) -> Unit,
+    queueItems: List<MusicQueueEntry>,
+    showPortraitQueueSheet: Boolean,
+    onSetPortraitQueueSheet: (Boolean) -> Unit,
+    queueSearchQuery: String,
+    onQueueSearchQueryChange: (String) -> Unit,
+    offlinePaths: Set<String>,
+    isOfflineCached: Boolean,
+    downloadProgress: Float?,
+    portraitScrollState: ScrollState,
+    portraitPullDownConnection: NestedScrollConnection,
+    dismissThresholdPx: Float,
+    dismissDragOffsetY: Float,
+    onDismissDragStart: () -> Unit,
+    onDismissDragDelta: (Float) -> Unit,
+    onDismissDragEnd: () -> Unit,
+    onDismissDragCancel: () -> Unit,
+    onShowSavePlaylistDialog: () -> Unit,
+    manager: MusicPlayerHandler,
+    onCollapse: () -> Unit,
+    onClose: () -> Unit,
+    onOpenExternal: () -> Unit
+) {
+    val artSize = (stageMaxWidth * 0.58f).coerceIn(200.dp, 244.dp)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(portraitPullDownConnection)
+                .verticalScroll(portraitScrollState)
+                .pointerInput(dismissThresholdPx) {
+                    detectVerticalDragGestures(
+                        onDragStart = { onDismissDragStart() },
+                        onVerticalDrag = { change, dragAmount ->
+                            if ((dragAmount > 0f && portraitScrollState.value == 0) || dismissDragOffsetY > 0f) {
+                                onDismissDragDelta(dragAmount)
+                                change.consume()
+                            }
+                        },
+                        onDragEnd = { onDismissDragEnd() },
+                        onDragCancel = { onDismissDragCancel() }
+                    )
+                }
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(bottom = 6.dp)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.24f))
+            )
+            PortraitImmersiveTopBar(
+                playbackSpeed = meta.playbackSpeed,
+                queueCount = queueItems.size,
+                primaryAccent = palette.primary,
+                canToggleOffline = meta.musicTrackId != null,
+                isOfflineCached = isOfflineCached,
+                downloadProgress = downloadProgress,
+                onToggleOffline = { manager.toggleCurrentTrackOffline() },
+                onCycleSpeed = { manager.cyclePlaybackSpeed() },
+                onOpenQueue = { onSetPortraitQueueSheet(true) },
+                onOpenExternal = onOpenExternal,
+                onCollapse = onCollapse,
+                onClose = onClose
+            )
+
+            meta.errorMessage?.let { error ->
+                Spacer(modifier = Modifier.height(6.dp))
+                PlaybackErrorBanner(message = error)
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OrbitalVinylArtwork(
+                artworkUrl = meta.artworkUrl,
+                contentDescription = editorial.headline,
+                artSize = artSize,
+                primaryAccent = palette.primary,
+                isPlaying = meta.isPlaying,
+                onPaletteExtracted = onPaletteExtracted
+            )
+
+            if (meta.audioSpecLabel.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(CornerRadiusSmall))
+                        .background(MusicSearchFill)
+                        .border(1.dp, MusicCardBorder, RoundedCornerShape(CornerRadiusSmall))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = meta.audioSpecLabel,
+                        color = MusicTextSecondary,
+                        fontSize = 10.sp,
+                        fontFamily = JetBrainsMono,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        letterSpacing = 0.6.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            EditorialTrackTypographyStack(
+                editorial = editorial,
+                primaryAccent = palette.primary,
+                durationMs = meta.durationMs,
+                manager = manager,
+                isCentered = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            DragSafeWaveformScrubber(
+                seedKey = "${meta.rawPath}_${meta.title}",
+                durationMs = meta.durationMs,
+                manager = manager,
+                primaryAccent = palette.primary
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            ImmersiveTransportCluster(
+                isPlaying = meta.isPlaying,
+                isShuffle = meta.isShuffle,
+                isLooping = meta.isLooping,
+                primaryAccent = palette.primary,
+                fabSize = 58.dp,
+                onToggleShuffle = { manager.toggleShuffle() },
+                onPrevious = { manager.playPrevious() },
+                onReplay10 = { manager.seekRelative(-10_000L) },
+                onTogglePlayPause = { manager.togglePlayPause() },
+                onForward10 = { manager.seekRelative(10_000L) },
+                onNext = { manager.playNext() },
+                onToggleRepeat = { manager.toggleLoop() },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        if (showPortraitQueueSheet) {
+            BackHandler { onSetPortraitQueueSheet(false) }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.68f))
+                    .clickable { onSetPortraitQueueSheet(false) }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showPortraitQueueSheet,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            PlayingQueuePanel(
+                queueItems = queueItems,
+                currentQueueIndex = meta.queueIndex,
+                primaryAccent = palette.primary,
+                searchQuery = queueSearchQuery,
+                offlinePaths = offlinePaths,
+                onSearchQueryChange = onQueueSearchQueryChange,
+                onSelectIndex = { idx -> manager.playQueueAtIndex(idx) },
+                onPlayNext = { idx -> manager.playQueueItemNext(idx) },
+                onMoveItem = { fromIdx, toIdx -> manager.moveQueueItem(fromIdx, toIdx) },
+                onRemoveItem = { idx -> manager.removeQueueItem(idx) },
+                onToggleItemOffline = { idx -> manager.toggleQueueItemOffline(idx) },
+                onSavePlaylist = onShowSavePlaylistDialog,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height((stageMaxHeight * 0.62f).coerceIn(300.dp, 480.dp))
+            )
+        }
+    }
+}

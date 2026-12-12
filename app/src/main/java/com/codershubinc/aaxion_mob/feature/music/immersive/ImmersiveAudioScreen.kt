@@ -1,0 +1,331 @@
+package com.codershubinc.aaxion_mob.feature.music.immersive
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import com.codershubinc.aaxion_mob.core.model.parseEditorialMusicTitle
+import com.codershubinc.aaxion_mob.feature.music.ArtworkColorExtractor
+import com.codershubinc.aaxion_mob.feature.music.ArtworkPaletteColors
+import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylistRepository
+import com.codershubinc.aaxion_mob.ui.theme.AaxionBg
+import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_mob.ui.theme.AccentViolet
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+/**
+ * Full-screen AaxionDesk-styled Immersive Audio stage adapting seamlessly between
+ * Tablet Landscape split view and Phone Portrait editorial stack on pure #000000 AMOLED black.
+ */
+@Composable
+fun ImmersiveAudioScreen(
+    manager: MusicPlayerHandler,
+    onCollapse: () -> Unit,
+    onClose: () -> Unit,
+    onOpenExternal: () -> Unit
+) {
+    BackHandler(onBack = onCollapse)
+
+    val meta by remember(manager) {
+        manager.state.map { s ->
+            ImmersiveAudioMeta(
+                musicTrackId = s.musicTrackId,
+                title = s.displayTitle ?: s.currentFile?.nameWithoutExtension ?: s.currentFile?.name ?: "Untitled Track",
+                artist = s.displayArtist,
+                album = s.displayAlbum,
+                rawPath = s.currentFile?.rawPath.orEmpty(),
+                artworkUrl = s.artworkUrl,
+                isPlaying = s.isPlaying,
+                isBuffering = s.isBuffering,
+                isShuffle = s.isShuffle,
+                isLooping = s.isLooping,
+                playbackSpeed = s.playbackSpeed,
+                durationMs = s.durationMs,
+                queueSize = s.queueSize,
+                queueIndex = s.queueIndex,
+                audioSpecLabel = s.audioSpecLabel,
+                errorMessage = s.errorMessage
+            )
+        }.distinctUntilChanged()
+    }.collectAsState(initial = ImmersiveAudioMeta())
+
+    val context = LocalContext.current
+    val offlineCacheManager = remember(context) { MusicOfflineCacheManager.getInstance(context) }
+    val playlistRepository = remember(context) { MusicPlaylistRepository.getInstance(context) }
+
+    val queueItems by manager.queueItems.collectAsState()
+    val offlineRecords by offlineCacheManager.offlineRecords.collectAsState()
+    val downloadingProgress by offlineCacheManager.downloadingProgress.collectAsState()
+
+    val isOfflineCached = meta.rawPath.isNotBlank() && meta.rawPath in offlineRecords
+    val downloadProgress = if (meta.rawPath.isNotBlank()) downloadingProgress[meta.rawPath] else null
+    var showSavePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+
+    val defaultPalette = remember {
+        ArtworkPaletteColors(primary = AccentEmerald, secondary = AccentViolet)
+    }
+    var palette by remember(meta.artworkUrl) {
+        mutableStateOf(
+            ArtworkColorExtractor.getCachedPalette(meta.artworkUrl) ?: defaultPalette
+        )
+    }
+
+    val editorial = remember(meta.title, meta.artist, meta.album) {
+        parseEditorialMusicTitle(
+            rawTitle = meta.title,
+            artist = meta.artist,
+            album = meta.album
+        )
+    }
+
+    var queueSearchQuery by rememberSaveable { mutableStateOf("") }
+    var showLandscapeQueue by rememberSaveable { mutableStateOf(true) }
+    var showPortraitQueueSheet by rememberSaveable { mutableStateOf(false) }
+
+    val density = LocalDensity.current
+    val dismissThresholdPx = remember(density) { with(density) { 96.dp.toPx() } }
+    var dismissDragOffsetY by remember { mutableFloatStateOf(0f) }
+    var isDismissDragging by remember { mutableStateOf(false) }
+    val snappedOffsetY by animateFloatAsState(
+        targetValue = if (isDismissDragging) dismissDragOffsetY else 0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "immersive_swipe_down_y"
+    )
+    val effectiveDismissY = if (isDismissDragging) dismissDragOffsetY else snappedOffsetY
+
+    val portraitScrollState = rememberScrollState()
+    LaunchedEffect(portraitScrollState.isScrollInProgress) {
+        if (!portraitScrollState.isScrollInProgress && isDismissDragging) {
+            val shouldMinimize = dismissDragOffsetY >= dismissThresholdPx
+            isDismissDragging = false
+            dismissDragOffsetY = 0f
+            if (shouldMinimize) onCollapse()
+        }
+    }
+    val portraitPullDownConnection = remember(dismissThresholdPx, portraitScrollState) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (dismissDragOffsetY > 0f && available.y < 0f && source == NestedScrollSource.UserInput) {
+                    isDismissDragging = true
+                    val next = (dismissDragOffsetY + available.y).coerceAtLeast(0f)
+                    val consumedY = next - dismissDragOffsetY
+                    dismissDragOffsetY = next
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f && portraitScrollState.value == 0) {
+                    isDismissDragging = true
+                    dismissDragOffsetY = (dismissDragOffsetY + available.y).coerceAtLeast(0f)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val pulled = dismissDragOffsetY
+                val shouldMinimize = pulled >= dismissThresholdPx || (pulled > 28f && available.y > 850f)
+                isDismissDragging = false
+                dismissDragOffsetY = 0f
+                if (shouldMinimize) {
+                    onCollapse()
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val auraHorizontalShift by animateFloatAsState(
+        targetValue = if (showLandscapeQueue) -0.06f else 0.0f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "aura_center_shift"
+    )
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = effectiveDismissY
+                val maxH = size.height.coerceAtLeast(1f)
+                alpha = (1f - (effectiveDismissY / (maxH * 0.65f))).coerceIn(0.45f, 1f)
+            }
+            .background(AaxionBg)
+            .drawWithCache {
+                val primary = palette.primary
+                val secondary = palette.secondary
+
+                val auraOneCenter = Offset(size.width * 0.42f, size.height * 0.38f)
+                val auraOneRadius = (size.minDimension * 0.54f).coerceAtLeast(1f)
+                val auraOneBrush = Brush.radialGradient(
+                    colors = listOf(
+                        primary.copy(alpha = 0.26f),
+                        primary.copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    center = auraOneCenter,
+                    radius = auraOneRadius
+                )
+
+                val auraTwoCenter = Offset(size.width * 0.62f, size.height * 0.58f)
+                val auraTwoRadius = (size.minDimension * 0.46f).coerceAtLeast(1f)
+                val auraTwoBrush = Brush.radialGradient(
+                    colors = listOf(
+                        secondary.copy(alpha = 0.20f),
+                        secondary.copy(alpha = 0.06f),
+                        Color.Transparent
+                    ),
+                    center = auraTwoCenter,
+                    radius = auraTwoRadius
+                )
+
+                onDrawBehind {
+                    val shiftPx = size.width * auraHorizontalShift
+                    translate(left = shiftPx) {
+                        drawRect(brush = auraOneBrush, blendMode = BlendMode.Screen)
+                        drawRect(brush = auraTwoBrush, blendMode = BlendMode.Screen)
+                    }
+                }
+            }
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
+        val stageMaxWidth = maxWidth
+        val stageMaxHeight = maxHeight
+        val isTabletLandscape = stageMaxWidth >= 600.dp && stageMaxWidth > stageMaxHeight
+
+        val handleDragDelta: (Float) -> Unit = { dragAmount ->
+            if (dragAmount > 0f || dismissDragOffsetY > 0f) {
+                dismissDragOffsetY = (dismissDragOffsetY + dragAmount).coerceAtLeast(0f)
+            }
+        }
+        val handleDragEnd: () -> Unit = {
+            val shouldMinimize = dismissDragOffsetY >= dismissThresholdPx
+            isDismissDragging = false
+            dismissDragOffsetY = 0f
+            if (shouldMinimize) onCollapse()
+        }
+        val handleDragCancel: () -> Unit = {
+            isDismissDragging = false
+            dismissDragOffsetY = 0f
+        }
+
+        if (isTabletLandscape) {
+            TabletImmersiveStage(
+                stageMaxWidth = stageMaxWidth,
+                stageMaxHeight = stageMaxHeight,
+                meta = meta,
+                editorial = editorial,
+                palette = palette,
+                onPaletteExtracted = { extracted -> palette = extracted },
+                queueItems = queueItems,
+                showLandscapeQueue = showLandscapeQueue,
+                onToggleLandscapeQueue = { showLandscapeQueue = !showLandscapeQueue },
+                onOpenLandscapeQueue = { showLandscapeQueue = true },
+                queueSearchQuery = queueSearchQuery,
+                onQueueSearchQueryChange = { queueSearchQuery = it },
+                offlinePaths = offlineRecords.keys,
+                isOfflineCached = isOfflineCached,
+                downloadProgress = downloadProgress,
+                dismissThresholdPx = dismissThresholdPx,
+                onDismissDragStart = { isDismissDragging = true },
+                onDismissDragDelta = handleDragDelta,
+                onDismissDragEnd = handleDragEnd,
+                onDismissDragCancel = handleDragCancel,
+                onShowSavePlaylistDialog = { showSavePlaylistDialog = true },
+                manager = manager,
+                onCollapse = onCollapse,
+                onClose = onClose,
+                onOpenExternal = onOpenExternal
+            )
+        } else {
+            PortraitImmersiveStage(
+                stageMaxWidth = stageMaxWidth,
+                stageMaxHeight = stageMaxHeight,
+                meta = meta,
+                editorial = editorial,
+                palette = palette,
+                onPaletteExtracted = { extracted -> palette = extracted },
+                queueItems = queueItems,
+                showPortraitQueueSheet = showPortraitQueueSheet,
+                onSetPortraitQueueSheet = { showPortraitQueueSheet = it },
+                queueSearchQuery = queueSearchQuery,
+                onQueueSearchQueryChange = { queueSearchQuery = it },
+                offlinePaths = offlineRecords.keys,
+                isOfflineCached = isOfflineCached,
+                downloadProgress = downloadProgress,
+                portraitScrollState = portraitScrollState,
+                portraitPullDownConnection = portraitPullDownConnection,
+                dismissThresholdPx = dismissThresholdPx,
+                dismissDragOffsetY = dismissDragOffsetY,
+                onDismissDragStart = { isDismissDragging = true },
+                onDismissDragDelta = handleDragDelta,
+                onDismissDragEnd = handleDragEnd,
+                onDismissDragCancel = handleDragCancel,
+                onShowSavePlaylistDialog = { showSavePlaylistDialog = true },
+                manager = manager,
+                onCollapse = onCollapse,
+                onClose = onClose,
+                onOpenExternal = onOpenExternal
+            )
+        }
+    }
+
+    if (showSavePlaylistDialog) {
+        SavePlaylistDialog(
+            suggestedName = editorial.headline.takeIf { it.isNotBlank() && it != "Untitled Track" }
+                ?.let { "$it Mix" }
+                ?: "My Mix (${queueItems.size})",
+            trackCount = queueItems.size,
+            accentColor = palette.primary,
+            onDismiss = { showSavePlaylistDialog = false },
+            onSave = { name ->
+                val items = manager.currentQueueForPlaylist()
+                playlistRepository.createPlaylist(name = name, initialItems = items)
+                showSavePlaylistDialog = false
+            }
+        )
+    }
+}

@@ -1,12 +1,22 @@
 package com.codershubinc.aaxion_mob.feature.music
 
+import com.codershubinc.aaxion_mob.core.media.SavedAudioQueueSession
+import com.codershubinc.aaxion_mob.core.media.mediasession.computeCenterSquareCropRect
 import com.codershubinc.aaxion_mob.core.model.AddTrackResponse
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
 import com.codershubinc.aaxion_mob.core.model.PingResponse
+import com.codershubinc.aaxion_mob.core.model.buildSymmetricWaveformProfile
+import com.codershubinc.aaxion_mob.core.model.cleanMusicTitle
+import com.codershubinc.aaxion_mob.core.model.formatAudioSpecLabel
+import com.codershubinc.aaxion_mob.core.model.formatMusicDuration
+import com.codershubinc.aaxion_mob.core.model.parseEditorialMusicTitle
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.codershubinc.aaxion_mob.core.network.buildArtworkUrl
 import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylist
+import com.codershubinc.aaxion_mob.feature.music.player.MusicQueueController
+import com.codershubinc.aaxion_mob.feature.music.player.musicTracksToSavedItems
 import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -157,5 +167,300 @@ class MusicIntegrationTest {
         assertEquals("http://192.168.1.50:8080/api/v1/ping", ApiEndpoints.pingUrl(baseUrl))
         assertEquals("http://192.168.1.50:8080/api/v1/ping", ApiEndpoints.pingUrl("$baseUrl/"))
         assertEquals("http://192.168.1.50:8080/api/v1/files/stream", ApiEndpoints.url(baseUrl, ApiEndpoints.FILES.STREAM))
+    }
+
+    @Test
+    fun testCleanMusicTitleStripsNoiseAndPreservesSongName() {
+        assertEquals("Midnight City", cleanMusicTitle("Midnight City (Official Video) [dQw4w9WgXcQ]"))
+        assertEquals("Sunset Drive", cleanMusicTitle("Sunset Drive [Lyrics] (HD)"))
+        assertEquals("Ambient Rain", cleanMusicTitle("Ambient Rain"))
+    }
+
+    @Test
+    fun testFormatMusicDurationFormatsMinutesAndHours() {
+        assertEquals("04:51", formatMusicDuration(291.0))
+        assertEquals("00:00", formatMusicDuration(0.0))
+        assertEquals("1:05:09", formatMusicDuration(3909.0))
+    }
+
+    @Test
+    fun testMusicStatsFiltersAndCuratedMix() {
+        val flacTrack = sampleTrack(1L).copy(
+            title = "Midnight Chill (Official Audio)",
+            filePath = "/music/chill.flac",
+            duration = 240.0,
+            createdAt = "2026-10-18T10:00:00Z"
+        )
+        val mp3Track = sampleTrack(2L).copy(
+            title = "Solar Waves",
+            artist = "Neon Pulse",
+            filePath = "/music/solar.mp3",
+            duration = 180.0,
+            createdAt = "2026-10-19T12:00:00Z"
+        )
+        val library = listOf(flacTrack, mp3Track)
+
+        val stats = computeMusicStatsSummary(library)
+        assertEquals(2, stats.totalTracks)
+        assertEquals(7, stats.totalMinutes)
+        assertTrue(stats.hasLosslessFlac)
+        assertEquals("2 tracks • 7 min • Lossless FLAC", stats.formattedSummary)
+
+        assertEquals(listOf(flacTrack), filterMusicTracks(library, "", MusicFilterTab.FLAC, emptySet()))
+        assertEquals(listOf(mp3Track), filterMusicTracks(library, "", MusicFilterTab.MP3, emptySet()))
+        assertEquals(listOf(mp3Track, flacTrack), filterMusicTracks(library, "", MusicFilterTab.RECENTLY_ADDED, emptySet()))
+        assertEquals(listOf(flacTrack), filterMusicTracks(library, "", MusicFilterTab.FAVORITES, setOf(1L)))
+        assertEquals(listOf(mp3Track), filterMusicTracks(library, "neon", MusicFilterTab.ALL, emptySet()))
+
+        val vm = MusicViewModel()
+        vm.setTracksForTest(library)
+        vm.toggleFavoriteId(2L)
+        vm.selectedFilter = MusicFilterTab.FAVORITES
+        assertEquals(listOf(mp3Track), vm.filteredTracks)
+
+        val mix = selectCuratedMixTracks(library, limit = 12)
+        assertEquals(flacTrack.id, mix.first().id)
+        assertEquals(2, mix.size)
+    }
+
+    @Test
+    fun testParseEditorialMusicTitleAndAudioSpecAndWaveform() {
+        val parsed = parseEditorialMusicTitle(
+            rawTitle = "Lana Del Rey — Blue Jeans (Cover) (Acoustic) [dQw4w9WgXcQ]",
+            artist = "",
+            album = "Born to Die"
+        )
+        assertEquals("Blue Jeans", parsed.headline)
+        assertEquals("Lana Del Rey • Cover • Acoustic", parsed.subtitle)
+        assertEquals("Born to Die", parsed.secondaryLine)
+
+        val fallbackParsed = parseEditorialMusicTitle(
+            rawTitle = "Blue Jeans (Official Video)",
+            artist = "Lana Del Rey",
+            album = ""
+        )
+        assertEquals("Blue Jeans", fallbackParsed.headline)
+        assertEquals("Lana Del Rey", fallbackParsed.subtitle)
+        assertEquals("Aaxion Library", fallbackParsed.secondaryLine)
+
+        assertEquals(
+            "FLAC 24-BIT / 48KHZ • STEREO",
+            formatAudioSpecLabel(codec = "flac", sampleRateHz = 48000, channelCount = 2)
+        )
+        assertEquals(
+            "MP3 320 KBPS / 44.1KHZ • STEREO",
+            formatAudioSpecLabel(codec = "mp3", sampleRateHz = 44100, channelCount = 2, bitrateKbps = 320)
+        )
+
+        val wfA = buildSymmetricWaveformProfile("track_1", barCount = 48)
+        val wfB = buildSymmetricWaveformProfile("track_1", barCount = 48)
+        assertEquals(48, wfA.size)
+        assertEquals(wfA, wfB)
+        assertTrue(wfA.all { it in 0.18f..1.0f })
+    }
+
+    @Test
+    fun testMusicQueueControllerMaintainsSingleActiveIndexAcrossShuffleAndNavigation() {
+        val controller = MusicQueueController()
+        val tracks = listOf(
+            sampleTrack(1L).copy(title = "Track One", filePath = "/music/one.flac"),
+            sampleTrack(2L).copy(title = "Track Two", filePath = "/music/two.mp3"),
+            sampleTrack(3L).copy(title = "Track Three", filePath = "/music/three.mp3")
+        )
+
+        val idx = controller.setMusicQueue(tracks, startIndex = 1, shuffle = false)
+        assertEquals(1, idx)
+        assertEquals(2L, controller.currentMusicTrack()?.id)
+        assertTrue(controller.hasNext(isLooping = false))
+        assertTrue(controller.hasPrevious())
+
+        val shuffled = controller.toggleShuffle()
+        assertTrue(shuffled)
+        // Current active track stays preserved at index 0 after shuffling
+        assertEquals(2L, controller.currentMusicTrack()?.id)
+        assertEquals(0, controller.currentIndex)
+
+        val unshuffled = controller.toggleShuffle()
+        assertFalse(unshuffled)
+        assertEquals(2L, controller.currentMusicTrack()?.id)
+        assertEquals(1, controller.currentIndex)
+
+        assertEquals(2, controller.advanceNext(isLooping = false))
+        assertEquals(null, controller.advanceNext(isLooping = false))
+        assertEquals(0, controller.advanceNext(isLooping = true))
+        assertEquals(0, controller.stepPrevious())
+
+        val entries = controller.snapshotEntries(baseUrl, token, siblingFiles = null)
+        assertEquals(3, entries.size)
+        assertEquals("Track One", entries[0].title)
+        assertEquals("FLAC", entries[0].codec)
+    }
+
+    @Test
+    fun testCenterSquareCropRectSlicesPillarboxBarsFromWideThumbnails() {
+        val landscape16x9 = computeCenterSquareCropRect(width = 1280, height = 720)
+        assertEquals(280, landscape16x9.left)
+        assertEquals(0, landscape16x9.top)
+        assertEquals(720, landscape16x9.size)
+
+        val portrait = computeCenterSquareCropRect(width = 720, height = 1080)
+        assertEquals(0, portrait.left)
+        assertEquals(180, portrait.top)
+        assertEquals(720, portrait.size)
+
+        val square = computeCenterSquareCropRect(width = 512, height = 512)
+        assertEquals(0, square.left)
+        assertEquals(0, square.top)
+        assertEquals(512, square.size)
+    }
+
+    @Test
+    fun testQueueControllerToSavedQueueTracksAndActiveTrackResumeSelection() {
+        val controller = MusicQueueController()
+        val tracks = listOf(
+            sampleTrack(10L).copy(title = "Song A (Official Audio)", artist = "Artist A", imagePath = "/music/a.jpg", duration = 200.0),
+            sampleTrack(20L).copy(title = "Song B", artist = "Artist B", imagePath = "/music/b.jpg", duration = 150.0)
+        )
+        controller.setMusicQueue(tracks, startIndex = 1, shuffle = false)
+
+        val savedTracks = controller.toSavedQueueTracks(baseUrl, token, siblingFiles = null)
+        assertEquals(2, savedTracks.size)
+        assertEquals(10L, savedTracks[0].id)
+        assertEquals("Song A", savedTracks[0].title)
+        assertEquals("/music/a.jpg", savedTracks[0].imagePath)
+        assertTrue(savedTracks[0].isLibraryTrack)
+
+        val session = SavedAudioQueueSession(
+            queueLabel = "Music Library Queue",
+            currentIndex = 1,
+            positionMs = 45_000L,
+            durationMs = 150_000L,
+            isShuffled = false,
+            items = savedTracks
+        )
+        assertEquals(20L, session.activeTrack?.id)
+        assertEquals("Song B", session.activeTrack?.title)
+        assertEquals(45_000L, session.positionMs)
+    }
+
+    @Test
+    fun testOfflineFilterMatchesCachedFilePathsAndFallbackTracks() {
+        val flacTrack = sampleTrack(1L).copy(title = "Offline FLAC", filePath = "/music/offline.flac")
+        val remoteOnly = sampleTrack(2L).copy(title = "Remote MP3", filePath = "/music/remote.mp3")
+        val library = listOf(flacTrack, remoteOnly)
+
+        val offlineFiltered = filterMusicTracks(
+            tracks = library,
+            query = "",
+            filter = MusicFilterTab.OFFLINE,
+            favoriteIds = emptySet(),
+            offlinePaths = setOf("/music/offline.flac")
+        )
+        assertEquals(listOf(flacTrack), offlineFiltered)
+
+        val vm = MusicViewModel()
+        vm.updateOfflinePaths(
+            paths = setOf("/music/offline.flac"),
+            cachedTracksFallback = listOf(flacTrack)
+        )
+        vm.selectedFilter = MusicFilterTab.OFFLINE
+        assertEquals(listOf(flacTrack), vm.filteredTracks)
+    }
+
+    @Test
+    fun testLiveQueueEditingMoveRemovePlayNextAndAddToEnd() {
+        val controller = MusicQueueController()
+        val t1 = sampleTrack(1L).copy(title = "One", filePath = "/music/1.flac")
+        val t2 = sampleTrack(2L).copy(title = "Two", filePath = "/music/2.flac")
+        val t3 = sampleTrack(3L).copy(title = "Three", filePath = "/music/3.flac")
+        val t4 = sampleTrack(4L).copy(title = "Four", filePath = "/music/4.flac")
+        val t5 = sampleTrack(5L).copy(title = "Five", filePath = "/music/5.flac")
+
+        controller.setMusicQueue(listOf(t1, t2, t3), startIndex = 1, shuffle = false)
+        assertEquals(1, controller.currentIndex)
+
+        // Move active item (index 1 -> index 0) and confirm currentIndex follows
+        assertTrue(controller.moveItem(fromIndex = 1, toIndex = 0))
+        assertEquals(0, controller.currentIndex)
+        assertEquals(2L, controller.currentMusicTrack()?.id)
+
+        // Enqueue play next puts t4 immediately after active index 0
+        assertFalse(controller.enqueuePlayNext(t4))
+        assertEquals(4L, controller.snapshotEntries(baseUrl, token, null)[1].id)
+
+        // Enqueue add to end appends t5 at the tail
+        assertFalse(controller.enqueueAddToEnd(t5))
+        val afterAdd = controller.snapshotEntries(baseUrl, token, null)
+        assertEquals(5, afterAdd.size)
+        assertEquals(5L, afterAdd.last().id)
+
+        // Remove inactive track after current preserves active track index
+        assertEquals(
+            MusicQueueController.QueueRemoveOutcome.UPDATED_INACTIVE,
+            controller.removeItemAt(1)
+        )
+        assertEquals(0, controller.currentIndex)
+        assertEquals(2L, controller.currentMusicTrack()?.id)
+
+        // Removing active item switches active cleanly
+        assertEquals(
+            MusicQueueController.QueueRemoveOutcome.SWITCHED_ACTIVE,
+            controller.removeItemAt(0)
+        )
+        assertEquals(0, controller.currentIndex)
+        assertEquals(1L, controller.currentMusicTrack()?.id)
+    }
+
+    @Test
+    fun testMusicPlaylistConversionPreservesMetadataAndDuration() {
+        val t1 = sampleTrack(101L).copy(
+            title = "Night Drive (Official Video)",
+            artist = "Synth Kid",
+            album = "Neon Dreams",
+            duration = 185.0,
+            filePath = "/music/night_drive.flac"
+        )
+        val savedItems = musicTracksToSavedItems(listOf(t1))
+        val playlist = MusicPlaylist(
+            id = "pl_1",
+            name = "Late Night",
+            items = savedItems
+        )
+
+        assertEquals(3, playlist.totalMinutes)
+        val restored = playlist.toMusicTracks()
+        assertEquals(1, restored.size)
+        assertEquals(101L, restored[0].id)
+        assertEquals("Night Drive", restored[0].title)
+        assertEquals("Synth Kid", restored[0].artist)
+        assertEquals("Neon Dreams", restored[0].album)
+        assertEquals(185.0, restored[0].duration, 0.01)
+        assertEquals("/music/night_drive.flac", restored[0].filePath)
+    }
+
+    @Test
+    fun testQueueMoveToNextHandlesBeforeAfterAndBoundaryIndices() {
+        val controller = MusicQueueController()
+        val t1 = sampleTrack(1L).copy(title = "Track 1", filePath = "/music/1.flac")
+        val t2 = sampleTrack(2L).copy(title = "Track 2", filePath = "/music/2.flac")
+        val t3 = sampleTrack(3L).copy(title = "Track 3", filePath = "/music/3.flac")
+        val t4 = sampleTrack(4L).copy(title = "Track 4", filePath = "/music/4.flac")
+
+        controller.setMusicQueue(listOf(t1, t2, t3, t4), startIndex = 1, shuffle = false)
+
+        // Active (1) or already next (2) is a no-op
+        assertFalse(controller.moveToNext(1))
+        assertFalse(controller.moveToNext(2))
+
+        // Move later item (index 3 -> right after current index 1)
+        assertTrue(controller.moveToNext(3))
+        assertEquals(listOf(1L, 2L, 4L, 3L), controller.snapshotEntries(baseUrl, token, null).map { it.id })
+        assertEquals(1, controller.currentIndex)
+
+        // Move earlier item (index 0 -> right after current Track 2 without changing active track)
+        assertTrue(controller.moveToNext(0))
+        assertEquals(listOf(2L, 1L, 4L, 3L), controller.snapshotEntries(baseUrl, token, null).map { it.id })
+        assertEquals(0, controller.currentIndex)
+        assertEquals(2L, controller.currentMusicTrack()?.id)
     }
 }

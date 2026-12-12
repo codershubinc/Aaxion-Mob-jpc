@@ -1,34 +1,100 @@
 package com.codershubinc.aaxion_mob.feature.music
 
+import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.core.data.TokenManager
-import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
+import com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager
+import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.feature.drive.FileViewModel
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylistRepository
+import com.codershubinc.aaxion_mob.ui.theme.AaxionBg
+import com.codershubinc.aaxion_mob.ui.theme.AaxionDanger
+import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
+import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
+import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.MusicBorderSubtle
+import com.codershubinc.aaxion_mob.ui.theme.MusicSearchFill
+import com.codershubinc.aaxion_mob.ui.theme.MusicTextMuted
+import com.codershubinc.aaxion_mob.ui.theme.MusicTextSecondary
+import com.codershubinc.aaxion_mob.ui.theme.Surface1
+import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
+/**
+ * Lightweight playback snapshot excluding high-frequency position ticks so
+ * the track grid only recomposes on track or play-state transitions.
+ */
+private data class TrackPlaybackIdentity(
+    val musicTrackId: Long? = null,
+    val currentRawPath: String? = null,
+    val currentTitle: String? = null,
+    val currentArtworkUrl: String? = null,
+    val isPlaying: Boolean = false
+)
+
+/**
+ * Responsive Music Library screen tailored for AMOLED portrait phones (< 600dp)
+ * and tablet/landscape screens (>= 600dp).
+ */
 @Composable
 fun MusicView(
     serverUri: String,
@@ -38,156 +104,88 @@ fun MusicView(
     tokenManager: TokenManager? = null,
     isSidebarVisible: Boolean = false,
     onToggleSidebar: () -> Unit = {},
-    isTablet: Boolean = false
+    isTablet: Boolean = false,
+    isServerOnline: Boolean? = true
 ) {
     val context = LocalContext.current
-    val manager = remember { MediaPlayerManager.getInstance(context) }
-    val playbackState by manager.state.collectAsState()
+    val manager = remember(context) { MusicPlayerHandler.getInstance(context) }
+    val recentManager = remember(context) { RecentPlaybackManager.getInstance(context) }
+    val offlineCacheManager = remember(context) { MusicOfflineCacheManager.getInstance(context) }
+    val playlistRepository = remember(context) { MusicPlaylistRepository.getInstance(context) }
+
+    val activeTrackState by remember(manager) {
+        manager.state.map { s ->
+            TrackPlaybackIdentity(
+                musicTrackId = s.musicTrackId,
+                currentRawPath = s.currentFile?.rawPath,
+                currentTitle = s.displayTitle,
+                currentArtworkUrl = s.artworkUrl,
+                isPlaying = s.isPlaying
+            )
+        }.distinctUntilChanged()
+    }.collectAsState(initial = TrackPlaybackIdentity())
+
+    val savedQueue by recentManager.savedAudioQueue.collectAsState()
+    val offlineRecords by offlineCacheManager.offlineRecords.collectAsState()
+    val downloadingProgress by offlineCacheManager.downloadingProgress.collectAsState()
+    val savedPlaylists by playlistRepository.playlists.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
 
-    // Fetch server music library on start
+    LaunchedEffect(Unit) {
+        musicViewModel.loadFavorites(context)
+    }
+
+    LaunchedEffect(offlineRecords) {
+        musicViewModel.updateOfflinePaths(
+            paths = offlineRecords.keys,
+            cachedTracksFallback = offlineCacheManager.getOfflineMusicTracks()
+        )
+    }
+
     LaunchedEffect(serverUri, token) {
         if (serverUri.isNotBlank() && token.isNotBlank()) {
-            musicViewModel.fetchTracks(serverUri, token, tokenManager)
+            musicViewModel.fetchTracks(serverUri, token, tokenManager, context)
         }
     }
 
+    val allTracks = musicViewModel.tracks
     val displayTracks = musicViewModel.filteredTracks
+    val libraryStats = musicViewModel.libraryStats
+    val ambientMixTracks = musicViewModel.ambientMixTracks
+    val serverHost = remember(serverUri) { extractServerHost(serverUri) }
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .background(AaxionBg)
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .then(if (isTablet) Modifier.navigationBarsPadding() else Modifier)
+            .imePadding()
     ) {
-        // Top Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (isTablet && !isSidebarVisible) {
-                IconButton(
-                    onClick = onToggleSidebar,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(AaxionCardBg)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Menu,
-                        contentDescription = "Show Sidebar",
-                        tint = StreamerGreen,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(StreamerGreen.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Headphones,
-                    contentDescription = null,
-                    tint = StreamerGreen,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Music Library",
-                    color = TextPrimary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = if (musicViewModel.isLoading) {
-                        "Updating library..."
-                    } else {
-                        "${musicViewModel.tracks.size} tracks in your library"
-                    },
-                    color = TextTertiary,
-                    fontSize = 11.5.sp
-                )
-            }
-
-            // Quick Add action in top bar
-            IconButton(
-                onClick = { showAddDialog = true },
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(StreamerGreen.copy(alpha = 0.16f))
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add Track",
-                    tint = StreamerGreen,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(6.dp))
-
-            // Refresh action
-            IconButton(
-                onClick = {
-                    musicViewModel.fetchTracks(serverUri, token, tokenManager)
-                },
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(AaxionCardBg)
-            ) {
-                if (musicViewModel.isLoading) {
-                    CircularProgressIndicator(
-                        color = StreamerGreen,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Refresh",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+        val isCompactLayout = maxWidth < 600.dp
+        val gridColumns = remember(isCompactLayout) {
+            if (isCompactLayout) GridCells.Fixed(2) else GridCells.Adaptive(minSize = 180.dp)
         }
 
-        if (displayTracks.isEmpty() && !musicViewModel.isLoading) {
-            MusicEmptyState(
-                currentPath = "Library",
-                onAddTrackFromYouTube = {
-                    showAddDialog = true
-                },
-                onNavigateToMusicFolder = if (viewModel != null) {
-                    { viewModel.navigateTo(serverUri, token, "/Music", tokenManager = tokenManager) }
-                } else null
-            )
-        } else {
-            // Hero Actions (Shuffle All, Play All, Search, Add)
-            MusicHeaderActions(
-                trackCount = displayTracks.size,
-                searchQuery = musicViewModel.searchQuery,
-                onSearchQueryChange = { query ->
-                    musicViewModel.searchTracks(serverUri, token, query, tokenManager)
-                },
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = if (isCompactLayout) 14.dp else 20.dp)
+        ) {
+            MusicTopBar(
+                serverHost = serverHost,
+                isServerOnline = isServerOnline,
+                isLoading = musicViewModel.isLoading,
+                isCompactLayout = isCompactLayout,
+                showSidebarToggle = !isCompactLayout && !isSidebarVisible,
+                hasTracks = allTracks.isNotEmpty(),
+                onToggleSidebar = onToggleSidebar,
                 onShuffleAll = {
-                    if (displayTracks.isNotEmpty()) {
+                    val queue = displayTracks.ifEmpty { allTracks }
+                    if (queue.isNotEmpty()) {
                         manager.playMusicQueue(
-                            tracks = displayTracks,
+                            tracks = queue,
                             startIndex = 0,
                             shuffle = true,
                             token = token,
@@ -195,102 +193,268 @@ fun MusicView(
                         )
                     }
                 },
-                onPlayAll = {
-                    if (displayTracks.isNotEmpty()) {
-                        manager.playMusicQueue(
-                            tracks = displayTracks,
-                            startIndex = 0,
-                            shuffle = false,
-                            token = token,
-                            baseUrl = serverUri
-                        )
-                    }
-                },
-                onAddTrack = {
-                    showAddDialog = true
-                },
-                currentPath = "Library"
+                onAddTrack = { showAddDialog = true },
+                onSyncLibrary = {
+                    musicViewModel.fetchTracks(serverUri, token, tokenManager, context)
+                }
             )
 
-            // Tracks list or grid
-            if (isTablet) {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 280.dp),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 120.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    itemsIndexed(
-                        items = displayTracks,
-                        key = { _, item -> item.id }
-                    ) { index, track ->
-                        val isCurrentTrack = playbackState.musicTrackId == track.id ||
-                            playbackState.currentFile?.rawPath == track.filePath
-
-                        MusicTrackCard(
-                            track = track,
-                            isCurrentTrack = isCurrentTrack,
-                            isPlaying = isCurrentTrack && playbackState.isPlaying,
-                            serverUri = serverUri,
-                            token = token,
-                            onClick = {
-                                manager.playMusicQueue(
-                                    tracks = displayTracks,
-                                    startIndex = index,
-                                    shuffle = false,
-                                    token = token,
-                                    baseUrl = serverUri
-                                )
-                            },
-                            onPlayPauseToggle = {
-                                if (isCurrentTrack) {
-                                    manager.togglePlayPause()
-                                } else {
-                                    manager.playMusicQueue(
-                                        tracks = displayTracks,
-                                        startIndex = index,
-                                        shuffle = false,
-                                        token = token,
-                                        baseUrl = serverUri
-                                    )
-                                }
-                            }
-                        )
-                    }
-                }
+            if (allTracks.isEmpty() && !musicViewModel.isLoading) {
+                MusicEmptyState(
+                    currentPath = "Library",
+                    onAddTrackFromYouTube = { showAddDialog = true },
+                    onNavigateToMusicFolder = if (viewModel != null) {
+                        { viewModel.navigateTo(serverUri, token, "/Music", tokenManager = tokenManager) }
+                    } else null,
+                    modifier = Modifier.weight(1f)
+                )
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 120.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    itemsIndexed(
-                        items = displayTracks,
-                        key = { _, item -> item.id }
-                    ) { index, track ->
-                        val isCurrentTrack = playbackState.musicTrackId == track.id ||
-                            playbackState.currentFile?.rawPath == track.filePath
+                val recentUrls = remember(savedQueue, serverUri, token) {
+                    savedQueue?.items
+                        ?.mapNotNull { item ->
+                            when {
+                                item.isLibraryTrack && item.imagePath.isNotBlank() && serverUri.isNotBlank() ->
+                                    AaxionUrlBuilder.buildMusicArtworkUrl(serverUri, item.imagePath, token)
+                                else -> item.artworkUrl?.takeIf(String::isNotBlank)
+                            }
+                        }
+                        ?.distinct()
+                        .orEmpty()
+                }
+                val savedCount = savedQueue?.items?.size ?: 0
 
-                        MusicTrackCard(
-                            track = track,
-                            isCurrentTrack = isCurrentTrack,
-                            isPlaying = isCurrentTrack && playbackState.isPlaying,
-                            serverUri = serverUri,
-                            token = token,
-                            onClick = {
-                                manager.playMusicQueue(
-                                    tracks = displayTracks,
-                                    startIndex = index,
-                                    shuffle = false,
-                                    token = token,
-                                    baseUrl = serverUri
-                                )
-                            },
-                            onPlayPauseToggle = {
-                                if (isCurrentTrack) {
-                                    manager.togglePlayPause()
+                val spotlightData = remember(
+                    allTracks,
+                    recentUrls,
+                    savedCount,
+                    ambientMixTracks,
+                    activeTrackState,
+                    serverUri,
+                    token
+                ) {
+                    resolveSpotlightData(
+                        tracks = allTracks,
+                        recentArtworkUrls = recentUrls,
+                        recentCount = savedCount,
+                        ambientTracks = ambientMixTracks,
+                        activeTrackId = activeTrackState.musicTrackId,
+                        activeRawPath = activeTrackState.currentRawPath,
+                        activeTitle = activeTrackState.currentTitle,
+                        activeArtworkUrl = activeTrackState.currentArtworkUrl,
+                        isPlaying = activeTrackState.isPlaying,
+                        serverUri = serverUri,
+                        token = token
+                    )
+                }
+
+                LazyVerticalGrid(
+                    columns = gridColumns,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 148.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(
+                        key = "music_library_header",
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Music Library",
+                                color = TextPrimary,
+                                fontSize = if (isCompactLayout) 22.sp else 24.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = (-0.4).sp
+                            )
+
+                            Spacer(modifier = Modifier.height(2.dp))
+
+                            Text(
+                                text = if (musicViewModel.isLoading && allTracks.isEmpty()) {
+                                    "Syncing library..."
                                 } else {
+                                    libraryStats.formattedSummary
+                                },
+                                color = MusicTextMuted,
+                                fontSize = 12.sp,
+                                fontFamily = ModernSans
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            MusicSearchBar(
+                                searchQuery = musicViewModel.searchQuery,
+                                onSearchQueryChange = { query ->
+                                    musicViewModel.searchTracks(serverUri, token, query, tokenManager)
+                                }
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            SpotlightQuickMixStrip(
+                                data = spotlightData,
+                                isCompactLayout = isCompactLayout,
+                                onSpotlightClick = {
+                                    if (activeTrackState.musicTrackId != null || !activeTrackState.currentRawPath.isNullOrBlank()) {
+                                        manager.setExpanded(true)
+                                    } else if (allTracks.isNotEmpty()) {
+                                        manager.playMusicQueue(
+                                            tracks = allTracks,
+                                            startIndex = 0,
+                                            shuffle = false,
+                                            token = token,
+                                            baseUrl = serverUri
+                                        )
+                                    }
+                                },
+                                onRecentlyPlayedClick = {
+                                    val queueToResume = savedQueue
+                                    if (queueToResume != null && queueToResume.items.isNotEmpty()) {
+                                        manager.resumeSavedQueue(queueToResume, token, serverUri)
+                                    } else {
+                                        val fallbackQueue = allTracks.take(10)
+                                        if (fallbackQueue.isNotEmpty()) {
+                                            manager.playMusicQueue(
+                                                tracks = fallbackQueue,
+                                                startIndex = 0,
+                                                shuffle = false,
+                                                token = token,
+                                                baseUrl = serverUri
+                                            )
+                                        }
+                                    }
+                                },
+                                onAmbientMixClick = {
+                                    if (ambientMixTracks.isNotEmpty()) {
+                                        manager.playMusicQueue(
+                                            tracks = ambientMixTracks,
+                                            startIndex = 0,
+                                            shuffle = true,
+                                            token = token,
+                                            baseUrl = serverUri
+                                        )
+                                    }
+                                }
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            if (savedPlaylists.isNotEmpty()) {
+                                SavedPlaylistsStrip(
+                                    playlists = savedPlaylists,
+                                    serverUri = serverUri,
+                                    token = token,
+                                    onPlayPlaylist = { playlist ->
+                                        manager.playPlaylist(playlist, token, serverUri)
+                                    },
+                                    onDeletePlaylist = { playlist ->
+                                        playlistRepository.deletePlaylist(playlist.id)
+                                    }
+                                )
+
+                                Spacer(modifier = Modifier.height(14.dp))
+                            }
+
+                            MusicFilterChipRow(
+                                selectedFilter = musicViewModel.selectedFilter,
+                                totalTrackCount = libraryStats.totalTracks,
+                                filteredTrackCount = displayTracks.size,
+                                isCompactLayout = isCompactLayout,
+                                onSelectFilter = { filter -> musicViewModel.selectedFilter = filter }
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                    }
+
+                    if (displayTracks.isEmpty()) {
+                        item(
+                            key = "music_filter_empty",
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 36.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = when {
+                                            musicViewModel.isLoading -> "Loading music tracks..."
+                                            musicViewModel.selectedFilter == MusicFilterTab.FAVORITES ->
+                                                "No favorite tracks yet"
+                                            musicViewModel.selectedFilter == MusicFilterTab.OFFLINE ->
+                                                "No offline cached tracks yet"
+                                            else -> "No tracks match your filter"
+                                        },
+                                        color = MusicTextSecondary,
+                                        fontSize = 14.sp,
+                                        fontFamily = ModernSans,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    if (!musicViewModel.isLoading) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(CornerRadiusChip))
+                                                .background(AccentEmerald.copy(alpha = 0.16f))
+                                                .border(
+                                                    1.dp,
+                                                    AccentEmerald.copy(alpha = 0.40f),
+                                                    RoundedCornerShape(CornerRadiusChip)
+                                                )
+                                                .clickable {
+                                                    musicViewModel.searchQuery = ""
+                                                    musicViewModel.selectedFilter = MusicFilterTab.ALL
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                                        ) {
+                                            Text(
+                                                text = "Show All Tracks",
+                                                color = AccentEmerald,
+                                                fontSize = 12.sp,
+                                                fontFamily = ModernSans,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = displayTracks,
+                            key = { _, track -> track.id }
+                        ) { index, track ->
+                            val isCurrentTrack = activeTrackState.musicTrackId == track.id ||
+                                activeTrackState.currentRawPath == track.filePath
+
+                            MusicTrackCard(
+                                track = track,
+                                isCurrentTrack = isCurrentTrack,
+                                isPlaying = isCurrentTrack && activeTrackState.isPlaying,
+                                serverUri = serverUri,
+                                token = token,
+                                isFavorite = track.id in musicViewModel.favoriteTrackIds,
+                                onToggleFavorite = {
+                                    musicViewModel.toggleFavorite(context, track.id)
+                                },
+                                isOfflineCached = track.filePath in offlineRecords,
+                                downloadProgress = downloadingProgress[track.filePath],
+                                onToggleOffline = {
+                                    offlineCacheManager.toggleOfflineTrack(
+                                        track = track,
+                                        baseUrl = serverUri,
+                                        token = token
+                                    )
+                                },
+                                onClick = {
                                     manager.playMusicQueue(
                                         tracks = displayTracks,
                                         startIndex = index,
@@ -298,16 +462,28 @@ fun MusicView(
                                         token = token,
                                         baseUrl = serverUri
                                     )
+                                },
+                                onPlayPauseToggle = {
+                                    if (isCurrentTrack) {
+                                        manager.togglePlayPause()
+                                    } else {
+                                        manager.playMusicQueue(
+                                            tracks = displayTracks,
+                                            startIndex = index,
+                                            shuffle = false,
+                                            token = token,
+                                            baseUrl = serverUri
+                                        )
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    // Add Track from YouTube Dialog
     if (showAddDialog) {
         AddMusicDialog(
             isAdding = musicViewModel.isAddingTrack,
@@ -326,5 +502,191 @@ fun MusicView(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun MusicTopBar(
+    serverHost: String,
+    isServerOnline: Boolean?,
+    isLoading: Boolean,
+    isCompactLayout: Boolean,
+    showSidebarToggle: Boolean,
+    hasTracks: Boolean,
+    onToggleSidebar: () -> Unit,
+    onShuffleAll: () -> Unit,
+    onAddTrack: () -> Unit,
+    onSyncLibrary: () -> Unit
+) {
+    val pillShape = RoundedCornerShape(CornerRadiusPill)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            if (showSidebarToggle) {
+                IconButton(
+                    onClick = onToggleSidebar,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(CornerRadiusChip))
+                        .background(Surface1)
+                        .border(1.dp, MusicBorderSubtle, RoundedCornerShape(CornerRadiusChip))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Menu,
+                        contentDescription = "Show Sidebar",
+                        tint = AccentEmerald,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(pillShape)
+                    .background(MusicSearchFill)
+                    .border(1.dp, MusicBorderSubtle, pillShape)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val dotColor = when (isServerOnline) {
+                    true -> AccentEmerald
+                    null -> AccentAmber
+                    false -> AaxionDanger
+                }
+                Image(
+                    painter = painterResource(id = R.drawable.aaxion_music_logo),
+                    contentDescription = "Aaxion Music",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Text(
+                    text = if (serverHost.isNotBlank()) "AAXION music • $serverHost" else "AAXION music",
+                    color = TextPrimary,
+                    fontSize = 11.sp,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (!isCompactLayout && hasTracks) {
+                Row(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(CornerRadiusChip))
+                        .background(MusicSearchFill)
+                        .border(1.dp, MusicBorderSubtle, RoundedCornerShape(CornerRadiusChip))
+                        .clickable(onClick = onShuffleAll)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Shuffle,
+                        contentDescription = "Shuffle",
+                        tint = AccentEmerald,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "Shuffle",
+                        color = TextPrimary,
+                        fontSize = 12.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(CornerRadiusChip))
+                    .background(AccentEmerald.copy(alpha = 0.16f))
+                    .border(
+                        1.dp,
+                        AccentEmerald.copy(alpha = 0.40f),
+                        RoundedCornerShape(CornerRadiusChip)
+                    )
+                    .clickable(onClick = onAddTrack)
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Add Track",
+                    tint = AccentEmerald,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = "Add",
+                    color = AccentEmerald,
+                    fontSize = 12.sp,
+                    fontFamily = ModernSans,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            IconButton(
+                onClick = onSyncLibrary,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(CornerRadiusChip))
+                    .background(MusicSearchFill)
+                    .border(1.dp, MusicBorderSubtle, RoundedCornerShape(CornerRadiusChip))
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        color = AccentEmerald,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(15.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Sync,
+                        contentDescription = "Sync Library",
+                        tint = MusicTextSecondary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun extractServerHost(serverUri: String): String {
+    if (serverUri.isBlank()) return ""
+    return try {
+        val parsed = Uri.parse(serverUri)
+        parsed.host?.takeIf { it.isNotBlank() }
+            ?: serverUri.substringAfter("://").substringBefore('/').substringBefore(':')
+    } catch (_: Exception) {
+        serverUri.substringAfter("://").substringBefore('/')
     }
 }

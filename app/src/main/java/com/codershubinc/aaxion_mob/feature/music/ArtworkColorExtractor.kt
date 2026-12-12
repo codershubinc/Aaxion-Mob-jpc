@@ -1,42 +1,74 @@
 package com.codershubinc.aaxion_mob.feature.music
 
 import android.graphics.Bitmap
+import android.util.LruCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.codershubinc.aaxion_mob.ui.theme.AccentViolet
 import com.codershubinc.aaxion_mob.ui.theme.StreamerGreen
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 /**
- * High-performance color extractor that extracts vibrant, high-contrast accent colors
- * from album artwork Bitmaps for dynamic glassmorphic card styling.
+ * Dual-color extracted artwork palette used for 2-point ambient screen auras.
+ */
+data class ArtworkPaletteColors(
+    val primary: Color,
+    val secondary: Color
+)
+
+/**
+ * Bounded LRU color extractor that extracts primary & secondary high-contrast
+ * accent colors from album artwork Bitmaps for ambient screen lighting.
  */
 object ArtworkColorExtractor {
 
-    private val cache = ConcurrentHashMap<String, Color>()
+    private const val MAX_PALETTE_ENTRIES = 48
+    private val cache = LruCache<String, ArtworkPaletteColors>(MAX_PALETTE_ENTRIES)
 
     fun getCachedColor(url: String?): Color? {
+        return getCachedPalette(url)?.primary
+    }
+
+    fun getCachedPalette(url: String?): ArtworkPaletteColors? {
         if (url.isNullOrBlank()) return null
-        return cache[url]
+        return synchronized(cache) { cache.get(url) }
     }
 
     /**
-     * Extracts a dominant, vibrant accent color from the given artwork Bitmap.
-     * Caches the result by [cacheKey] for instantaneous subsequent lookups.
+     * Extracts a dominant vibrant accent color from the given artwork Bitmap.
      */
     fun extractAccent(
         bitmap: Bitmap?,
         cacheKey: String? = null,
         fallback: Color = StreamerGreen
     ): Color {
-        if (bitmap == null || bitmap.isRecycled) return fallback
+        return extractPalette(
+            bitmap = bitmap,
+            cacheKey = cacheKey,
+            primaryFallback = fallback
+        ).primary
+    }
 
-        if (!cacheKey.isNullOrBlank() && cache.containsKey(cacheKey)) {
-            return cache[cacheKey] ?: fallback
+    /**
+     * Extracts primary and harmonious secondary accent colors from [bitmap],
+     * bounded cleanly in an in-memory [LruCache].
+     */
+    fun extractPalette(
+        bitmap: Bitmap?,
+        cacheKey: String? = null,
+        primaryFallback: Color = StreamerGreen,
+        secondaryFallback: Color = AccentViolet
+    ): ArtworkPaletteColors {
+        val fallbackPalette = ArtworkPaletteColors(primaryFallback, secondaryFallback)
+        if (bitmap == null || bitmap.isRecycled) return fallbackPalette
+
+        if (!cacheKey.isNullOrBlank()) {
+            synchronized(cache) {
+                cache.get(cacheKey)?.let { return it }
+            }
         }
 
-        try {
-            // Downsample to 24x24 for sub-millisecond processing
+        return try {
             val width = 24
             val height = 24
             val scaled = Bitmap.createScaledBitmap(bitmap, width, height, false)
@@ -46,8 +78,12 @@ object ArtworkColorExtractor {
                 scaled.recycle()
             }
 
-            var bestColorArgb = fallback.toArgb()
+            var bestPrimaryArgb = primaryFallback.toArgb()
+            var bestPrimaryHue = -1f
             var highestScore = -1f
+
+            var bestSecondaryArgb = secondaryFallback.toArgb()
+            var highestSecondaryScore = -1f
 
             val hsv = FloatArray(3)
             for (pixel in pixels) {
@@ -55,32 +91,68 @@ object ArtworkColorExtractor {
                 if (alpha < 128) continue
 
                 android.graphics.Color.colorToHSV(pixel, hsv)
+                val hue = hsv[0]
                 val saturation = hsv[1]
                 val value = hsv[2]
 
-                // Discard near-black, near-white, or washed out greys
                 if (value < 0.20f || (value > 0.95f && saturation < 0.12f) || saturation < 0.18f) {
                     continue
                 }
 
-                // Score prioritizes vivid saturation and balanced brightness optimal for dark UI
                 val score = (saturation * 2.2f) + (1f - abs(value - 0.72f) * 1.5f)
+                hsv[2] = value.coerceAtLeast(0.68f)
+                hsv[1] = saturation.coerceAtLeast(0.40f)
+                val tunedArgb = android.graphics.Color.HSVToColor(hsv)
+
                 if (score > highestScore) {
                     highestScore = score
-                    // Ensure the color is vibrant and legible on dark backgrounds
-                    hsv[2] = value.coerceAtLeast(0.68f)
-                    hsv[1] = saturation.coerceAtLeast(0.40f)
-                    bestColorArgb = android.graphics.Color.HSVToColor(hsv)
+                    bestPrimaryArgb = tunedArgb
+                    bestPrimaryHue = hue
                 }
             }
 
-            val extracted = Color(bestColorArgb)
-            if (!cacheKey.isNullOrBlank()) {
-                cache[cacheKey] = extracted
+            if (bestPrimaryHue >= 0f) {
+                for (pixel in pixels) {
+                    val alpha = (pixel ushr 24) and 0xFF
+                    if (alpha < 128) continue
+
+                    android.graphics.Color.colorToHSV(pixel, hsv)
+                    val hue = hsv[0]
+                    val saturation = hsv[1]
+                    val value = hsv[2]
+                    if (value < 0.20f || saturation < 0.20f) continue
+
+                    val rawDiff = abs(hue - bestPrimaryHue)
+                    val hueDistance = minOf(rawDiff, 360f - rawDiff)
+                    if (hueDistance >= 36f) {
+                        val secScore = (saturation * 1.9f) + (hueDistance / 180f) + (1f - abs(value - 0.68f))
+                        if (secScore > highestSecondaryScore) {
+                            highestSecondaryScore = secScore
+                            hsv[2] = value.coerceAtLeast(0.62f)
+                            hsv[1] = saturation.coerceAtLeast(0.38f)
+                            bestSecondaryArgb = android.graphics.Color.HSVToColor(hsv)
+                        }
+                    }
+                }
             }
-            return extracted
-        } catch (e: Exception) {
-            return fallback
+
+            if (highestSecondaryScore < 0f && bestPrimaryHue >= 0f) {
+                android.graphics.Color.colorToHSV(bestPrimaryArgb, hsv)
+                hsv[0] = (hsv[0] + 48f) % 360f
+                hsv[2] = (hsv[2] * 0.85f).coerceAtLeast(0.55f)
+                bestSecondaryArgb = android.graphics.Color.HSVToColor(hsv)
+            }
+
+            val palette = ArtworkPaletteColors(
+                primary = Color(bestPrimaryArgb),
+                secondary = Color(bestSecondaryArgb)
+            )
+            if (!cacheKey.isNullOrBlank()) {
+                synchronized(cache) { cache.put(cacheKey, palette) }
+            }
+            palette
+        } catch (_: Exception) {
+            fallbackPalette
         }
     }
 }

@@ -1,44 +1,125 @@
 package com.codershubinc.aaxion_mob.feature.music
 
-import android.graphics.drawable.BitmapDrawable
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.core.media.ArtworkResolver
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
+import com.codershubinc.aaxion_mob.core.model.cleanMusicTitle
 import com.codershubinc.aaxion_mob.core.network.buildArtworkUrl
-import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
+import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCardCompact
+import com.codershubinc.aaxion_mob.ui.theme.GlassTonalFill
+import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.MiniPlayerBorder
+import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.MusicCardBorder
+import com.codershubinc.aaxion_mob.ui.theme.MusicCardContainerBg
+import com.codershubinc.aaxion_mob.ui.theme.MusicTextMuted
+import com.codershubinc.aaxion_mob.ui.theme.MusicTextSecondary
+import com.codershubinc.aaxion_mob.ui.theme.Surface2
+import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
 
+/**
+ * Displays an indexed [MusicTrack] as a Full-Bleed / Split-Bleed Hybrid card
+ * with upper bounded cover art blending into a dark metadata footer.
+ */
+@Composable
+fun MusicTrackCard(
+    track: MusicTrack,
+    isCurrentTrack: Boolean,
+    isPlaying: Boolean,
+    serverUri: String,
+    token: String,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    isOfflineCached: Boolean = false,
+    downloadProgress: Float? = null,
+    onToggleOffline: (() -> Unit)? = null,
+    onClick: () -> Unit,
+    onPlayPauseToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val artworkUrl = remember(track.imagePath, serverUri, token) {
+        if (track.imagePath.isNotBlank()) track.buildArtworkUrl(serverUri, token) else null
+    }
+    MusicTrackHybridCardShell(
+        title = track.cleanTitle,
+        artist = track.displayArtist,
+        codecLabel = track.codecLabel,
+        durationText = track.formattedDuration,
+        artworkUrl = artworkUrl,
+        isCurrentTrack = isCurrentTrack,
+        isPlaying = isPlaying,
+        isFavorite = isFavorite,
+        onToggleFavorite = onToggleFavorite,
+        isOfflineCached = isOfflineCached,
+        downloadProgress = downloadProgress,
+        onToggleOffline = onToggleOffline,
+        onClick = onClick,
+        onPlayPauseToggle = onPlayPauseToggle,
+        modifier = modifier
+    )
+}
+
+/**
+ * Fallback overload for unindexed drive audio [FileItem] entries rendered in the same hybrid grid.
+ */
 @Composable
 fun MusicTrackCard(
     track: FileItem,
@@ -51,306 +132,250 @@ fun MusicTrackCard(
     onPlayPauseToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val artworkUrl = remember(track.rawPath, siblingFiles) {
+    val artworkUrl = remember(track.rawPath, siblingFiles, serverUri, token) {
         ArtworkResolver.findArtworkUrl(track, siblingFiles, serverUri, token)
     }
-
-    val cachedAccent = remember(artworkUrl) {
-        ArtworkColorExtractor.getCachedColor(artworkUrl)
-    }
-    var dynamicAccent by remember(artworkUrl) {
-        mutableStateOf(cachedAccent ?: AccentEmerald)
-    }
-
-    val animatedAccent by animateColorAsState(
-        targetValue = dynamicAccent,
-        animationSpec = tween(350, easing = FastOutSlowInEasing),
-        label = "card_artwork_dynamic_accent"
-    )
-
-    val cleanTitle = track.nameWithoutExtension.ifBlank { track.name }
-    val formatBadge = track.extension.uppercase().ifBlank { "MP3" }
-
-    Column(
+    val rawName = track.nameWithoutExtension.ifBlank { track.name }
+    MusicTrackHybridCardShell(
+        title = cleanMusicTitle(rawName),
+        artist = track.path.substringBeforeLast('/').substringAfterLast('/', "Library"),
+        codecLabel = track.extension.uppercase().ifBlank { "AUDIO" },
+        durationText = "",
+        artworkUrl = artworkUrl,
+        isCurrentTrack = isCurrentTrack,
+        isPlaying = isPlaying,
+        isFavorite = false,
+        onToggleFavorite = null,
+        isOfflineCached = false,
+        downloadProgress = null,
+        onToggleOffline = null,
+        onClick = onClick,
+        onPlayPauseToggle = onPlayPauseToggle,
         modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(CornerRadiusPill))
-            .background(
-                if (isCurrentTrack) Surface2.copy(alpha = 0.85f)
-                else Color.Transparent
-            )
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 48x48px Squircle Album Artwork container
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Surface2)
-                    .border(
-                        1.dp,
-                        if (isCurrentTrack) animatedAccent.copy(alpha = 0.6f) else HairlineBorder,
-                        RoundedCornerShape(10.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!artworkUrl.isNullOrEmpty()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(artworkUrl)
-                            .allowHardware(false)
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = cleanTitle,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        onSuccess = { state ->
-                            val drawable = state.result.drawable
-                            if (drawable is BitmapDrawable) {
-                                val extracted = ArtworkColorExtractor.extractAccent(
-                                    bitmap = drawable.bitmap,
-                                    cacheKey = artworkUrl,
-                                    fallback = AccentEmerald
-                                )
-                                dynamicAccent = extracted
-                            }
-                        }
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (isCurrentTrack && isPlaying) Icons.Default.GraphicEq else Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = if (isCurrentTrack) animatedAccent else TextSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                if (isCurrentTrack && isPlaying) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(2.dp)
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(animatedAccent),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.GraphicEq,
-                            contentDescription = null,
-                            tint = Color.Black,
-                            modifier = Modifier.size(10.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            // Track metadata
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp)
-            ) {
-                Text(
-                    text = cleanTitle,
-                    color = if (isCurrentTrack) animatedAccent else TextPrimary,
-                    fontSize = 14.sp,
-                    fontFamily = ModernSans,
-                    fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Text(
-                    text = track.path.substringBeforeLast('/', "Audio").substringAfterLast('/').ifBlank { "Audio" },
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    fontFamily = ModernSans,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Inline metadata format badge pill
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Surface2)
-                            .border(0.5.dp, HairlineBorder, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = formatBadge,
-                            color = if (isCurrentTrack) animatedAccent else TextSecondary,
-                            fontSize = 9.sp,
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Text(
-                        text = IntentUtils.formatFileSize(track.size),
-                        color = TextTertiary,
-                        fontSize = 11.sp,
-                        fontFamily = JetBrainsMono
-                    )
-                }
-            }
-
-            // Circular Play / Pause Button
-            IconButton(
-                onClick = onPlayPauseToggle,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isCurrentTrack && isPlaying) animatedAccent.copy(alpha = 0.20f)
-                        else Surface2
-                    )
-                    .border(
-                        0.5.dp,
-                        if (isCurrentTrack && isPlaying) animatedAccent.copy(alpha = 0.40f) else HairlineBorder,
-                        CircleShape
-                    )
-            ) {
-                Icon(
-                    imageVector = if (isCurrentTrack && isPlaying) Icons.Default.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (isCurrentTrack && isPlaying) "Pause" else "Play",
-                    tint = if (isCurrentTrack && isPlaying) animatedAccent else TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-
-        if (!isCurrentTrack) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 72.dp, end = 12.dp),
-                thickness = 0.5.dp,
-                color = HairlineBorder.copy(alpha = 0.4f)
-            )
-        }
-    }
+    )
 }
 
+/**
+ * Full-Bleed / Split-Bleed Hybrid card:
+ * upper square/4:3 artwork fading through a bottom scrim into a dark `#0B0D10` footer.
+ */
 @Composable
-fun MusicTrackCard(
-    track: MusicTrack,
+private fun MusicTrackHybridCardShell(
+    title: String,
+    artist: String,
+    codecLabel: String,
+    durationText: String,
+    artworkUrl: String?,
     isCurrentTrack: Boolean,
     isPlaying: Boolean,
-    serverUri: String,
-    token: String,
+    isFavorite: Boolean,
+    onToggleFavorite: (() -> Unit)?,
+    isOfflineCached: Boolean,
+    downloadProgress: Float?,
+    onToggleOffline: (() -> Unit)?,
     onClick: () -> Unit,
     onPlayPauseToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val artworkUrl = remember(track.imagePath, serverUri, token) {
-        if (track.imagePath.isNotBlank()) track.buildArtworkUrl(serverUri, token) else null
-    }
-
-    val cachedAccent = remember(artworkUrl) {
-        ArtworkColorExtractor.getCachedColor(artworkUrl)
-    }
-    var dynamicAccent by remember(artworkUrl) {
-        mutableStateOf(cachedAccent ?: AccentEmerald)
-    }
-
-    val animatedAccent by animateColorAsState(
-        targetValue = dynamicAccent,
-        animationSpec = tween(350, easing = FastOutSlowInEasing),
-        label = "track_artwork_dynamic_accent"
-    )
-
-    val formatBadge = track.filePath.substringAfterLast('.', "MP3").uppercase()
-    val durSec = track.duration.toInt()
-    val durationText = if (durSec > 0) {
-        String.format(java.util.Locale.US, "%d:%02d", durSec / 60, durSec % 60)
-    } else ""
+    val cardShape = RoundedCornerShape(CornerRadiusCardCompact)
+    val borderColor = if (isCurrentTrack) AccentEmerald else MusicCardBorder
+    val borderWidth = if (isCurrentTrack) 1.5.dp else 1.dp
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(CornerRadiusPill))
-            .background(
-                if (isCurrentTrack) Surface2.copy(alpha = 0.85f)
-                else Color.Transparent
-            )
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 48x48px Squircle Album Artwork container
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Surface2)
-                    .border(
-                        1.dp,
-                        if (isCurrentTrack) animatedAccent.copy(alpha = 0.6f) else HairlineBorder,
-                        RoundedCornerShape(10.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!artworkUrl.isNullOrEmpty()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(artworkUrl)
-                            .allowHardware(false)
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = track.displayTitle,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        onSuccess = { state ->
-                            val drawable = state.result.drawable
-                            if (drawable is BitmapDrawable) {
-                                val extracted = ArtworkColorExtractor.extractAccent(
-                                    bitmap = drawable.bitmap,
-                                    cacheKey = artworkUrl,
-                                    fallback = AccentEmerald
-                                )
-                                dynamicAccent = extracted
-                            }
-                        }
+            .then(
+                if (isCurrentTrack) {
+                    Modifier.shadow(
+                        elevation = 14.dp,
+                        shape = cardShape,
+                        ambientColor = AccentEmerald.copy(alpha = 0.45f),
+                        spotColor = AccentEmerald.copy(alpha = 0.55f)
                     )
                 } else {
-                    Icon(
-                        imageVector = if (isCurrentTrack && isPlaying) Icons.Default.GraphicEq else Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = if (isCurrentTrack) animatedAccent else TextSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Modifier
                 }
+            )
+            .clip(cardShape)
+            .background(MusicCardContainerBg)
+            .border(width = borderWidth, color = borderColor, shape = cardShape)
+            .clickable(onClick = onClick)
+    ) {
+        // Upper cover art (square/4:3 zone) blending cleanly via dark bottom scrim
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1.08f)
+        ) {
+            BoundedTrackArtwork(
+                artworkUrl = artworkUrl,
+                contentDescription = title,
+                isCurrentTrack = isCurrentTrack
+            )
 
-                if (isCurrentTrack && isPlaying) {
-                    Box(
+            // Subtle dark scrim fading artwork into the #0B0D10 metadata footer
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.48f to Color.Transparent,
+                            0.82f to MusicCardContainerBg.copy(alpha = 0.72f),
+                            1.0f to MusicCardContainerBg
+                        )
+                    )
+            )
+
+            // Active state: subtle static emerald equalizer bars flanking the cover art
+            if (isCurrentTrack) {
+                FlankingEqualizerBars(
+                    isPlaying = isPlaying,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 10.dp, bottom = 10.dp)
+                )
+            }
+
+            // Optional compact offline download + favorite toggles on top-right
+            if (onToggleOffline != null || onToggleFavorite != null) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onToggleOffline != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isOfflineCached) AccentEmerald.copy(alpha = 0.22f)
+                                    else Color.Black.copy(alpha = 0.52f)
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isOfflineCached) AccentEmerald.copy(alpha = 0.72f) else MiniPlayerBorder,
+                                    shape = CircleShape
+                                )
+                                .clickable(onClick = onToggleOffline),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (downloadProgress != null) {
+                                CircularProgressIndicator(
+                                    progress = { downloadProgress.coerceIn(0f, 1f) },
+                                    color = AccentEmerald,
+                                    trackColor = Color.White.copy(alpha = 0.16f),
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isOfflineCached) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                    contentDescription = if (isOfflineCached) "Remove offline copy" else "Save offline",
+                                    tint = if (isOfflineCached) AccentEmerald else Color.White.copy(alpha = 0.80f),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (onToggleFavorite != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.52f))
+                                .border(1.dp, MiniPlayerBorder, CircleShape)
+                                .clickable(onClick = onToggleFavorite),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
+                                tint = if (isFavorite) AccentEmerald else Color.White.copy(alpha = 0.80f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Touch play/pause floating circle button at bottom-right of artwork
+            val isActivePlaying = isCurrentTrack && isPlaying
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isActivePlaying) AccentEmerald
+                        else Color.Black.copy(alpha = 0.62f)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (isActivePlaying) AccentEmerald else MiniPlayerBorder,
+                        shape = CircleShape
+                    )
+                    .clickable(onClick = onPlayPauseToggle),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isActivePlaying) Icons.Default.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (isActivePlaying) "Pause" else "Play",
+                    tint = if (isActivePlaying) Color.Black else Color.White,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+        }
+
+        // Metadata Footer
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MusicCardContainerBg)
+                .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp)
+        ) {
+            Text(
+                text = title,
+                color = TextPrimary,
+                fontSize = 13.sp,
+                fontFamily = ModernSans,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Text(
+                text = artist,
+                color = MusicTextMuted,
+                fontSize = 11.5.sp,
+                fontFamily = ModernSans,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                if (isCurrentTrack) {
+                    // NOW PLAYING emerald badge replaces codec tag when active
+                    Row(
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(2.dp)
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(animatedAccent),
-                        contentAlignment = Alignment.Center
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(AccentEmerald)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.GraphicEq,
@@ -358,118 +383,130 @@ fun MusicTrackCard(
                             tint = Color.Black,
                             modifier = Modifier.size(10.dp)
                         )
+                        Text(
+                            text = "NOW PLAYING",
+                            color = Color.Black,
+                            fontSize = 8.5.sp,
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.3.sp
+                        )
                     }
-                }
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            // Track metadata: Title, 1-line Artist & Album subtitle, Format & Duration
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp)
-            ) {
-                Text(
-                    text = track.displayTitle,
-                    color = if (isCurrentTrack) animatedAccent else TextPrimary,
-                    fontSize = 14.sp,
-                    fontFamily = ModernSans,
-                    fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Text(
-                    text = buildString {
-                        append(track.displayArtist)
-                        if (track.album.isNotBlank() && track.album != track.title) {
-                            append(" • ")
-                            append(track.album)
-                        }
-                    },
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    fontFamily = ModernSans,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Inline metadata format badge pill
+                } else {
+                    val isFlac = codecLabel == "FLAC"
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Surface2)
-                            .border(0.5.dp, HairlineBorder, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(
+                                if (isFlac) AccentAmber.copy(alpha = 0.16f)
+                                else GlassTonalFill
+                            )
+                            .border(
+                                width = 0.5.dp,
+                                color = if (isFlac) AccentAmber.copy(alpha = 0.42f) else MusicCardBorder,
+                                shape = RoundedCornerShape(5.dp)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = formatBadge,
-                            color = if (isCurrentTrack) animatedAccent else TextSecondary,
+                            text = codecLabel,
+                            color = if (isFlac) AccentAmber else MusicTextSecondary,
                             fontSize = 9.sp,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
 
-                    if (durationText.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = durationText,
-                            color = TextTertiary,
-                            fontSize = 11.sp,
-                            fontFamily = JetBrainsMono
-                        )
-                    }
-
-                    if (track.releaseYear > 0) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = track.releaseYear.toString(),
-                            color = TextTertiary,
-                            fontSize = 11.sp,
-                            fontFamily = JetBrainsMono
-                        )
-                    }
+                if (durationText.isNotEmpty()) {
+                    Text(
+                        text = durationText,
+                        color = if (isCurrentTrack) AccentEmerald else MusicTextMuted,
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMono,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        maxLines = 1
+                    )
                 }
             }
+        }
+    }
+}
 
-            // Circular Play / Pause Action Button
-            IconButton(
-                onClick = onPlayPauseToggle,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isCurrentTrack && isPlaying) animatedAccent.copy(alpha = 0.20f)
-                        else Surface2
-                    )
-                    .border(
-                        0.5.dp,
-                        if (isCurrentTrack && isPlaying) animatedAccent.copy(alpha = 0.40f) else HairlineBorder,
-                        CircleShape
-                    )
-            ) {
-                Icon(
-                    imageVector = if (isCurrentTrack && isPlaying) Icons.Default.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (isCurrentTrack && isPlaying) "Pause" else "Play",
-                    tint = if (isCurrentTrack && isPlaying) animatedAccent else TextSecondary,
-                    modifier = Modifier.size(18.dp)
+/**
+ * Compact static emerald equalizer bars shown on active cover art (zero infinite animations).
+ */
+@Composable
+private fun FlankingEqualizerBars(
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val barColor = if (isPlaying) AccentEmerald else AccentEmerald.copy(alpha = 0.65f)
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.Black.copy(alpha = 0.58f))
+            .border(0.8.dp, AccentEmerald.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        Canvas(
+            modifier = Modifier
+                .width(18.dp)
+                .height(12.dp)
+        ) {
+            val ratios = if (isPlaying) {
+                floatArrayOf(0.45f, 0.95f, 0.62f, 0.85f)
+            } else {
+                floatArrayOf(0.35f, 0.55f, 0.40f, 0.50f)
+            }
+            val gap = size.width * 0.12f
+            val barWidth = (size.width - gap * (ratios.size - 1)) / ratios.size
+            ratios.forEachIndexed { idx, ratio ->
+                val h = (size.height * ratio).coerceAtLeast(3f)
+                drawRoundRect(
+                    color = barColor,
+                    topLeft = Offset(idx * (barWidth + gap), size.height - h),
+                    size = Size(barWidth, h),
+                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
                 )
             }
         }
+    }
+}
 
-        if (!isCurrentTrack) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 72.dp, end = 12.dp),
-                thickness = 0.5.dp,
-                color = HairlineBorder.copy(alpha = 0.4f)
-            )
-        }
+/**
+ * Loads cover art bounded strictly to <= 256px to keep grid memory flat.
+ */
+@Composable
+internal fun BoundedTrackArtwork(
+    artworkUrl: String?,
+    contentDescription: String,
+    isCurrentTrack: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val maxPx = remember(density) { with(density) { 200.dp.roundToPx().coerceIn(128, 256) } }
+    var imageFailed by remember(artworkUrl) { mutableStateOf(false) }
+
+    if (!artworkUrl.isNullOrBlank() && !imageFailed) {
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(artworkUrl)
+                .size(maxPx)
+                .crossfade(false)
+                .build(),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            onError = { imageFailed = true },
+            modifier = modifier.fillMaxSize()
+        )
+    } else {
+        Image(
+            painter = painterResource(id = R.drawable.aaxion_music_logo),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
     }
 }

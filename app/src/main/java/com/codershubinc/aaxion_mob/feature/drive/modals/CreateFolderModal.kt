@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
 import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_mob.ui.theme.*
 
@@ -41,6 +42,7 @@ fun CreateFolderModal(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        SyncDialogWindow()
         Box(
             modifier = Modifier
                 .padding(24.dp)

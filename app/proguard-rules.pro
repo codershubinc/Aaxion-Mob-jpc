@@ -19,6 +19,11 @@
     @retrofit2.http.* <methods>;
 }
 
+# Keep LibVLC classes, interfaces, methods, and fields accessed via JNI from libvlcjni.so
+-keep class org.videolan.libvlc.** { *; }
+-keep interface org.videolan.libvlc.** { *; }
+-dontwarn org.videolan.libvlc.**
+
 # Suppress known harmless warnings for third-party libraries
 -dontwarn okhttp3.**
 -dontwarn retrofit2.**

@@ -101,6 +101,8 @@ class VlcPlayerStateManager(
     private val autoScrobbleMilestones = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.AutoScrobbleMilestoneState()
 
     init {
+        com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(context.applicationContext).pause()
+        com.codershubinc.aaxion_mob.core.media.MediaPlayerManager.getInstance(context.applicationContext).pause()
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).registerInAppController(this)
         // Start playback
         val uri = Uri.parse(currentStreamUrl).buildUpon()
@@ -148,6 +150,8 @@ class VlcPlayerStateManager(
 
     override fun play() {
         if (_uiState.value.isLocked) return
+        com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(context.applicationContext).pause()
+        com.codershubinc.aaxion_mob.core.media.MediaPlayerManager.getInstance(context.applicationContext).pause()
         if (_uiState.value.isEnded) {
             handler.seekTo(0L)
         }

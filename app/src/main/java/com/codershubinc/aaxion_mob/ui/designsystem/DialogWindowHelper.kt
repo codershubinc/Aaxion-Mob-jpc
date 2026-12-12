@@ -9,6 +9,7 @@ import android.view.ViewParent
 import android.view.Window
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,12 +48,41 @@ fun findDialogWindow(view: View): Window? {
 }
 
 /**
+ * Applies user-configured status bar and navigation bar visibility cleanly onto [window].
+ */
+fun applyConfiguredSystemBars(
+    window: Window,
+    hideStatusBar: Boolean,
+    hideNavBar: Boolean
+) {
+    val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+    insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+
+    var hideTypes = 0
+    var showTypes = 0
+    if (hideStatusBar) {
+        hideTypes = hideTypes or WindowInsetsCompat.Type.statusBars()
+    } else {
+        showTypes = showTypes or WindowInsetsCompat.Type.statusBars()
+    }
+    if (hideNavBar) {
+        hideTypes = hideTypes or WindowInsetsCompat.Type.navigationBars()
+    } else {
+        showTypes = showTypes or WindowInsetsCompat.Type.navigationBars()
+    }
+
+    if (hideTypes != 0) insetsController.hide(hideTypes)
+    if (showTypes != 0) insetsController.show(showTypes)
+}
+
+/**
  * Synchronizes modal window insets and system bars with application preferences,
- * ensuring no status bar flicker or layout shifts occur when modals open and dismiss.
+ * ensuring status bar and navigation bar stay hidden across every dialog and bottom sheet.
  */
 @Composable
 fun SyncDialogWindow(
-    clearDimBehind: Boolean = false
+    clearDimBehind: Boolean = false,
+    preserveWindowFlags: Boolean = false
 ) {
     val view = LocalView.current
     val context = LocalContext.current
@@ -62,33 +92,26 @@ fun SyncDialogWindow(
 
     val dialogWindow = remember(view) { findDialogWindow(view) }
 
-    SideEffect {
+    fun syncWindow() {
         dialogWindow?.let { win ->
-            if (clearDimBehind) {
-                win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            } else {
-                win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                win.setDimAmount(0.75f)
+            if (!preserveWindowFlags) {
+                if (clearDimBehind) {
+                    win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                } else {
+                    win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    win.setDimAmount(0.75f)
+                }
             }
             WindowCompat.setDecorFitsSystemWindows(win, false)
-            val insetsController = WindowCompat.getInsetsController(win, win.decorView)
-            insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-
-            var hideTypes = 0
-            var showTypes = 0
-            if (hideStatusBar) {
-                hideTypes = hideTypes or WindowInsetsCompat.Type.statusBars()
-            } else {
-                showTypes = showTypes or WindowInsetsCompat.Type.statusBars()
-            }
-            if (hideNavBar) {
-                hideTypes = hideTypes or WindowInsetsCompat.Type.navigationBars()
-            } else {
-                showTypes = showTypes or WindowInsetsCompat.Type.navigationBars()
-            }
-
-            if (hideTypes != 0) insetsController.hide(hideTypes)
-            if (showTypes != 0) insetsController.show(showTypes)
+            applyConfiguredSystemBars(win, hideStatusBar, hideNavBar)
         }
+    }
+
+    SideEffect {
+        syncWindow()
+    }
+
+    LaunchedEffect(dialogWindow, hideStatusBar, hideNavBar) {
+        syncWindow()
     }
 }

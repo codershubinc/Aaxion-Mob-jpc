@@ -503,8 +503,12 @@ fun MarkdownViewerModal(
 ) {
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
+        com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow(clearDimBehind = true)
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = Color(0xFF0D1117)

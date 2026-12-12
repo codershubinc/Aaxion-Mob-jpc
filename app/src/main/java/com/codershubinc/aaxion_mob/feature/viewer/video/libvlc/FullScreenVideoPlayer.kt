@@ -137,8 +137,11 @@ fun FullScreenVideoPlayer(
 
             onDispose {
                 targetWindows.forEach { win ->
-                    val insets = WindowCompat.getInsetsController(win, win.decorView)
-                    insets.show(WindowInsetsCompat.Type.systemBars())
+                    com.codershubinc.aaxion_mob.ui.designsystem.applyConfiguredSystemBars(
+                        window = win,
+                        hideStatusBar = com.codershubinc.aaxion_mob.MainActivity.isStatusBarHiddenCached,
+                        hideNavBar = com.codershubinc.aaxion_mob.MainActivity.isNavBarHiddenCached
+                    )
                     win.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
             }

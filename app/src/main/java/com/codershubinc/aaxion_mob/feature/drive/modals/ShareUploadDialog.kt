@@ -27,6 +27,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.core.upload.UploadManager
 import com.codershubinc.aaxion_mob.core.upload.UploadTask
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
+import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
 import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_mob.ui.theme.*
 
@@ -71,6 +72,7 @@ fun ShareUploadDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        SyncDialogWindow()
         Box(
             modifier = Modifier
                 .padding(20.dp)

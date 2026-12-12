@@ -189,6 +189,7 @@ fun MobileUploadStatus(
                 )
             }
         ) {
+            com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow(preserveWindowFlags = true)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

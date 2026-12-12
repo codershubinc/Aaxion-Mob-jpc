@@ -30,6 +30,7 @@ import com.codershubinc.aaxion_mob.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_mob.core.media.VideoProgress
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
+import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 @Composable
@@ -53,6 +54,7 @@ fun VideoResumeModal(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        SyncDialogWindow()
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.92f)

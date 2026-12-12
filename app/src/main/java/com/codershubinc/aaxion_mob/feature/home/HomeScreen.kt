@@ -114,7 +114,14 @@ fun HomeScreen(
             onOpenMediaHub = onNavigateToMediaHub
         )
 
-        // 4. Marked Media Directories Grid
+        // 4. Dedicated Continue Your Music Card with Queue & Song Stats
+        ContinueMusicCard(
+            serverUri = serverUri,
+            token = token,
+            onOpenMusicLibrary = onNavigateToMusic
+        )
+
+        // 5. Marked Media Directories Grid
         MarkedDirectoriesSection(
             serverUri = serverUri,
             token = token,
@@ -124,7 +131,7 @@ fun HomeScreen(
             onNavigateToDrive = onNavigateToDrive
         )
 
-        // 5. Continue Playing / Recent Media Stream
+        // 6. Continue Playing / Recent Media Stream
         ContinuePlayingSection(
             serverUri = serverUri,
             token = token,

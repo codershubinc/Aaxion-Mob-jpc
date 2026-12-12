@@ -32,6 +32,7 @@ import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
 import com.codershubinc.aaxion_mob.core.network.buildThumbUrl
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.feature.drive.modals.FileActionModal
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionCard
 import com.codershubinc.aaxion_mob.ui.designsystem.components.FileVisualIcon
 import com.codershubinc.aaxion_mob.ui.designsystem.components.resolveFileStyle
@@ -375,7 +376,7 @@ fun FileListItem(
             if (!isSelectionMode) {
                 if (isAudio) {
                     IconButton(
-                        onClick = { MediaPlayerManager.getInstance(context).play(file, streamUrl, token = token, baseUrl = baseUrl) },
+                        onClick = { MusicPlayerHandler.getInstance(context).playAudioFile(file, streamUrl, token = token, baseUrl = baseUrl) },
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(

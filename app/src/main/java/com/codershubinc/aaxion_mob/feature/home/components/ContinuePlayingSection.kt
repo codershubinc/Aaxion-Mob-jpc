@@ -60,8 +60,6 @@ fun ContinuePlayingSection(
     val omdbCache by omdbDb.cachedItems.collectAsState()
     val videoMetaDb = remember { VideoMetadataCacheDb.getInstance(context) }
 
-    var selectedFilter by remember { mutableStateOf(RecentMediaFilter.ALL) }
-
     // Sync playback state from cache on active session updates
     LaunchedEffect(Unit, vlcSession?.meta?.positionMs, vlcSession?.isPlayingInVlc, omdbCache.size) {
         withContext(Dispatchers.IO) {
@@ -101,17 +99,7 @@ fun ContinuePlayingSection(
         }
     }
 
-    val filteredRecentItems = remember(recentItems, selectedFilter) {
-        when (selectedFilter) {
-            RecentMediaFilter.VIDEO -> recentItems.filter { it.isVideo }
-            RecentMediaFilter.AUDIO -> recentItems.filter { it.isAudio }
-            RecentMediaFilter.ALL -> recentItems
-        }
-    }
-
-    val videoCount = remember(recentItems) { recentItems.count { it.isVideo } }
-    val musicCount = remember(recentItems) { recentItems.count { it.isAudio } }
-    val hasBothTypes = videoCount > 0 && musicCount > 0
+    val videoItems = remember(recentItems) { recentItems.filter { it.isVideo } }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -119,61 +107,12 @@ fun ContinuePlayingSection(
     ) {
         SectionHeader(
             title = "CONTINUE PLAYING",
-            actionText = if (recentItems.isNotEmpty()) "Clear" else null,
+            actionText = if (videoItems.isNotEmpty()) "Clear" else null,
             accentColor = accentColor,
             onActionClick = { recentManager.clearAll() }
         )
 
-        if (hasBothTypes) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                RecentMediaFilter.entries.forEach { filter ->
-                    val isSelected = selectedFilter == filter
-                    val count = when (filter) {
-                        RecentMediaFilter.ALL -> recentItems.size
-                        RecentMediaFilter.VIDEO -> videoCount
-                        RecentMediaFilter.AUDIO -> musicCount
-                    }
-                    val tabTint = when (filter) {
-                        RecentMediaFilter.VIDEO -> StreamerOrange
-                        RecentMediaFilter.AUDIO -> StreamerGreen
-                        RecentMediaFilter.ALL -> accentColor
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isSelected) tabTint.copy(alpha = 0.22f) else GlassSurfaceLow)
-                            .border(
-                                width = if (isSelected) 1.dp else 0.5.dp,
-                                color = if (isSelected) tabTint.copy(alpha = 0.6f) else GlassHairline,
-                                shape = RoundedCornerShape(50)
-                            )
-                            .clickable { selectedFilter = filter }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = filter.label,
-                                color = if (isSelected) Color.White else TextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "$count",
-                                color = if (isSelected) tabTint else TextTertiary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (filteredRecentItems.isEmpty()) {
+        if (videoItems.isEmpty()) {
             InsetGroupedGlassCard {
                 Row(
                     modifier = Modifier
@@ -199,18 +138,14 @@ fun ContinuePlayingSection(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (recentItems.isEmpty()) "No Recent Media" else "No matching items",
+                            text = "No Recent Videos",
                             color = TextPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (recentItems.isEmpty()) {
-                                "Videos and music tracks you play will appear here for instant resume."
-                            } else {
-                                "No items found in this tab."
-                            },
+                            text = "Movies and series you watch will appear here for instant resume.",
                             color = TextSecondary,
                             fontSize = 12.sp
                         )
@@ -222,7 +157,7 @@ fun ContinuePlayingSection(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 contentPadding = PaddingValues(horizontal = 2.dp)
             ) {
-                items(filteredRecentItems.take(12), key = { it.rawPath }) { item ->
+                items(videoItems.take(12), key = { it.rawPath }) { item ->
                     val fileItem = item.toFileItem()
                     val streamUrl = AaxionUrlBuilder.buildStreamUrl(serverUri, item.rawPath, token)
 
@@ -261,9 +196,9 @@ fun ContinuePlayingSection(
                         livePositionMs = livePositionMs,
                         liveDurationMs = liveDurationMs,
                         onPlayClick = {
-                            if (isPlayingInternal) {
+                            if (playerState.isPlaying && playerState.currentFile?.rawPath == item.rawPath) {
                                 playerManager.togglePlayPause()
-                            } else if (item.isVideo) {
+                            } else {
                                 val resolvedTitle = omdbItem?.title?.takeIf { it.isNotBlank() } ?: parsedInfo.cleanTitle.ifBlank { item.title }
                                 val posterCandidate = omdbItem?.posterUrl?.takeIf { omdbItem.hasPoster } ?: item.artworkUrl
                                 vlcManager.launchVlc(
@@ -276,34 +211,14 @@ fun ContinuePlayingSection(
                                     posterUrl = posterCandidate,
                                     serverUri = serverUri
                                 )
-                            } else {
-                                if (playerState.currentFile?.rawPath == item.rawPath) {
-                                    playerManager.togglePlayPause()
-                                } else {
-                                    playerManager.play(
-                                        file = fileItem,
-                                        streamUrl = streamUrl,
-                                        isVideo = false,
-                                        token = token,
-                                        baseUrl = serverUri,
-                                        artworkUrlOverride = item.artworkUrl,
-                                        displayTitle = item.title,
-                                        displayArtist = item.subtitle
-                                    )
-                                }
                             }
                         },
                         onInspectOrActionClick = {
-                            if (item.isVideo) {
-                                vlcManager.inspectVideo(
-                                    file = fileItem,
-                                    streamUrl = streamUrl,
-                                    token = token
-                                )
-                            } else {
-                                val parentDir = item.rawPath.substringBeforeLast('/', "").ifBlank { "/" }
-                                onNavigateToDrive(parentDir)
-                            }
+                            vlcManager.inspectVideo(
+                                file = fileItem,
+                                streamUrl = streamUrl,
+                                token = token
+                            )
                         },
                         onOpenFolder = { folderPath ->
                             onNavigateToDrive(folderPath)

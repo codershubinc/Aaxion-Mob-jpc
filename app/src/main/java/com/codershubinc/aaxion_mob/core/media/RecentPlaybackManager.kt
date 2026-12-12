@@ -80,7 +80,114 @@ data class RecentMediaItem(
 }
 
 /**
- * Manages persistent storage and reactive updates for recently played media items.
+ * Lightweight persisted snapshot of a track inside a saved audio playback queue.
+ */
+data class SavedAudioQueueTrack(
+    val id: Long? = null,
+    val title: String,
+    val artist: String = "",
+    val album: String = "",
+    val durationMs: Long = 0L,
+    val imagePath: String = "",
+    val artworkUrl: String? = null,
+    val rawPath: String,
+    val size: Long = 0L,
+    val isLibraryTrack: Boolean = true
+) {
+    fun toJson(): JSONObject {
+        return JSONObject().apply {
+            if (id != null) put("id", id)
+            put("title", title)
+            put("artist", artist)
+            put("album", album)
+            put("durationMs", durationMs)
+            put("imagePath", imagePath)
+            if (artworkUrl != null) put("artworkUrl", artworkUrl)
+            put("rawPath", rawPath)
+            put("size", size)
+            put("isLibraryTrack", isLibraryTrack)
+        }
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject): SavedAudioQueueTrack? {
+            val rawPath = json.optString("rawPath")
+            if (rawPath.isBlank()) return null
+            val idVal = if (json.has("id") && !json.isNull("id")) json.optLong("id") else null
+            return SavedAudioQueueTrack(
+                id = idVal,
+                title = json.optString("title", rawPath.substringAfterLast('/')),
+                artist = json.optString("artist", ""),
+                album = json.optString("album", ""),
+                durationMs = json.optLong("durationMs", 0L),
+                imagePath = json.optString("imagePath", ""),
+                artworkUrl = if (json.has("artworkUrl") && !json.isNull("artworkUrl")) {
+                    json.optString("artworkUrl").takeIf { it.isNotBlank() }
+                } else null,
+                rawPath = rawPath,
+                size = json.optLong("size", 0L),
+                isLibraryTrack = json.optBoolean("isLibraryTrack", idVal != null)
+            )
+        }
+    }
+}
+
+/**
+ * Persistent snapshot of the user's active audio queue, active track index, and timestamp
+ * so Continue Playing restores the queue right where playback left off.
+ */
+data class SavedAudioQueueSession(
+    val queueLabel: String = "Music Queue",
+    val currentIndex: Int = 0,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isShuffled: Boolean = false,
+    val items: List<SavedAudioQueueTrack> = emptyList(),
+    val updatedAtTs: Long = System.currentTimeMillis()
+) {
+    val activeTrack: SavedAudioQueueTrack?
+        get() = items.getOrNull(currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
+
+    fun toJson(): JSONObject {
+        val arr = JSONArray()
+        items.take(250).forEach { arr.put(it.toJson()) }
+        return JSONObject().apply {
+            put("queueLabel", queueLabel)
+            put("currentIndex", currentIndex)
+            put("positionMs", positionMs)
+            put("durationMs", durationMs)
+            put("isShuffled", isShuffled)
+            put("updatedAtTs", updatedAtTs)
+            put("items", arr)
+        }
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject): SavedAudioQueueSession? {
+            val arr = json.optJSONArray("items") ?: return null
+            val list = mutableListOf<SavedAudioQueueTrack>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                SavedAudioQueueTrack.fromJson(obj)?.let { list.add(it) }
+            }
+            if (list.isEmpty()) return null
+            val idx = json.optInt("currentIndex", 0).coerceIn(0, list.size - 1)
+            return SavedAudioQueueSession(
+                queueLabel = json.optString("queueLabel", "Music Queue"),
+                currentIndex = idx,
+                positionMs = json.optLong("positionMs", 0L).coerceAtLeast(0L),
+                durationMs = json.optLong("durationMs", 0L).coerceAtLeast(0L),
+                isShuffled = json.optBoolean("isShuffled", false),
+                items = list,
+                updatedAtTs = json.optLong("updatedAtTs", System.currentTimeMillis())
+            )
+        }
+    }
+}
+
+/**
+ * Manages persistent storage and reactive updates for recently played media items
+ * and the active resumable audio queue session.
  */
 class RecentPlaybackManager private constructor(context: Context) {
 
@@ -90,8 +197,12 @@ class RecentPlaybackManager private constructor(context: Context) {
     private val _recentItems = MutableStateFlow<List<RecentMediaItem>>(emptyList())
     val recentItems: StateFlow<List<RecentMediaItem>> = _recentItems.asStateFlow()
 
+    private val _savedAudioQueue = MutableStateFlow<SavedAudioQueueSession?>(null)
+    val savedAudioQueue: StateFlow<SavedAudioQueueSession?> = _savedAudioQueue.asStateFlow()
+
     init {
         loadItems()
+        loadSavedAudioQueue()
     }
 
     private fun loadItems() {
@@ -101,10 +212,19 @@ class RecentPlaybackManager private constructor(context: Context) {
             val list = mutableListOf<RecentMediaItem>()
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
-                RecentMediaItem.fromJson(obj)?.let { list.add(it) }
+                RecentMediaItem.fromJson(obj)?.takeIf { it.isVideo }?.let { list.add(it) }
             }
             _recentItems.value = list
         } catch (e: Exception) {
+            // ignore malformed data
+        }
+    }
+
+    private fun loadSavedAudioQueue() {
+        val raw = prefs.getString("saved_audio_queue_session", null) ?: return
+        try {
+            _savedAudioQueue.value = SavedAudioQueueSession.fromJson(JSONObject(raw))
+        } catch (_: Exception) {
             // ignore malformed data
         }
     }
@@ -117,7 +237,39 @@ class RecentPlaybackManager private constructor(context: Context) {
         _recentItems.value = safeItems
     }
 
+    fun saveAudioQueueSession(session: SavedAudioQueueSession) {
+        if (session.items.isEmpty()) return
+        val normalized = session.copy(
+            currentIndex = session.currentIndex.coerceIn(0, session.items.size - 1),
+            items = session.items.take(250),
+            updatedAtTs = System.currentTimeMillis()
+        )
+        prefs.edit().putString("saved_audio_queue_session", normalized.toJson().toString()).apply()
+        _savedAudioQueue.value = normalized
+    }
+
+    fun updateAudioQueueProgress(index: Int, positionMs: Long, durationMs: Long = 0L) {
+        val existing = _savedAudioQueue.value ?: return
+        if (existing.items.isEmpty()) return
+        val safeIdx = index.coerceIn(0, existing.items.size - 1)
+        val resolvedDur = if (durationMs > 0L) durationMs else existing.durationMs
+        val updated = existing.copy(
+            currentIndex = safeIdx,
+            positionMs = positionMs.coerceAtLeast(0L),
+            durationMs = resolvedDur,
+            updatedAtTs = System.currentTimeMillis()
+        )
+        prefs.edit().putString("saved_audio_queue_session", updated.toJson().toString()).apply()
+        _savedAudioQueue.value = updated
+    }
+
+    fun clearAudioQueueSession() {
+        prefs.edit().remove("saved_audio_queue_session").apply()
+        _savedAudioQueue.value = null
+    }
+
     fun recordPlayback(item: RecentMediaItem) {
+        if (!item.isVideo) return
         val current = _recentItems.value.toMutableList()
         current.removeAll { it.rawPath == item.rawPath }
         current.add(0, item.copy(lastPlayedTs = System.currentTimeMillis()))
@@ -146,8 +298,12 @@ class RecentPlaybackManager private constructor(context: Context) {
     }
 
     fun clearAll() {
-        prefs.edit().remove("recent_list").apply()
+        prefs.edit()
+            .remove("recent_list")
+            .remove("saved_audio_queue_session")
+            .apply()
         _recentItems.value = emptyList()
+        _savedAudioQueue.value = null
     }
 
     /**

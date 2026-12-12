@@ -53,6 +53,7 @@ import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.media.VideoProgress
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
 import com.codershubinc.aaxion_mob.core.network.buildImageViewUrl
@@ -204,6 +205,7 @@ fun DriveFilesView(
     // Dynamically sync artwork when folder contents load or change
     androidx.compose.runtime.LaunchedEffect(viewModel.files) {
         if (viewModel.files.isNotEmpty()) {
+            MusicPlayerHandler.getInstance(context).syncArtworkIfAvailable(viewModel.files, serverUri, token)
             MediaPlayerManager.getInstance(context).syncArtworkIfAvailable(viewModel.files, serverUri, token)
         }
     }
@@ -351,7 +353,7 @@ fun DriveFilesView(
                                         viewModel.navigateTo(serverUri, token, file.rawPath, tokenManager = tokenManager)
                                     } else if (file.isAudio) {
                                         val streamUrl = file.buildStreamUrl(serverUri, token)
-                                        MediaPlayerManager.getInstance(context).play(
+                                        MusicPlayerHandler.getInstance(context).playAudioFile(
                                             file = file,
                                             streamUrl = streamUrl,
                                             token = token,
@@ -423,7 +425,7 @@ fun DriveFilesView(
                                         viewModel.navigateTo(serverUri, token, file.rawPath, tokenManager = tokenManager)
                                     } else if (file.isAudio) {
                                         val streamUrl = file.buildStreamUrl(serverUri, token)
-                                        MediaPlayerManager.getInstance(context).play(
+                                        MusicPlayerHandler.getInstance(context).playAudioFile(
                                             file = file,
                                             streamUrl = streamUrl,
                                             token = token,
@@ -715,7 +717,7 @@ fun DriveFilesView(
                     viewModel.navigateTo(serverUri, token, file.rawPath, tokenManager = tokenManager)
                 } else if (file.isAudio) {
                     val streamUrl = file.buildStreamUrl(serverUri, token)
-                    MediaPlayerManager.getInstance(context).play(
+                    MusicPlayerHandler.getInstance(context).playAudioFile(
                         file = file,
                         streamUrl = streamUrl,
                         token = token,

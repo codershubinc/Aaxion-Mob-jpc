@@ -2,6 +2,7 @@ package com.codershubinc.aaxion_mob.core.media
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.MediaFormat
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.PowerManager
@@ -9,7 +10,10 @@ import android.view.Surface
 import com.codershubinc.aaxion_mob.core.media.mediasession.AaxionMediaSessionManager
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
+import com.codershubinc.aaxion_mob.core.model.formatAudioSpecLabel
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
+import java.util.concurrent.atomic.AtomicLong
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.codershubinc.aaxion_mob.core.network.buildImageViewUrl
 import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
@@ -45,11 +49,27 @@ data class MediaPlaybackState(
     val displayTitle: String? = null,
     val displayArtist: String? = null,
     val displayAlbum: String? = null,
-    val musicTrackId: Long? = null
+    val musicTrackId: Long? = null,
+    val audioSpecLabel: String = ""
 ) {
     val progressFraction: Float
         get() = if (durationMs > 0) (currentPositionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
+
+/**
+ * Lightweight immutable snapshot of an item inside the active playback queue.
+ */
+data class PlaybackQueueItem(
+    val index: Int,
+    val id: Long?,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val codec: String,
+    val durationMs: Long,
+    val artworkUrl: String?,
+    val rawPath: String
+)
 
 /**
  * Resolves local folder artwork for a track by checking for same-named image files
@@ -125,10 +145,14 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var mediaPlayer: MediaPlayer? = null
     private var currentSurface: Surface? = null
+    private var playJob: Job? = null
     private var progressJob: Job? = null
+    private val playbackGeneration = AtomicLong(0L)
 
     private var activeQueue: List<FileItem> = emptyList()
+    private var originalFileQueue: List<FileItem> = emptyList()
     private var activeMusicQueue: List<MusicTrack>? = null
+    private var originalMusicQueue: List<MusicTrack>? = null
     private var activeQueueIndex: Int = -1
     private var activeBaseUrl: String? = null
     private var activeToken: String? = null
@@ -136,6 +160,9 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
 
     private val _state = MutableStateFlow(MediaPlaybackState())
     val state: StateFlow<MediaPlaybackState> = _state.asStateFlow()
+
+    private val _queueItems = MutableStateFlow<List<PlaybackQueueItem>>(emptyList())
+    val queueItems: StateFlow<List<PlaybackQueueItem>> = _queueItems.asStateFlow()
 
     private val sessionManager = AaxionMediaSessionManager.getInstance(appContext)
 
@@ -175,8 +202,29 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
         displayAlbum: String? = null,
         musicTrackId: Long? = null
     ) {
-        scope.launch {
-            stopAndResetPlayer()
+        if (!isVideo) {
+            MusicPlayerHandler.getInstance(appContext).playAudioFile(
+                file = file,
+                streamUrl = streamUrl,
+                token = token,
+                baseUrl = baseUrl,
+                siblingFiles = siblingFiles,
+                artworkUrlOverride = artworkUrlOverride,
+                displayTitle = displayTitle,
+                displayArtist = displayArtist,
+                displayAlbum = displayAlbum
+            )
+            return
+        }
+
+        playJob?.cancel()
+        val generation = playbackGeneration.incrementAndGet()
+        runCatching { MusicPlayerHandler.getInstance(appContext).pause() }
+        runCatching { VlcPlayerManager.getInstance(appContext).pause() }
+        stopAndResetPlayer()
+
+        playJob = scope.launch {
+            if (!isActive || playbackGeneration.get() != generation) return@launch
 
             val effectiveBaseUrl = baseUrl ?: extractBaseUrl(streamUrl)
             val effectiveToken = token ?: extractToken(streamUrl)
@@ -203,6 +251,9 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
                 ?: omdb?.genre?.takeIf { it.isNotBlank() && it != "N/A" }
                 ?: (if (isVideo) "Movies & Series" else "Aaxion Library")
 
+            val initialCodec = file.extension.uppercase().ifBlank { if (isVideo) "VIDEO" else "AUDIO" }
+            val currentAudioSpec = if (!isVideo) formatAudioSpecLabel(initialCodec) else ""
+
             _state.update {
                 it.copy(
                     currentFile = file,
@@ -216,14 +267,24 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
                     durationMs = 0L,
                     videoWidth = 0,
                     videoHeight = 0,
-                    isExpanded = isVideo,
+                    isExpanded = isVideo || it.isExpanded,
                     isVisible = true,
                     errorMessage = null,
                     displayTitle = cleanTitle,
                     displayArtist = cleanArtist,
                     displayAlbum = cleanAlbum,
-                    musicTrackId = musicTrackId
+                    musicTrackId = musicTrackId,
+                    audioSpecLabel = currentAudioSpec
                 )
+            }
+
+            if (activeMusicQueue == null && activeQueue.isEmpty()) {
+                activeQueue = listOf(file)
+                activeQueueIndex = 0
+                activeBaseUrl = effectiveBaseUrl
+                activeToken = effectiveToken
+                activeSiblingFiles = siblingFiles
+                publishQueueSnapshot()
             }
 
             RecentPlaybackManager.getInstance(appContext).recordPlayback(
@@ -268,12 +329,20 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
                     }
 
                     setOnPreparedListener { player ->
+                        if (playbackGeneration.get() != generation || player !== mediaPlayer) {
+                            runCatching { player.reset(); player.release() }
+                            return@setOnPreparedListener
+                        }
                         val dur = try { player.duration.toLong().coerceAtLeast(0L) } catch (e: Exception) { 0L }
+                        val resolvedSpec = if (!isVideo) {
+                            extractAudioSpecFromPreparedPlayer(player, file, dur)
+                        } else ""
                         _state.update {
                             it.copy(
                                 isBuffering = false,
                                 isPlaying = true,
-                                durationMs = dur
+                                durationMs = dur,
+                                audioSpecLabel = resolvedSpec.ifEmpty { it.audioSpecLabel }
                             )
                         }
                         RecentPlaybackManager.getInstance(appContext).updateProgress(file.rawPath, 0L, dur)
@@ -440,8 +509,177 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
         token: String,
         baseUrl: String
     ) {
-        activeMusicQueue = null
+        playMusicQueue(
+            tracks = listOf(track),
+            startIndex = 0,
+            shuffle = false,
+            token = token,
+            baseUrl = baseUrl
+        )
+    }
+
+    /**
+     * Starts queue playback for a list of server-indexed MusicTracks with optional shuffle.
+     */
+    fun playMusicQueue(
+        tracks: List<MusicTrack>,
+        startIndex: Int = 0,
+        shuffle: Boolean = false,
+        token: String,
+        baseUrl: String
+    ) {
+        if (tracks.isEmpty()) return
+        originalMusicQueue = tracks
+        originalFileQueue = emptyList()
+        val safeStart = startIndex.coerceIn(0, tracks.size - 1)
+        val queue = if (shuffle) {
+            val selected = tracks[safeStart]
+            listOf(selected) + tracks.filterIndexed { index, _ -> index != safeStart }.shuffled()
+        } else {
+            tracks
+        }
+        val effectiveIdx = if (shuffle) 0 else safeStart
+        activeMusicQueue = queue
         activeQueue = emptyList()
+        activeBaseUrl = baseUrl
+        activeToken = token
+        activeSiblingFiles = null
+        activeQueueIndex = effectiveIdx
+        _state.update { it.copy(isShuffle = shuffle, queueSize = queue.size, queueIndex = effectiveIdx) }
+        publishQueueSnapshot()
+        playMusicQueueTrack(queue[effectiveIdx], baseUrl, token)
+    }
+
+    /**
+     * Starts playback for a list of tracks with optional shuffle.
+     * Automatically sets the active queue and starts with startIndex.
+     */
+    fun playQueue(
+        tracks: List<FileItem>,
+        startIndex: Int = 0,
+        shuffle: Boolean = false,
+        token: String? = null,
+        baseUrl: String? = null,
+        siblingFiles: List<FileItem>? = null
+    ) {
+        if (tracks.isEmpty()) return
+        originalFileQueue = tracks
+        originalMusicQueue = null
+        val safeStart = startIndex.coerceIn(0, tracks.size - 1)
+        val queue = if (shuffle) {
+            val selected = tracks[safeStart]
+            listOf(selected) + tracks.filterIndexed { index, _ -> index != safeStart }.shuffled()
+        } else {
+            tracks
+        }
+        val effectiveIdx = if (shuffle) 0 else safeStart
+        activeMusicQueue = null
+        activeQueue = queue
+        activeBaseUrl = baseUrl
+        activeToken = token
+        activeSiblingFiles = siblingFiles
+        activeQueueIndex = effectiveIdx
+        _state.update { it.copy(isShuffle = shuffle, queueSize = queue.size, queueIndex = effectiveIdx) }
+        publishQueueSnapshot()
+        playFileQueueItem(queue[effectiveIdx], baseUrl, token, siblingFiles)
+    }
+
+    /**
+     * Toggles shuffle mode on the active queue while keeping the playing track active.
+     */
+    fun toggleShuffle() {
+        val mQueue = activeMusicQueue
+        if (!mQueue.isNullOrEmpty()) {
+            val newShuffle = !_state.value.isShuffle
+            val currentItem = mQueue.getOrNull(activeQueueIndex) ?: mQueue.first()
+            val updatedQueue = if (newShuffle) {
+                listOf(currentItem) + mQueue.filter { it.id != currentItem.id || it !== currentItem }.shuffled()
+            } else {
+                originalMusicQueue ?: mQueue
+            }
+            val newIndex = updatedQueue.indexOfFirst { it.id == currentItem.id && it.filePath == currentItem.filePath }
+                .coerceAtLeast(0)
+            activeMusicQueue = updatedQueue
+            activeQueueIndex = newIndex
+            _state.update { it.copy(isShuffle = newShuffle, queueIndex = newIndex, queueSize = updatedQueue.size) }
+            publishQueueSnapshot()
+            return
+        }
+
+        if (activeQueue.isNotEmpty()) {
+            val newShuffle = !_state.value.isShuffle
+            val currentFile = activeQueue.getOrNull(activeQueueIndex) ?: activeQueue.first()
+            val updatedQueue = if (newShuffle) {
+                listOf(currentFile) + activeQueue.filter { it !== currentFile && it.rawPath != currentFile.rawPath }.shuffled()
+            } else {
+                originalFileQueue.ifEmpty { activeQueue }
+            }
+            val newIndex = updatedQueue.indexOfFirst { it.rawPath == currentFile.rawPath }
+                .coerceAtLeast(0)
+            activeQueue = updatedQueue
+            activeQueueIndex = newIndex
+            _state.update { it.copy(isShuffle = newShuffle, queueIndex = newIndex, queueSize = updatedQueue.size) }
+            publishQueueSnapshot()
+        }
+    }
+
+    /**
+     * Jumps playback directly to [index] inside the active queue.
+     */
+    fun playQueueAtIndex(index: Int) {
+        val mQueue = activeMusicQueue
+        if (!mQueue.isNullOrEmpty()) {
+            if (index !in mQueue.indices) return
+            activeQueueIndex = index
+            _state.update { it.copy(queueIndex = index) }
+            playMusicQueueTrack(mQueue[index], activeBaseUrl ?: "", activeToken ?: "")
+            return
+        }
+
+        if (index in activeQueue.indices) {
+            activeQueueIndex = index
+            _state.update { it.copy(queueIndex = index) }
+            playFileQueueItem(activeQueue[index], activeBaseUrl, activeToken, activeSiblingFiles)
+        }
+    }
+
+    fun playNext() {
+        val mQueue = activeMusicQueue
+        if (!mQueue.isNullOrEmpty()) {
+            val nextIdx = if (activeQueueIndex + 1 < mQueue.size) {
+                activeQueueIndex + 1
+            } else if (_state.value.isLooping) {
+                0
+            } else return
+            playQueueAtIndex(nextIdx)
+            return
+        }
+
+        if (activeQueue.isEmpty()) return
+        val nextIdx = if (activeQueueIndex + 1 < activeQueue.size) {
+            activeQueueIndex + 1
+        } else if (_state.value.isLooping) {
+            0
+        } else return
+        playQueueAtIndex(nextIdx)
+    }
+
+    fun playPrevious() {
+        val total = activeMusicQueue?.size ?: activeQueue.size
+        if (total == 0) return
+        if (_state.value.currentPositionMs > 3000L) {
+            seekTo(0L)
+            return
+        }
+        val prevIdx = if (activeQueueIndex - 1 >= 0) {
+            activeQueueIndex - 1
+        } else {
+            0
+        }
+        playQueueAtIndex(prevIdx)
+    }
+
+    private fun playMusicQueueTrack(track: MusicTrack, baseUrl: String, token: String) {
         val fileItem = track.toFileItem()
         val streamUrl = AaxionUrlBuilder.buildMusicStreamUrl(baseUrl, track.id, token)
         val artworkUrl = if (track.imagePath.isNotBlank()) {
@@ -462,71 +700,12 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
         )
     }
 
-    /**
-     * Starts queue playback for a list of server-indexed MusicTracks with optional shuffle.
-     */
-    fun playMusicQueue(
-        tracks: List<MusicTrack>,
-        startIndex: Int = 0,
-        shuffle: Boolean = false,
-        token: String,
-        baseUrl: String
+    private fun playFileQueueItem(
+        target: FileItem,
+        baseUrl: String?,
+        token: String?,
+        siblingFiles: List<FileItem>?
     ) {
-        if (tracks.isEmpty()) return
-        val queue = if (shuffle) tracks.shuffled() else tracks
-        activeMusicQueue = queue
-        activeQueue = emptyList()
-        activeBaseUrl = baseUrl
-        activeToken = token
-        activeSiblingFiles = null
-        val idx = startIndex.coerceIn(0, queue.size - 1)
-        activeQueueIndex = idx
-        _state.update { it.copy(isShuffle = shuffle, queueSize = queue.size, queueIndex = idx) }
-
-        val target = queue[idx]
-        val fileItem = target.toFileItem()
-        val streamUrl = AaxionUrlBuilder.buildMusicStreamUrl(baseUrl, target.id, token)
-        val artworkUrl = if (target.imagePath.isNotBlank()) {
-            AaxionUrlBuilder.buildMusicArtworkUrl(baseUrl, target.imagePath, token)
-        } else null
-
-        play(
-            file = fileItem,
-            streamUrl = streamUrl,
-            isVideo = false,
-            token = token,
-            baseUrl = baseUrl,
-            artworkUrlOverride = artworkUrl,
-            displayTitle = target.displayTitle,
-            displayArtist = target.displayArtist,
-            displayAlbum = target.album,
-            musicTrackId = target.id
-        )
-    }
-
-    /**
-     * Starts playback for a list of tracks with optional shuffle.
-     * Automatically sets the active queue and starts with startIndex.
-     */
-    fun playQueue(
-        tracks: List<FileItem>,
-        startIndex: Int = 0,
-        shuffle: Boolean = false,
-        token: String? = null,
-        baseUrl: String? = null,
-        siblingFiles: List<FileItem>? = null
-    ) {
-        if (tracks.isEmpty()) return
-        val queue = if (shuffle) tracks.shuffled() else tracks
-        activeMusicQueue = null
-        activeQueue = queue
-        activeBaseUrl = baseUrl
-        activeToken = token
-        activeSiblingFiles = siblingFiles
-        val idx = startIndex.coerceIn(0, queue.size - 1)
-        activeQueueIndex = idx
-        _state.update { it.copy(isShuffle = shuffle, queueSize = queue.size, queueIndex = idx) }
-        val target = queue[idx]
         val effectiveBase = baseUrl ?: extractBaseUrl(target.rawPath)
         val effectiveTkn = token ?: ""
         val streamUrl = target.buildStreamUrl(effectiveBase, effectiveTkn)
@@ -540,125 +719,86 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
         )
     }
 
-    fun playNext() {
-        if (!activeMusicQueue.isNullOrEmpty()) {
-            val mQueue = activeMusicQueue!!
-            val nextIdx = if (activeQueueIndex + 1 < mQueue.size) {
-                activeQueueIndex + 1
-            } else if (_state.value.isLooping) {
-                0
-            } else return
-
-            activeQueueIndex = nextIdx
-            _state.update { it.copy(queueIndex = nextIdx) }
-            val target = mQueue[nextIdx]
-            val effectiveBase = activeBaseUrl ?: ""
-            val effectiveTkn = activeToken ?: ""
-            val fileItem = target.toFileItem()
-            val streamUrl = AaxionUrlBuilder.buildMusicStreamUrl(effectiveBase, target.id, effectiveTkn)
-            val artworkUrl = if (target.imagePath.isNotBlank()) {
-                AaxionUrlBuilder.buildMusicArtworkUrl(effectiveBase, target.imagePath, effectiveTkn)
-            } else null
-
-            play(
-                file = fileItem,
-                streamUrl = streamUrl,
-                isVideo = false,
-                token = effectiveTkn,
-                baseUrl = effectiveBase,
-                artworkUrlOverride = artworkUrl,
-                displayTitle = target.displayTitle,
-                displayArtist = target.displayArtist,
-                displayAlbum = target.album,
-                musicTrackId = target.id
-            )
+    private fun publishQueueSnapshot() {
+        val base = activeBaseUrl ?: ""
+        val tkn = activeToken ?: ""
+        val mQueue = activeMusicQueue
+        if (!mQueue.isNullOrEmpty()) {
+            _queueItems.value = mQueue.mapIndexed { idx, track ->
+                PlaybackQueueItem(
+                    index = idx,
+                    id = track.id,
+                    title = track.cleanTitle,
+                    artist = track.displayArtist,
+                    album = track.album,
+                    codec = track.codecLabel,
+                    durationMs = (track.duration * 1000.0).toLong().coerceAtLeast(0L),
+                    artworkUrl = if (track.imagePath.isNotBlank()) {
+                        AaxionUrlBuilder.buildMusicArtworkUrl(base, track.imagePath, tkn)
+                    } else null,
+                    rawPath = track.filePath
+                )
+            }
             return
         }
 
-        if (activeQueue.isEmpty()) return
-        val nextIdx = if (activeQueueIndex + 1 < activeQueue.size) {
-            activeQueueIndex + 1
-        } else if (_state.value.isLooping) {
-            0
-        } else return
-
-        activeQueueIndex = nextIdx
-        _state.update { it.copy(queueIndex = nextIdx) }
-        val target = activeQueue[nextIdx]
-        val effectiveBase = activeBaseUrl ?: ""
-        val effectiveTkn = activeToken ?: ""
-        val streamUrl = target.buildStreamUrl(effectiveBase, effectiveTkn)
-        play(
-            file = target,
-            streamUrl = streamUrl,
-            isVideo = target.isVideo,
-            token = effectiveTkn,
-            baseUrl = effectiveBase,
-            siblingFiles = activeSiblingFiles
-        )
+        _queueItems.value = activeQueue.mapIndexed { idx, file ->
+            PlaybackQueueItem(
+                index = idx,
+                id = null,
+                title = file.nameWithoutExtension.ifBlank { file.name },
+                artist = file.path.substringBeforeLast('/').substringAfterLast('/', "Drive Library"),
+                album = "",
+                codec = file.extension.uppercase().ifBlank { "AUDIO" },
+                durationMs = 0L,
+                artworkUrl = if (base.isNotEmpty()) {
+                    ArtworkResolver.findArtworkUrl(file, activeSiblingFiles, base, tkn)
+                } else null,
+                rawPath = file.rawPath
+            )
+        }
     }
 
-    fun playPrevious() {
-        if (!activeMusicQueue.isNullOrEmpty()) {
-            if (_state.value.currentPositionMs > 3000L) {
-                seekTo(0L)
-                return
-            }
-            val mQueue = activeMusicQueue!!
-            val prevIdx = if (activeQueueIndex - 1 >= 0) {
-                activeQueueIndex - 1
-            } else {
-                0
-            }
-            activeQueueIndex = prevIdx
-            _state.update { it.copy(queueIndex = prevIdx) }
-            val target = mQueue[prevIdx]
-            val effectiveBase = activeBaseUrl ?: ""
-            val effectiveTkn = activeToken ?: ""
-            val fileItem = target.toFileItem()
-            val streamUrl = AaxionUrlBuilder.buildMusicStreamUrl(effectiveBase, target.id, effectiveTkn)
-            val artworkUrl = if (target.imagePath.isNotBlank()) {
-                AaxionUrlBuilder.buildMusicArtworkUrl(effectiveBase, target.imagePath, effectiveTkn)
-            } else null
+    private fun extractAudioSpecFromPreparedPlayer(
+        player: MediaPlayer,
+        file: FileItem,
+        durationMs: Long
+    ): String {
+        val codec = file.extension.uppercase().ifBlank { "AUDIO" }
+        var sampleRate = 0
+        var channels = 2
+        var bitrateKbps = 0
 
-            play(
-                file = fileItem,
-                streamUrl = streamUrl,
-                isVideo = false,
-                token = effectiveTkn,
-                baseUrl = effectiveBase,
-                artworkUrlOverride = artworkUrl,
-                displayTitle = target.displayTitle,
-                displayArtist = target.displayArtist,
-                displayAlbum = target.album,
-                musicTrackId = target.id
-            )
-            return
+        try {
+            val audioTrack = player.trackInfo?.firstOrNull {
+                it.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO
+            }
+            val fmt = audioTrack?.format
+            if (fmt != null) {
+                if (fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                    sampleRate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                }
+                if (fmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                    channels = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                }
+                if (fmt.containsKey(MediaFormat.KEY_BIT_RATE)) {
+                    bitrateKbps = fmt.getInteger(MediaFormat.KEY_BIT_RATE) / 1000
+                }
+            }
+        } catch (_: Exception) {
+            // Some codecs do not expose TrackInfo format metadata
         }
 
-        if (activeQueue.isEmpty()) return
-        if (_state.value.currentPositionMs > 3000L) {
-            seekTo(0L)
-            return
+        if (bitrateKbps <= 0 && file.size > 0L && durationMs > 0L) {
+            val est = ((file.size * 8.0) / durationMs).toInt()
+            if (est in 32..6000) bitrateKbps = est
         }
-        val prevIdx = if (activeQueueIndex - 1 >= 0) {
-            activeQueueIndex - 1
-        } else {
-            0
-        }
-        activeQueueIndex = prevIdx
-        _state.update { it.copy(queueIndex = prevIdx) }
-        val target = activeQueue[prevIdx]
-        val effectiveBase = activeBaseUrl ?: ""
-        val effectiveTkn = activeToken ?: ""
-        val streamUrl = target.buildStreamUrl(effectiveBase, effectiveTkn)
-        play(
-            file = target,
-            streamUrl = streamUrl,
-            isVideo = target.isVideo,
-            token = effectiveTkn,
-            baseUrl = effectiveBase,
-            siblingFiles = activeSiblingFiles
+
+        return formatAudioSpecLabel(
+            codec = codec,
+            sampleRateHz = sampleRate,
+            channelCount = channels,
+            bitrateKbps = bitrateKbps
         )
     }
 
@@ -726,6 +866,12 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
         stopProgressTracker()
         stopAndResetPlayer()
         detachSurface()
+        activeMusicQueue = null
+        originalMusicQueue = null
+        activeQueue = emptyList()
+        originalFileQueue = emptyList()
+        activeQueueIndex = -1
+        _queueItems.value = emptyList()
         _state.update { MediaPlaybackState() }
         sessionManager.clear()
     }
@@ -758,18 +904,15 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
 
     private fun stopAndResetPlayer() {
         stopProgressTracker()
-        try {
-            mediaPlayer?.let {
-                if (it.isPlaying) {
-                    it.stop()
-                }
-                it.reset()
-                it.release()
-            }
-        } catch (e: Exception) {
-            // ignore cleanup errors
-        } finally {
-            mediaPlayer = null
+        val existing = mediaPlayer
+        mediaPlayer = null
+        existing?.let { mp ->
+            runCatching { mp.setOnPreparedListener(null) }
+            runCatching { mp.setOnCompletionListener(null) }
+            runCatching { mp.setOnErrorListener(null) }
+            runCatching { if (mp.isPlaying) mp.stop() }
+            runCatching { mp.reset() }
+            runCatching { mp.release() }
         }
     }
 

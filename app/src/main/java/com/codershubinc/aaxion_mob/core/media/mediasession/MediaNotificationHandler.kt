@@ -44,14 +44,14 @@ class MediaNotificationHandler(
     }
 
     /**
-     * Builds and updates the system notification with rewind, play/pause, forward, and dismiss actions.
+     * Builds a system MediaStyle notification for foreground service promotion or updates.
      */
-    fun postNotification(
+    fun buildNotification(
         title: String,
         subtitle: String,
         isPlaying: Boolean,
         artworkBitmap: Bitmap?
-    ) {
+    ): Notification {
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -150,8 +150,23 @@ class MediaNotificationHandler(
             notifBuilder.setLargeIcon(artworkBitmap)
         }
 
+        return notifBuilder.build()
+    }
+
+    /**
+     * Builds and posts the system notification with transport controls and lockscreen artwork.
+     */
+    fun postNotification(
+        title: String,
+        subtitle: String,
+        isPlaying: Boolean,
+        artworkBitmap: Bitmap?
+    ) {
         try {
-            notificationManager.notify(MediaSessionConstants.NOTIFICATION_ID, notifBuilder.build())
+            notificationManager.notify(
+                MediaSessionConstants.NOTIFICATION_ID,
+                buildNotification(title, subtitle, isPlaying, artworkBitmap)
+            )
         } catch (_: Exception) {}
     }
 

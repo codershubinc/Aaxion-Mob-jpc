@@ -1,5 +1,6 @@
 package com.codershubinc.aaxion_mob.core.media.mediasession
 
+import android.app.Notification
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadata
@@ -142,6 +143,22 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
         try {
             mediaSession.setMetadata(metaBuilder.build())
         } catch (_: Exception) {}
+    }
+
+    /**
+     * Returns a playback notification built with the active session metadata and artwork.
+     */
+    fun buildPlaybackNotification(
+        title: String,
+        subtitle: String,
+        isPlaying: Boolean
+    ): Notification {
+        return notificationHandler.buildNotification(
+            title = title,
+            subtitle = subtitle,
+            isPlaying = isPlaying,
+            artworkBitmap = currentArtworkBitmap
+        )
     }
 
     /**

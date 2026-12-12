@@ -182,8 +182,13 @@ fun AboutScreen(
                         .border(0.8.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusPill))
                         .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
+                    val versionLabel = if (BuildConfig.VERSION_CODENAME.isNotBlank()) {
+                        "v${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE} • ${BuildConfig.VERSION_CODENAME}"
+                    } else {
+                        "v${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE}"
+                    }
                     Text(
-                        text = "v${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE}",
+                        text = versionLabel,
                         color = accentColor,
                         fontSize = 11.5.sp,
                         fontFamily = JetBrainsMono,

@@ -15,6 +15,8 @@ val appVersionCode = (versionProps.getProperty("VERSION_CODE")
     ?: versionProps.getProperty("versionCode") ?: "1").toInt()
 val appVersionName = versionProps.getProperty("VERSION_NAME")
     ?: versionProps.getProperty("versionName") ?: "0.0.1"
+val appVersionCodename = versionProps.getProperty("VERSION_CODENAME")
+    ?: versionProps.getProperty("versionCodename") ?: "Grey Matter"
 
 android {
     namespace = "com.codershubinc.aaxion_mob"
@@ -26,6 +28,7 @@ android {
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersionName
+        buildConfigField("String", "VERSION_CODENAME", "\"$appVersionCodename\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

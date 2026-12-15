@@ -1,5 +1,13 @@
 package com.codershubinc.aaxion_mob.feature.music
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -53,6 +61,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -101,6 +110,7 @@ fun MusicSearchBar(
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
+    val accentColor = LocalAccentColor.current
     val pillShape = RoundedCornerShape(CornerRadiusSearchPill)
 
     Row(
@@ -140,7 +150,7 @@ fun MusicSearchBar(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 singleLine = true,
-                cursorBrush = SolidColor(AccentEmerald),
+                cursorBrush = SolidColor(accentColor),
                 textStyle = TextStyle(
                     color = TextPrimary,
                     fontSize = 13.sp,
@@ -153,7 +163,11 @@ fun MusicSearchBar(
             )
         }
 
-        if (searchQuery.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = searchQuery.isNotEmpty(),
+            enter = fadeIn(animationSpec = tween(150)) + scaleIn(initialScale = 0.8f, animationSpec = tween(150)),
+            exit = fadeOut(animationSpec = tween(120)) + scaleOut(targetScale = 0.8f, animationSpec = tween(120))
+        ) {
             IconButton(
                 onClick = { onSearchQueryChange("") },
                 modifier = Modifier.size(28.dp)
@@ -287,7 +301,7 @@ private fun SpotlightActiveCard(
             )
             .border(
                 width = 1.dp,
-                color = if (isActivePlaying) AccentEmerald.copy(alpha = 0.45f) else MusicBorderSubtle,
+                color = if (isActivePlaying) primaryAccent.copy(alpha = 0.45f) else MusicBorderSubtle,
                 shape = cardShape
             )
             .clickable(onClick = onClick)
@@ -298,7 +312,7 @@ private fun SpotlightActiveCard(
             artworkUrl = artworkUrl,
             size = 48.dp,
             cornerRadius = 10.dp,
-            accentTint = AccentEmerald
+            accentTint = primaryAccent
         )
 
         Spacer(modifier = Modifier.width(10.dp))
@@ -316,7 +330,7 @@ private fun SpotlightActiveCard(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                color = if (isActivePlaying) AccentEmerald else MusicTextMuted,
+                color = if (isActivePlaying) primaryAccent else MusicTextMuted,
                 fontSize = 11.sp,
                 fontFamily = ModernSans,
                 fontWeight = FontWeight.Medium,
@@ -329,6 +343,7 @@ private fun SpotlightActiveCard(
 
         StaticEmeraldWaveform(
             active = isActivePlaying,
+            accentColor = primaryAccent,
             modifier = Modifier
                 .width(24.dp)
                 .height(22.dp)
@@ -410,7 +425,7 @@ private fun AmbientMixQuickCard(
             artworkUrl = artworkUrl,
             size = 48.dp,
             cornerRadius = 10.dp,
-            accentTint = AccentEmerald,
+            accentTint = LocalAccentColor.current,
             fallbackIcon = Icons.Rounded.AutoAwesome
         )
 
@@ -445,9 +460,10 @@ private fun AmbientMixQuickCard(
 @Composable
 private fun StaticEmeraldWaveform(
     active: Boolean,
+    accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
-    val barColor = if (active) AccentEmerald else AccentEmerald.copy(alpha = 0.55f)
+    val barColor = if (active) accentColor else accentColor.copy(alpha = 0.55f)
     Canvas(modifier = modifier) {
         val ratios = floatArrayOf(0.38f, 0.72f, 0.52f, 1.0f, 0.65f)
         val count = ratios.size
@@ -487,7 +503,7 @@ private fun MiniCollageThumb(
             Icon(
                 imageVector = Icons.Rounded.History,
                 contentDescription = null,
-                tint = AccentEmerald,
+                tint = LocalAccentColor.current,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -497,6 +513,7 @@ private fun MiniCollageThumb(
     val slots = remember(artworkUrls) {
         List(4) { idx -> artworkUrls.getOrNull(idx % artworkUrls.size) }
     }
+    val collageAccent = LocalAccentColor.current
 
     Column(
         modifier = modifier
@@ -509,14 +526,14 @@ private fun MiniCollageThumb(
                 artworkUrl = slots[0],
                 size = 24.dp,
                 cornerRadius = 0.dp,
-                accentTint = AccentEmerald,
+                accentTint = collageAccent,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
             BoundedSquareThumb(
                 artworkUrl = slots[1],
                 size = 24.dp,
                 cornerRadius = 0.dp,
-                accentTint = AccentEmerald,
+                accentTint = collageAccent,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
@@ -525,14 +542,14 @@ private fun MiniCollageThumb(
                 artworkUrl = slots[2],
                 size = 24.dp,
                 cornerRadius = 0.dp,
-                accentTint = AccentEmerald,
+                accentTint = collageAccent,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
             BoundedSquareThumb(
                 artworkUrl = slots[3],
                 size = 24.dp,
                 cornerRadius = 0.dp,
-                accentTint = AccentEmerald,
+                accentTint = collageAccent,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
@@ -680,6 +697,9 @@ private fun MusicFilterChipsLazyRow(
     onSelectFilter: (MusicFilterTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accentColor = LocalAccentColor.current
+    val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
+
     LazyRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -699,10 +719,10 @@ private fun MusicFilterChipsLazyRow(
                 modifier = Modifier
                     .height(32.dp)
                     .clip(chipShape)
-                    .background(if (isSelected) AccentEmerald else MusicSpotlightDark)
+                    .background(if (isSelected) accentColor else MusicSpotlightDark)
                     .border(
                         width = 1.dp,
-                        color = if (isSelected) AccentEmerald else MusicCardBorder,
+                        color = if (isSelected) accentColor else MusicCardBorder,
                         shape = chipShape
                     )
                     .clickable { onSelectFilter(filter) }
@@ -714,20 +734,20 @@ private fun MusicFilterChipsLazyRow(
                     Icon(
                         imageVector = Icons.Rounded.Favorite,
                         contentDescription = null,
-                        tint = if (isSelected) Color.Black else AccentEmerald,
+                        tint = if (isSelected) onAccentColor else accentColor,
                         modifier = Modifier.size(12.dp)
                     )
                 } else if (filter == MusicFilterTab.OFFLINE) {
                     Icon(
                         imageVector = Icons.Rounded.DownloadDone,
                         contentDescription = null,
-                        tint = if (isSelected) Color.Black else AccentEmerald,
+                        tint = if (isSelected) onAccentColor else accentColor,
                         modifier = Modifier.size(12.dp)
                     )
                 }
                 Text(
                     text = label,
-                    color = if (isSelected) Color.Black else MusicTextSecondary,
+                    color = if (isSelected) onAccentColor else MusicTextSecondary,
                     fontSize = 12.sp,
                     fontFamily = ModernSans,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
@@ -783,6 +803,14 @@ fun SavedPlaylistsStrip(
 
                 Row(
                     modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = tween(180),
+                            fadeOutSpec = tween(140),
+                            placementSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
                         .clip(cardShape)
                         .background(MusicQuickCardBg)
                         .border(1.dp, MusicCardBorder, cardShape)
@@ -791,11 +819,12 @@ fun SavedPlaylistsStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
+                    val playlistAccent = LocalAccentColor.current
                     BoundedSquareThumb(
                         artworkUrl = artworkUrl,
                         size = 36.dp,
                         cornerRadius = 8.dp,
-                        accentTint = AccentEmerald
+                        accentTint = playlistAccent
                     )
 
                     Column(
@@ -827,7 +856,7 @@ fun SavedPlaylistsStrip(
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = "Play ${playlist.name}",
-                        tint = AccentEmerald,
+                        tint = playlistAccent,
                         modifier = Modifier.size(18.dp)
                     )
 

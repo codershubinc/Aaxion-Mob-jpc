@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +35,9 @@ fun MusicEmptyState(
     onNavigateToMusicFolder: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val accentColor = LocalAccentColor.current
+    val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -45,19 +49,22 @@ fun MusicEmptyState(
             modifier = Modifier.fillMaxWidth(0.85f)
         ) {
             // Glowing custom music logo badge
-            Box(
+            val accentColor = LocalAccentColor.current
+    val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
+
+    Box(
                 modifier = Modifier
                     .size(80.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(
                         Brush.radialGradient(
                             listOf(
-                                StreamerGreen.copy(alpha = 0.25f),
+                                accentColor.copy(alpha = 0.25f),
                                 Color.Transparent
                             )
                         )
                     )
-                    .border(1.dp, StreamerGreen.copy(alpha = 0.35f), RoundedCornerShape(22.dp)),
+                    .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -94,14 +101,13 @@ fun MusicEmptyState(
 
             if (onAddTrackFromYouTube != null) {
                 // Primary Add Song Button
-                Box(
+                val accentColor = LocalAccentColor.current
+    val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
+
+    Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(StreamerGreen, Color(0xFF059669))
-                            )
-                        )
+                        .background(accentColor)
                         .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
                         .clickable(onClick = onAddTrackFromYouTube)
                         .padding(horizontal = 18.dp, vertical = 11.dp)
@@ -110,13 +116,13 @@ fun MusicEmptyState(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = null,
-                            tint = Color.Black,
+                            tint = onAccentColor,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Add Song from YouTube",
-                            color = Color.Black,
+                            color = onAccentColor,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -127,7 +133,10 @@ fun MusicEmptyState(
             if (onNavigateToMusicFolder != null) {
                 Spacer(modifier = Modifier.height(10.dp))
                 // Secondary shortcut to browse drive folder
-                Box(
+                val accentColor = LocalAccentColor.current
+    val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
+
+    Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(GlassSurfaceMedium)

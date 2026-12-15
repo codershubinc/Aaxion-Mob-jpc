@@ -6,12 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.codershubinc.aaxion_mob.core.data.TokenManager
+import com.codershubinc.aaxion_mob.core.media.globalmedia.MusicLibraryRepository
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
 import com.codershubinc.aaxion_mob.core.model.UpdateTrackRequest
-import com.codershubinc.aaxion_mob.core.network.Fetcher
-import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -126,34 +126,34 @@ fun selectCuratedMixTracks(tracks: List<MusicTrack>, limit: Int = 12): List<Musi
  * - Updating track metadata via PUT /api/v1/music/update
  * - Local filter chips, summary stats, and persisted favorites
  */
-class MusicViewModel : ViewModel() {
+class MusicViewModel(
+    internal val repository: MusicLibraryRepository = MusicLibraryRepository()
+) : ViewModel() {
 
-    var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
-        private set
+    val tracks: List<MusicTrack>
+        get() = repository.currentSnapshot.tracks
 
-    var isLoading by mutableStateOf(false)
-        private set
+    val isLoading: Boolean
+        get() = repository.currentSnapshot.isLoading
 
-    var isAddingTrack by mutableStateOf(false)
-        private set
+    val isAddingTrack: Boolean
+        get() = repository.currentSnapshot.isAddingTrack
 
-    var addStatusMessage by mutableStateOf<String?>(null)
-        private set
+    val addStatusMessage: String?
+        get() = repository.currentSnapshot.addStatusMessage
 
-    var errorMessage by mutableStateOf<String?>(null)
-        private set
+    val errorMessage: String?
+        get() = repository.currentSnapshot.errorMessage
 
     var searchQuery by mutableStateOf("")
 
     var selectedFilter by mutableStateOf(MusicFilterTab.ALL)
 
-    var favoriteTrackIds by mutableStateOf<Set<Long>>(emptySet())
-        private set
+    val favoriteTrackIds: Set<Long>
+        get() = repository.currentSnapshot.favoriteTrackIds
 
-    var offlinePaths by mutableStateOf<Set<String>>(emptySet())
-        private set
-
-    private var favoritesLoaded = false
+    val offlinePaths: Set<String>
+        get() = repository.currentSnapshot.offlinePaths
 
     val libraryStats by derivedStateOf { computeMusicStatsSummary(tracks) }
 
@@ -173,101 +173,66 @@ class MusicViewModel : ViewModel() {
     }
 
     fun updateOfflinePaths(paths: Set<String>, cachedTracksFallback: List<MusicTrack> = emptyList()) {
-        offlinePaths = paths
-        if (tracks.isEmpty() && cachedTracksFallback.isNotEmpty()) {
-            tracks = cachedTracksFallback
-        }
+        repository.updateOfflinePaths(paths = paths, cachedTracksFallback = cachedTracksFallback)
     }
 
     /**
      * Loads persisted favorite track IDs once per app session.
      */
     fun loadFavorites(context: Context) {
-        if (favoritesLoaded) return
-        favoritesLoaded = true
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val stored = prefs.getStringSet(KEY_FAVORITES, emptySet()).orEmpty()
-        favoriteTrackIds = stored.mapNotNull { it.toLongOrNull() }.toSet()
+        repository.loadFavoritesOnce(context)
     }
 
     /**
      * Toggles favorite membership in-memory (usable directly from unit tests or UI).
      */
     fun toggleFavoriteId(trackId: Long) {
-        favoriteTrackIds = if (trackId in favoriteTrackIds) {
-            favoriteTrackIds - trackId
-        } else {
-            favoriteTrackIds + trackId
-        }
+        repository.toggleFavoriteId(trackId)
     }
 
     /**
      * Toggles favorite state for [trackId] and persists it to SharedPreferences.
      */
     fun toggleFavorite(context: Context, trackId: Long) {
-        toggleFavoriteId(trackId)
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
-            .putStringSet(KEY_FAVORITES, favoriteTrackIds.map { it.toString() }.toSet())
-            .apply()
+        repository.toggleFavorite(context, trackId)
     }
 
     internal fun setTracksForTest(newTracks: List<MusicTrack>) {
-        tracks = newTracks
+        repository.setTracksForTest(newTracks)
     }
 
     companion object {
-        private const val PREFS_NAME = "aaxion_music_favorites"
-        private const val KEY_FAVORITES = "favorite_track_ids"
+        /**
+         * ViewModel factory backed by the process-wide [MusicLibraryRepository] singleton so
+         * tracks, stats, and favorites stay cached cleanly across navigation and tab switches.
+         */
+        fun sharedFactory(): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return MusicViewModel(MusicLibraryRepository.getInstance()) as T
+            }
+        }
     }
 
     /**
-     * Fetch all music tracks in the user's library.
+     * Ensures tracks are populated from the global in-memory [MusicLibraryRepository] cache,
+     * fetching from `/api/v1/music` only when empty, stale, or [forceRefresh] is requested.
      */
     fun fetchTracks(
-        baseUrl: String,
+        baseUrl: String = "",
         token: String,
         tokenManager: TokenManager? = null,
-        context: Context? = null
+        context: Context? = null,
+        forceRefresh: Boolean = false
     ) {
-        if (baseUrl.isBlank()) {
-            if (context != null && tracks.isEmpty()) {
-                val cached = MusicOfflineCacheManager.getInstance(context).getOfflineMusicTracks()
-                if (cached.isNotEmpty()) tracks = cached
-            }
-            return
-        }
         viewModelScope.launch {
-            isLoading = true
-            errorMessage = null
-            try {
-                val apiService = Fetcher.getInstance().getService(baseUrl)
-                val response = if (tokenManager != null) {
-                    tokenManager.withAuthRetry(baseUrl, token) { auth ->
-                        apiService.getMusicTracks("Bearer $auth")
-                    }
-                } else {
-                    apiService.getMusicTracks("Bearer $token")
-                }
-
-                if (response.isSuccessful) {
-                    tracks = response.body() ?: emptyList()
-                } else {
-                    errorMessage = "Failed to load music tracks (HTTP ${response.code()})"
-                    if (context != null && tracks.isEmpty()) {
-                        val cached = MusicOfflineCacheManager.getInstance(context).getOfflineMusicTracks()
-                        if (cached.isNotEmpty()) tracks = cached
-                    }
-                }
-            } catch (e: Exception) {
-                errorMessage = e.message ?: "Connection error loading music"
-                if (context != null && tracks.isEmpty()) {
-                    val cached = MusicOfflineCacheManager.getInstance(context).getOfflineMusicTracks()
-                    if (cached.isNotEmpty()) tracks = cached
-                }
-            } finally {
-                isLoading = false
-            }
+            repository.ensureTracksLoaded(
+                baseUrl = baseUrl,
+                token = token,
+                tokenManager = tokenManager,
+                context = context,
+                forceRefresh = forceRefresh
+            )
         }
     }
 
@@ -275,40 +240,20 @@ class MusicViewModel : ViewModel() {
      * Search tracks by title using the server endpoint.
      */
     fun searchTracks(
-        baseUrl: String,
+        baseUrl: String = "",
         token: String,
         query: String,
         tokenManager: TokenManager? = null
     ) {
         searchQuery = query
-        if (baseUrl.isBlank() || query.isBlank()) {
-            return
-        }
+        if (query.isBlank()) return
         viewModelScope.launch {
-            try {
-                val apiService = Fetcher.getInstance().getService(baseUrl)
-                val response = if (tokenManager != null) {
-                    tokenManager.withAuthRetry(baseUrl, token) { auth ->
-                        apiService.searchMusicTracks(query, "Bearer $auth")
-                    }
-                } else {
-                    apiService.searchMusicTracks(query, "Bearer $token")
-                }
-
-                if (response.isSuccessful) {
-                    val searchResults = response.body() ?: emptyList()
-                    // Merge or update list if results returned
-                    if (searchResults.isNotEmpty()) {
-                        val existingIds = tracks.map { it.id }.toSet()
-                        val newItems = searchResults.filter { it.id !in existingIds }
-                        if (newItems.isNotEmpty()) {
-                            tracks = (tracks + newItems)
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                // Keep local filtering fallback intact
-            }
+            repository.searchTracks(
+                baseUrl = baseUrl,
+                token = token,
+                query = query,
+                tokenManager = tokenManager
+            )
         }
     }
 
@@ -316,81 +261,39 @@ class MusicViewModel : ViewModel() {
      * Downloads/adds a track or playlist from a YouTube URL to the server library.
      */
     fun addTrackFromUri(
-        baseUrl: String,
+        baseUrl: String = "",
         token: String,
         uri: String,
         tokenManager: TokenManager? = null,
         onComplete: (Boolean, String) -> Unit = { _, _ -> }
     ) {
-        if (baseUrl.isBlank() || uri.isBlank()) return
-        viewModelScope.launch {
-            isAddingTrack = true
-            addStatusMessage = "Downloading audio from YouTube..."
-            try {
-                val apiService = Fetcher.getInstance().getService(baseUrl)
-                val response = if (tokenManager != null) {
-                    tokenManager.withAuthRetry(baseUrl, token) { auth ->
-                        apiService.addMusicTrack(uri, "Bearer $auth")
-                    }
-                } else {
-                    apiService.addMusicTrack(uri, "Bearer $token")
-                }
-
-                if (response.isSuccessful) {
-                    val body = response.body()
-                    val downloaded = body?.downloaded ?: 0
-                    val msg = body?.message ?: "Downloaded $downloaded track(s)"
-                    addStatusMessage = msg
-                    // Refresh library
-                    fetchTracks(baseUrl, token, tokenManager)
-                    onComplete(true, msg)
-                } else {
-                    val err = "Download failed (HTTP ${response.code()})"
-                    addStatusMessage = err
-                    onComplete(false, err)
-                }
-            } catch (e: Exception) {
-                val err = e.message ?: "Failed to add music track"
-                addStatusMessage = err
-                onComplete(false, err)
-            } finally {
-                isAddingTrack = false
-            }
-        }
+        repository.addTrackFromUriAsync(
+            baseUrl = baseUrl,
+            token = token,
+            uri = uri,
+            tokenManager = tokenManager,
+            onComplete = onComplete
+        )
     }
 
     /**
      * Update track metadata.
      */
     fun updateTrack(
-        baseUrl: String,
+        baseUrl: String = "",
         token: String,
         request: UpdateTrackRequest,
         tokenManager: TokenManager? = null,
         onComplete: (Boolean) -> Unit = {}
     ) {
-        if (baseUrl.isBlank()) return
         viewModelScope.launch {
-            try {
-                val apiService = Fetcher.getInstance().getService(baseUrl)
-                val response = if (tokenManager != null) {
-                    tokenManager.withAuthRetry(baseUrl, token) { auth ->
-                        apiService.updateMusicTrack(request, "Bearer $auth")
-                    }
-                } else {
-                    apiService.updateMusicTrack(request, "Bearer $token")
-                }
-
-                if (response.isSuccessful && response.body() != null) {
-                    val updated = response.body()!!
-                    tracks = tracks.map { if (it.id == updated.id) updated else it }
-                    onComplete(true)
-                } else {
-                    onComplete(false)
-                }
-            } catch (e: Exception) {
-                onComplete(false)
-            }
+            val ok = repository.updateTrack(
+                baseUrl = baseUrl,
+                token = token,
+                request = request,
+                tokenManager = tokenManager
+            )
+            onComplete(ok)
         }
     }
 }

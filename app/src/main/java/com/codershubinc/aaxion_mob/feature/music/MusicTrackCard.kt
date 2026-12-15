@@ -1,5 +1,12 @@
 package com.codershubinc.aaxion_mob.feature.music
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -44,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -66,6 +74,7 @@ import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCardCompact
 import com.codershubinc.aaxion_mob.ui.theme.GlassTonalFill
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import com.codershubinc.aaxion_mob.ui.theme.MiniPlayerBorder
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 import com.codershubinc.aaxion_mob.ui.theme.MusicCardBorder
@@ -177,8 +186,14 @@ private fun MusicTrackHybridCardShell(
     onPlayPauseToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accentColor = LocalAccentColor.current
+    val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
     val cardShape = RoundedCornerShape(CornerRadiusCardCompact)
-    val borderColor = if (isCurrentTrack) AccentEmerald else MusicCardBorder
+    val borderColor by animateColorAsState(
+        targetValue = if (isCurrentTrack) accentColor else MusicCardBorder,
+        animationSpec = tween(durationMillis = 200),
+        label = "music_card_border"
+    )
     val borderWidth = if (isCurrentTrack) 1.5.dp else 1.dp
 
     Column(
@@ -189,8 +204,8 @@ private fun MusicTrackHybridCardShell(
                     Modifier.shadow(
                         elevation = 14.dp,
                         shape = cardShape,
-                        ambientColor = AccentEmerald.copy(alpha = 0.45f),
-                        spotColor = AccentEmerald.copy(alpha = 0.55f)
+                        ambientColor = accentColor.copy(alpha = 0.45f),
+                        spotColor = accentColor.copy(alpha = 0.55f)
                     )
                 } else {
                     Modifier
@@ -228,13 +243,15 @@ private fun MusicTrackHybridCardShell(
             )
 
             // Active state: subtle static emerald equalizer bars flanking the cover art
-            if (isCurrentTrack) {
-                FlankingEqualizerBars(
-                    isPlaying = isPlaying,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 10.dp, bottom = 10.dp)
-                )
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isCurrentTrack,
+                enter = fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = tween(180)),
+                exit = fadeOut(animationSpec = tween(140)) + scaleOut(targetScale = 0.85f, animationSpec = tween(140)),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 10.dp, bottom = 10.dp)
+            ) {
+                FlankingEqualizerBars(isPlaying = isPlaying, accentColor = accentColor)
             }
 
             // Optional compact offline download + favorite toggles on top-right
@@ -252,12 +269,12 @@ private fun MusicTrackHybridCardShell(
                                 .size(28.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (isOfflineCached) AccentEmerald.copy(alpha = 0.22f)
+                                    if (isOfflineCached) accentColor.copy(alpha = 0.22f)
                                     else Color.Black.copy(alpha = 0.52f)
                                 )
                                 .border(
                                     width = 1.dp,
-                                    color = if (isOfflineCached) AccentEmerald.copy(alpha = 0.72f) else MiniPlayerBorder,
+                                    color = if (isOfflineCached) accentColor.copy(alpha = 0.72f) else MiniPlayerBorder,
                                     shape = CircleShape
                                 )
                                 .clickable(onClick = onToggleOffline),
@@ -266,7 +283,7 @@ private fun MusicTrackHybridCardShell(
                             if (downloadProgress != null) {
                                 CircularProgressIndicator(
                                     progress = { downloadProgress.coerceIn(0f, 1f) },
-                                    color = AccentEmerald,
+                                    color = accentColor,
                                     trackColor = Color.White.copy(alpha = 0.16f),
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(16.dp)
@@ -275,7 +292,7 @@ private fun MusicTrackHybridCardShell(
                                 Icon(
                                     imageVector = if (isOfflineCached) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                                     contentDescription = if (isOfflineCached) "Remove offline copy" else "Save offline",
-                                    tint = if (isOfflineCached) AccentEmerald else Color.White.copy(alpha = 0.80f),
+                                    tint = if (isOfflineCached) accentColor else Color.White.copy(alpha = 0.80f),
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -295,7 +312,7 @@ private fun MusicTrackHybridCardShell(
                             Icon(
                                 imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
-                                tint = if (isFavorite) AccentEmerald else Color.White.copy(alpha = 0.80f),
+                                tint = if (isFavorite) accentColor else Color.White.copy(alpha = 0.80f),
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -312,12 +329,12 @@ private fun MusicTrackHybridCardShell(
                     .size(32.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isActivePlaying) AccentEmerald
+                        if (isActivePlaying) accentColor
                         else Color.Black.copy(alpha = 0.62f)
                     )
                     .border(
                         width = 1.dp,
-                        color = if (isActivePlaying) AccentEmerald else MiniPlayerBorder,
+                        color = if (isActivePlaying) accentColor else MiniPlayerBorder,
                         shape = CircleShape
                     )
                     .clickable(onClick = onPlayPauseToggle),
@@ -326,7 +343,7 @@ private fun MusicTrackHybridCardShell(
                 Icon(
                     imageVector = if (isActivePlaying) Icons.Default.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (isActivePlaying) "Pause" else "Play",
-                    tint = if (isActivePlaying) Color.Black else Color.White,
+                    tint = if (isActivePlaying) onAccentColor else Color.White,
                     modifier = Modifier.size(17.dp)
                 )
             }
@@ -368,11 +385,11 @@ private fun MusicTrackHybridCardShell(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 if (isCurrentTrack) {
-                    // NOW PLAYING emerald badge replaces codec tag when active
+                    // NOW PLAYING badge replaces codec tag when active
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(5.dp))
-                            .background(AccentEmerald)
+                            .background(accentColor)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -380,12 +397,12 @@ private fun MusicTrackHybridCardShell(
                         Icon(
                             imageVector = Icons.Default.GraphicEq,
                             contentDescription = null,
-                            tint = Color.Black,
+                            tint = onAccentColor,
                             modifier = Modifier.size(10.dp)
                         )
                         Text(
                             text = "NOW PLAYING",
-                            color = Color.Black,
+                            color = onAccentColor,
                             fontSize = 8.5.sp,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Black,
@@ -421,7 +438,7 @@ private fun MusicTrackHybridCardShell(
                 if (durationText.isNotEmpty()) {
                     Text(
                         text = durationText,
-                        color = if (isCurrentTrack) AccentEmerald else MusicTextMuted,
+                        color = if (isCurrentTrack) accentColor else MusicTextMuted,
                         fontSize = 11.sp,
                         fontFamily = JetBrainsMono,
                         style = TextStyle(fontFeatureSettings = "tnum"),
@@ -434,19 +451,20 @@ private fun MusicTrackHybridCardShell(
 }
 
 /**
- * Compact static emerald equalizer bars shown on active cover art (zero infinite animations).
+ * Compact static equalizer bars shown on active cover art (zero infinite animations).
  */
 @Composable
 private fun FlankingEqualizerBars(
     isPlaying: Boolean,
+    accentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val barColor = if (isPlaying) AccentEmerald else AccentEmerald.copy(alpha = 0.65f)
+    val barColor = if (isPlaying) accentColor else accentColor.copy(alpha = 0.65f)
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(Color.Black.copy(alpha = 0.58f))
-            .border(0.8.dp, AccentEmerald.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+            .border(0.8.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 4.dp)
     ) {
         Canvas(

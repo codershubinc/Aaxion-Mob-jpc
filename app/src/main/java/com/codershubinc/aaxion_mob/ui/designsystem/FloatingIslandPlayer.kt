@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -159,10 +160,11 @@ fun FloatingIslandPlayer(
 
     if (!hasMusic && !hasInternalVideo && !hasVlc) return
 
+    val appAccentColor = LocalAccentColor.current
     val mediaAccent = when {
-        hasMusic -> AccentEmerald
+        hasMusic -> appAccentColor
         hasInternalVideo && videoMeta.isVideo -> StreamerOrange
-        hasInternalVideo -> AccentEmerald
+        hasInternalVideo -> appAccentColor
         else -> StreamerOrange
     }
 
@@ -195,7 +197,7 @@ fun FloatingIslandPlayer(
                 CompactIslandView(
                     meta = musicMeta,
                     progressFlow = musicProgressFlow,
-                    accentColor = AccentEmerald,
+                    accentColor = appAccentColor,
                     onTogglePlay = { musicHandler.togglePlayPause() },
                     onNextTrack = { musicHandler.playNext() },
                     onExpand = { musicHandler.setExpanded(true) },
@@ -532,6 +534,7 @@ private fun CompactIslandView(
             Spacer(modifier = Modifier.width(8.dp))
 
             // Right: 38dp Play/Pause circle button, Next button, and Expand chevron
+            val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -547,7 +550,7 @@ private fun CompactIslandView(
                     Icon(
                         imageVector = if (meta.isPlaying) Icons.Default.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (meta.isPlaying) "Pause" else "Play",
-                        tint = Color.Black,
+                        tint = onAccentColor,
                         modifier = Modifier.size(20.dp)
                     )
                 }

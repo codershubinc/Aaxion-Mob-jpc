@@ -1,5 +1,13 @@
 package com.codershubinc.aaxion_mob.feature.home.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -47,12 +56,12 @@ import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.feature.music.BoundedSquareThumb
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.ui.designsystem.formatTimeMs
-import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCard
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 import com.codershubinc.aaxion_mob.ui.theme.MusicSearchFill
 import com.codershubinc.aaxion_mob.ui.theme.MusicSpotlightDark
@@ -154,6 +163,8 @@ fun ContinueMusicCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val accentColor = LocalAccentColor.current
+    val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
     val recentManager = remember(context) { RecentPlaybackManager.getInstance(context) }
     val musicHandler = remember(context) { MusicPlayerHandler.getInstance(context) }
 
@@ -173,17 +184,32 @@ fun ContinueMusicCard(
     val queue = savedQueue
     val activeTrack = queue?.activeTrack
 
-    if (queue == null || activeTrack == null) {
+    AnimatedContent(
+        targetState = (queue != null && activeTrack != null),
+        transitionSpec = {
+            fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ),
+        label = "continue_music_card_transition"
+    ) { hasSavedQueue ->
+    if (!hasSavedQueue || queue == null || activeTrack == null) {
         // Compact entry state before any queue session is recorded
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .clip(cardShape)
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(
-                            AccentEmerald.copy(alpha = 0.14f),
+                            accentColor.copy(alpha = 0.14f),
                             MusicSpotlightDark,
                             Surface1.copy(alpha = 0.96f)
                         )
@@ -197,14 +223,14 @@ fun ContinueMusicCard(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(CornerRadiusPill))
-                    .background(AccentEmerald.copy(alpha = 0.18f))
-                    .border(0.8.dp, AccentEmerald.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusPill)),
+                    .background(accentColor.copy(alpha = 0.18f))
+                    .border(0.8.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusPill)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Headphones,
                     contentDescription = "Continue Your Music",
-                    tint = AccentEmerald,
+                    tint = accentColor,
                     modifier = Modifier.size(21.dp)
                 )
             }
@@ -235,8 +261,7 @@ fun ContinueMusicCard(
                 modifier = Modifier.size(20.dp)
             )
         }
-        return
-    }
+    } else {
 
     val isLoadedInHandler = musicMeta.isVisible && musicMeta.currentRawPath == activeTrack.rawPath
     val isActivelyPlaying = isLoadedInHandler && musicMeta.isPlaying
@@ -265,13 +290,13 @@ fun ContinueMusicCard(
     }
 
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
             .background(
                 Brush.horizontalGradient(
                     colors = listOf(
-                        AccentEmerald.copy(alpha = if (isActivelyPlaying) 0.22f else 0.14f),
+                        accentColor.copy(alpha = if (isActivelyPlaying) 0.22f else 0.14f),
                         MusicSpotlightDark,
                         Surface1
                     )
@@ -279,7 +304,7 @@ fun ContinueMusicCard(
             )
             .border(
                 width = 1.dp,
-                color = if (isActivelyPlaying) AccentEmerald.copy(alpha = 0.55f) else AccentEmerald.copy(alpha = 0.28f),
+                color = if (isActivelyPlaying) accentColor.copy(alpha = 0.55f) else accentColor.copy(alpha = 0.28f),
                 shape = cardShape
             )
             .clickable {
@@ -309,12 +334,12 @@ fun ContinueMusicCard(
                     Icon(
                         imageVector = Icons.Default.Headphones,
                         contentDescription = null,
-                        tint = AccentEmerald,
+                        tint = accentColor,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = "CONTINUE YOUR MUSIC",
-                        color = AccentEmerald,
+                        color = accentColor,
                         fontSize = 10.5.sp,
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold,
@@ -330,13 +355,13 @@ fun ContinueMusicCard(
                         modifier = Modifier
                             .clip(RoundedCornerShape(CornerRadiusChip))
                             .background(MusicSearchFill)
-                            .border(0.8.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusChip))
+                            .border(0.8.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusChip))
                             .clickable(onClick = onOpenMusicLibrary)
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = stats.queueBadgeText,
-                            color = if (isActivelyPlaying) AccentEmerald else TextPrimary,
+                            color = if (isActivelyPlaying) accentColor else TextPrimary,
                             fontSize = 9.5.sp,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold,
@@ -367,7 +392,7 @@ fun ContinueMusicCard(
                     artworkUrl = artworkUrl,
                     size = 58.dp,
                     cornerRadius = 12.dp,
-                    accentTint = AccentEmerald
+                    accentTint = accentColor
                 )
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -395,7 +420,7 @@ fun ContinueMusicCard(
                     )
                     Text(
                         text = stats.statsLine,
-                        color = if (isActivelyPlaying) AccentEmerald else MusicTextMuted,
+                        color = if (isActivelyPlaying) accentColor else MusicTextMuted,
                         fontSize = 10.5.sp,
                         fontFamily = JetBrainsMono,
                         style = TextStyle(fontFeatureSettings = "tnum"),
@@ -410,7 +435,7 @@ fun ContinueMusicCard(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(AccentEmerald)
+                        .background(accentColor)
                         .clickable {
                             if (isLoadedInHandler) {
                                 musicHandler.togglePlayPause()
@@ -423,7 +448,7 @@ fun ContinueMusicCard(
                     Icon(
                         imageVector = if (isActivelyPlaying) Icons.Default.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (isActivelyPlaying) "Pause Music" else "Resume Music",
-                        tint = Color.Black,
+                        tint = onAccentColor,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -442,9 +467,11 @@ fun ContinueMusicCard(
                     modifier = Modifier
                         .fillMaxWidth(stats.progressFraction)
                         .fillMaxHeight()
-                        .background(AccentEmerald)
+                        .background(accentColor)
                 )
             }
         }
+    }
+    }
     }
 }

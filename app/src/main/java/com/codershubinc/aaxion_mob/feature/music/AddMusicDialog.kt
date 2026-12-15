@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -39,6 +40,8 @@ fun AddMusicDialog(
     onAdd: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val accentColor = LocalAccentColor.current
+    val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
     var urlText by remember { mutableStateOf("") }
 
     Dialog(
@@ -157,7 +160,7 @@ fun AddMusicDialog(
                                 Icon(
                                     imageVector = Icons.Default.ContentPaste,
                                     contentDescription = "Paste",
-                                    tint = StreamerGreen,
+                                    tint = accentColor,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -166,11 +169,11 @@ fun AddMusicDialog(
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = StreamerGreen,
+                        focusedBorderColor = accentColor,
                         unfocusedBorderColor = GlassHairline,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary,
-                        cursorColor = StreamerGreen
+                        cursorColor = accentColor
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -181,13 +184,13 @@ fun AddMusicDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(StreamerGreen.copy(alpha = 0.10f))
+                            .background(accentColor.copy(alpha = 0.10f))
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (isAdding) {
                             CircularProgressIndicator(
-                                color = StreamerGreen,
+                                color = accentColor,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(14.dp)
                             )
@@ -195,7 +198,7 @@ fun AddMusicDialog(
                         }
                         Text(
                             text = statusMessage ?: "Downloading track from YouTube...",
-                            color = StreamerGreen,
+                            color = accentColor,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -230,10 +233,10 @@ fun AddMusicDialog(
                         },
                         enabled = urlText.isNotBlank() && !isAdding,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = StreamerGreen,
-                            contentColor = Color.Black,
-                            disabledContainerColor = StreamerGreen.copy(alpha = 0.35f),
-                            disabledContentColor = Color.Black.copy(alpha = 0.5f)
+                            containerColor = accentColor,
+                            contentColor = onAccentColor,
+                            disabledContainerColor = accentColor.copy(alpha = 0.35f),
+                            disabledContentColor = onAccentColor.copy(alpha = 0.5f)
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.height(40.dp)

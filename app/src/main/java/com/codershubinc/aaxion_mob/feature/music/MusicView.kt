@@ -1,6 +1,18 @@
 package com.codershubinc.aaxion_mob.feature.music
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -59,16 +72,13 @@ import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.feature.drive.FileViewModel
+import com.codershubinc.aaxion_mob.feature.home.components.ContinueMusicCard
 import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylistRepository
 import com.codershubinc.aaxion_mob.ui.theme.AaxionBg
-import com.codershubinc.aaxion_mob.ui.theme.AaxionDanger
-import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
-import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
-import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
-import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 import com.codershubinc.aaxion_mob.ui.theme.MusicBorderSubtle
 import com.codershubinc.aaxion_mob.ui.theme.MusicSearchFill
@@ -88,7 +98,8 @@ private data class TrackPlaybackIdentity(
     val currentRawPath: String? = null,
     val currentTitle: String? = null,
     val currentArtworkUrl: String? = null,
-    val isPlaying: Boolean = false
+    val isPlaying: Boolean = false,
+    val isVisible: Boolean = false
 )
 
 /**
@@ -100,7 +111,7 @@ fun MusicView(
     serverUri: String,
     token: String,
     viewModel: FileViewModel? = null,
-    musicViewModel: MusicViewModel = viewModel(),
+    musicViewModel: MusicViewModel = viewModel(factory = MusicViewModel.sharedFactory()),
     tokenManager: TokenManager? = null,
     isSidebarVisible: Boolean = false,
     onToggleSidebar: () -> Unit = {},
@@ -120,7 +131,8 @@ fun MusicView(
                 currentRawPath = s.currentFile?.rawPath,
                 currentTitle = s.displayTitle,
                 currentArtworkUrl = s.artworkUrl,
-                isPlaying = s.isPlaying
+                isPlaying = s.isPlaying,
+                isVisible = s.isVisible && s.currentFile != null
             )
         }.distinctUntilChanged()
     }.collectAsState(initial = TrackPlaybackIdentity())
@@ -153,7 +165,12 @@ fun MusicView(
     val displayTracks = musicViewModel.filteredTracks
     val libraryStats = musicViewModel.libraryStats
     val ambientMixTracks = musicViewModel.ambientMixTracks
-    val serverHost = remember(serverUri) { extractServerHost(serverUri) }
+    val accentColor = LocalAccentColor.current
+    val statsSubtitle = if (musicViewModel.isLoading && allTracks.isEmpty()) {
+        "Syncing library..."
+    } else {
+        libraryStats.formattedSummary
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -174,8 +191,8 @@ fun MusicView(
                 .padding(horizontal = if (isCompactLayout) 14.dp else 20.dp)
         ) {
             MusicTopBar(
-                serverHost = serverHost,
-                isServerOnline = isServerOnline,
+                subtitle = statsSubtitle,
+                accentColor = accentColor,
                 isLoading = musicViewModel.isLoading,
                 isCompactLayout = isCompactLayout,
                 showSidebarToggle = !isCompactLayout && !isSidebarVisible,
@@ -195,20 +212,37 @@ fun MusicView(
                 },
                 onAddTrack = { showAddDialog = true },
                 onSyncLibrary = {
-                    musicViewModel.fetchTracks(serverUri, token, tokenManager, context)
+                    musicViewModel.fetchTracks(serverUri, token, tokenManager, context, forceRefresh = true)
                 }
             )
 
-            if (allTracks.isEmpty() && !musicViewModel.isLoading) {
-                MusicEmptyState(
+            AnimatedContent(
+                targetState = when {
+                    musicViewModel.isLoading && allTracks.isEmpty() -> 0
+                    allTracks.isEmpty() -> 1
+                    else -> 2
+                },
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                label = "music_library_empty_toggle"
+            ) { libraryMode ->
+            when (libraryMode) {
+                0 -> MusicLibrarySkeletonGrid(
+                    isCompactLayout = isCompactLayout,
+                    accentColor = accentColor,
+                    modifier = Modifier.fillMaxSize()
+                )
+                1 -> MusicEmptyState(
                     currentPath = "Library",
                     onAddTrackFromYouTube = { showAddDialog = true },
                     onNavigateToMusicFolder = if (viewModel != null) {
                         { viewModel.navigateTo(serverUri, token, "/Music", tokenManager = tokenManager) }
                     } else null,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxSize()
                 )
-            } else {
+                else -> {
                 val recentUrls = remember(savedQueue, serverUri, token) {
                     savedQueue?.items
                         ?.mapNotNull { item ->
@@ -249,7 +283,7 @@ fun MusicView(
 
                 LazyVerticalGrid(
                     columns = gridColumns,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 6.dp, bottom = 148.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -261,29 +295,7 @@ fun MusicView(
                         Column(
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = "Music Library",
-                                color = TextPrimary,
-                                fontSize = if (isCompactLayout) 22.sp else 24.sp,
-                                fontFamily = ModernSans,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = (-0.4).sp
-                            )
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            Text(
-                                text = if (musicViewModel.isLoading && allTracks.isEmpty()) {
-                                    "Syncing library..."
-                                } else {
-                                    libraryStats.formattedSummary
-                                },
-                                color = MusicTextMuted,
-                                fontSize = 12.sp,
-                                fontFamily = ModernSans
-                            )
-
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
 
                             MusicSearchBar(
                                 searchQuery = musicViewModel.searchQuery,
@@ -293,6 +305,31 @@ fun MusicView(
                             )
 
                             Spacer(modifier = Modifier.height(14.dp))
+
+                            AnimatedVisibility(
+                                visible = !activeTrackState.isVisible && savedQueue?.activeTrack != null,
+                                enter = expandVertically(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ) + fadeIn(animationSpec = tween(220)),
+                                exit = shrinkVertically(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ) + fadeOut(animationSpec = tween(180))
+                            ) {
+                                Column {
+                                    ContinueMusicCard(
+                                        serverUri = serverUri,
+                                        token = token,
+                                        onOpenMusicLibrary = {}
+                                    )
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                }
+                            }
 
                             SpotlightQuickMixStrip(
                                 data = spotlightData,
@@ -342,20 +379,36 @@ fun MusicView(
 
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            if (savedPlaylists.isNotEmpty()) {
-                                SavedPlaylistsStrip(
-                                    playlists = savedPlaylists,
-                                    serverUri = serverUri,
-                                    token = token,
-                                    onPlayPlaylist = { playlist ->
-                                        manager.playPlaylist(playlist, token, serverUri)
-                                    },
-                                    onDeletePlaylist = { playlist ->
-                                        playlistRepository.deletePlaylist(playlist.id)
-                                    }
-                                )
+                            AnimatedVisibility(
+                                visible = savedPlaylists.isNotEmpty(),
+                                enter = expandVertically(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ) + fadeIn(animationSpec = tween(220)),
+                                exit = shrinkVertically(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ) + fadeOut(animationSpec = tween(180))
+                            ) {
+                                Column {
+                                    SavedPlaylistsStrip(
+                                        playlists = savedPlaylists,
+                                        serverUri = serverUri,
+                                        token = token,
+                                        onPlayPlaylist = { playlist ->
+                                            manager.playPlaylist(playlist, token, serverUri)
+                                        },
+                                        onDeletePlaylist = { playlist ->
+                                            playlistRepository.deletePlaylist(playlist.id)
+                                        }
+                                    )
 
-                                Spacer(modifier = Modifier.height(14.dp))
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                }
                             }
 
                             MusicFilterChipRow(
@@ -378,6 +431,14 @@ fun MusicView(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = tween(200),
+                                        fadeOutSpec = tween(150),
+                                        placementSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    )
                                     .padding(vertical = 36.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -403,10 +464,10 @@ fun MusicView(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(CornerRadiusChip))
-                                                .background(AccentEmerald.copy(alpha = 0.16f))
+                                                .background(accentColor.copy(alpha = 0.16f))
                                                 .border(
                                                     1.dp,
-                                                    AccentEmerald.copy(alpha = 0.40f),
+                                                    accentColor.copy(alpha = 0.40f),
                                                     RoundedCornerShape(CornerRadiusChip)
                                                 )
                                                 .clickable {
@@ -417,7 +478,7 @@ fun MusicView(
                                         ) {
                                             Text(
                                                 text = "Show All Tracks",
-                                                color = AccentEmerald,
+                                                color = accentColor,
                                                 fontSize = 12.sp,
                                                 fontFamily = ModernSans,
                                                 fontWeight = FontWeight.Bold
@@ -454,6 +515,14 @@ fun MusicView(
                                         token = token
                                     )
                                 },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(200),
+                                    fadeOutSpec = tween(150),
+                                    placementSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ),
                                 onClick = {
                                     manager.playMusicQueue(
                                         tracks = displayTracks,
@@ -481,6 +550,8 @@ fun MusicView(
                     }
                 }
             }
+            }
+            }
         }
     }
 
@@ -507,8 +578,8 @@ fun MusicView(
 
 @Composable
 private fun MusicTopBar(
-    serverHost: String,
-    isServerOnline: Boolean?,
+    subtitle: String,
+    accentColor: Color,
     isLoading: Boolean,
     isCompactLayout: Boolean,
     showSidebarToggle: Boolean,
@@ -518,7 +589,6 @@ private fun MusicTopBar(
     onAddTrack: () -> Unit,
     onSyncLibrary: () -> Unit
 ) {
-    val pillShape = RoundedCornerShape(CornerRadiusPill)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -528,10 +598,24 @@ private fun MusicTopBar(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f)
         ) {
-            if (showSidebarToggle) {
+            AnimatedVisibility(
+                visible = showSidebarToggle,
+                enter = expandHorizontally(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeIn(animationSpec = tween(180)),
+                exit = shrinkHorizontally(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeOut(animationSpec = tween(140))
+            ) {
                 IconButton(
                     onClick = onToggleSidebar,
                     modifier = Modifier
@@ -543,46 +627,28 @@ private fun MusicTopBar(
                     Icon(
                         imageVector = Icons.Default.Menu,
                         contentDescription = "Show Sidebar",
-                        tint = AccentEmerald,
+                        tint = accentColor,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .clip(pillShape)
-                    .background(MusicSearchFill)
-                    .border(1.dp, MusicBorderSubtle, pillShape)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                val dotColor = when (isServerOnline) {
-                    true -> AccentEmerald
-                    null -> AccentAmber
-                    false -> AaxionDanger
-                }
-                Image(
-                    painter = painterResource(id = R.drawable.aaxion_music_logo),
-                    contentDescription = "Aaxion Music",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                )
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = "Music Library",
+                    color = TextPrimary,
+                    fontSize = if (isCompactLayout) 21.sp else 24.sp,
+                    fontFamily = ModernSans,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.4).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (serverHost.isNotBlank()) "AAXION music • $serverHost" else "AAXION music",
-                    color = TextPrimary,
-                    fontSize = 11.sp,
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.SemiBold,
+                    text = subtitle,
+                    color = MusicTextMuted,
+                    fontSize = 11.5.sp,
+                    fontFamily = ModernSans,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -595,7 +661,21 @@ private fun MusicTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (!isCompactLayout && hasTracks) {
+            AnimatedVisibility(
+                visible = !isCompactLayout && hasTracks,
+                enter = expandHorizontally(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeIn(animationSpec = tween(180)),
+                exit = shrinkHorizontally(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeOut(animationSpec = tween(140))
+            ) {
                 Row(
                     modifier = Modifier
                         .height(34.dp)
@@ -610,7 +690,7 @@ private fun MusicTopBar(
                     Icon(
                         imageVector = Icons.Default.Shuffle,
                         contentDescription = "Shuffle",
-                        tint = AccentEmerald,
+                        tint = accentColor,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
@@ -627,10 +707,10 @@ private fun MusicTopBar(
                 modifier = Modifier
                     .height(34.dp)
                     .clip(RoundedCornerShape(CornerRadiusChip))
-                    .background(AccentEmerald.copy(alpha = 0.16f))
+                    .background(accentColor.copy(alpha = 0.16f))
                     .border(
                         1.dp,
-                        AccentEmerald.copy(alpha = 0.40f),
+                        accentColor.copy(alpha = 0.40f),
                         RoundedCornerShape(CornerRadiusChip)
                     )
                     .clickable(onClick = onAddTrack)
@@ -641,12 +721,12 @@ private fun MusicTopBar(
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Add Track",
-                    tint = AccentEmerald,
+                    tint = accentColor,
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = "Add",
-                    color = AccentEmerald,
+                    color = accentColor,
                     fontSize = 12.sp,
                     fontFamily = ModernSans,
                     fontWeight = FontWeight.Bold
@@ -663,7 +743,7 @@ private fun MusicTopBar(
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(
-                        color = AccentEmerald,
+                        color = accentColor,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(15.dp)
                     )
@@ -677,16 +757,5 @@ private fun MusicTopBar(
                 }
             }
         }
-    }
-}
-
-private fun extractServerHost(serverUri: String): String {
-    if (serverUri.isBlank()) return ""
-    return try {
-        val parsed = Uri.parse(serverUri)
-        parsed.host?.takeIf { it.isNotBlank() }
-            ?: serverUri.substringAfter("://").substringBefore('/').substringBefore(':')
-    } catch (_: Exception) {
-        serverUri.substringAfter("://").substringBefore('/')
     }
 }

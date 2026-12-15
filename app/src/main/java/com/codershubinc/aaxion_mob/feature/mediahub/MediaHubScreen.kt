@@ -1,6 +1,18 @@
 package com.codershubinc.aaxion_mob.feature.mediahub
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,7 +56,6 @@ import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaE
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryResult
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_mob.ui.designsystem.CloudLoadingIcon
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
@@ -87,19 +98,26 @@ fun MediaHubScreen(
         reachedEnd = false
         errorMessage = null
         currentPage = 1
-        when (val result = WatchLibraryApi.fetchLibraryPage(context, page = 1, limit = WatchLibraryApi.DEFAULT_PAGE_SIZE, sort = selectedSort)) {
-            is WatchLibraryResult.Success -> {
-                allEntries = result.data.items
-                totalCount = result.data.total
-                if (result.data.items.isEmpty() || result.data.items.size >= result.data.total) {
-                    reachedEnd = true
+        try {
+            when (val result = WatchLibraryApi.fetchLibraryPage(context, page = 1, limit = WatchLibraryApi.DEFAULT_PAGE_SIZE, sort = selectedSort)) {
+                is WatchLibraryResult.Success -> {
+                    allEntries = result.data.items
+                    totalCount = result.data.total
+                    if (result.data.items.isEmpty() || result.data.items.size >= result.data.total) {
+                        reachedEnd = true
+                    }
+                    gridState.requestScrollToItem(0)
+                }
+                is WatchLibraryResult.Error -> {
+                    errorMessage = result.message
+                    if (allEntries.isNotEmpty()) {
+                        AaxionToast.error(result.message)
+                    }
                 }
             }
-            is WatchLibraryResult.Error -> {
-                errorMessage = result.message
-            }
+        } finally {
+            isLoading = false
         }
-        isLoading = false
     }
 
     fun loadNextPage() {
@@ -201,10 +219,10 @@ fun MediaHubScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (totalCount > 0) {
-                            "by Watch Library • ${displayedEntries.size} / $totalCount"
-                        } else {
-                            "by Watch Library • ${displayedEntries.size} titles"
+                        text = when {
+                            isLoading -> "by Watch Library • Loading catalog..."
+                            totalCount > 0 -> "by Watch Library • ${displayedEntries.size} / $totalCount"
+                            else -> "by Watch Library • ${displayedEntries.size} titles"
                         },
                         color = TextTertiary,
                         fontSize = 11.sp,
@@ -265,7 +283,11 @@ fun MediaHubScreen(
                 Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
             },
             trailingIcon = {
-                if (searchQuery.isNotBlank()) {
+                AnimatedVisibility(
+                    visible = searchQuery.isNotBlank(),
+                    enter = fadeIn(animationSpec = tween(150)) + scaleIn(initialScale = 0.8f, animationSpec = tween(150)),
+                    exit = fadeOut(animationSpec = tween(120)) + scaleOut(targetScale = 0.8f, animationSpec = tween(120))
+                ) {
                     IconButton(onClick = { searchQuery = "" }) {
                         Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextTertiary, modifier = Modifier.size(16.dp))
                     }
@@ -311,52 +333,83 @@ fun MediaHubScreen(
                 )
             }
 
-            if (availableStatuses.isNotEmpty()) {
-                Box(modifier = Modifier.width(1.dp).height(18.dp).background(GlassHairline))
-                availableStatuses.forEach { statusLabel ->
-                    val isSelected = selectedStatus == statusLabel
-                    val statusColor = when {
-                        statusLabel.equals("Completed", ignoreCase = true) -> AccentEmerald
-                        statusLabel.equals("Watching", ignoreCase = true) -> AccentPrimary
-                        else -> accentColor
+            AnimatedVisibility(
+                visible = availableStatuses.isNotEmpty(),
+                enter = expandHorizontally(animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
+                exit = shrinkHorizontally(animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) + fadeOut(tween(140))
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.width(1.dp).height(18.dp).background(GlassHairline))
+                    availableStatuses.forEach { statusLabel ->
+                        val isSelected = selectedStatus == statusLabel
+                        val statusColor = when {
+                            statusLabel.equals("Completed", ignoreCase = true) -> AccentEmerald
+                            statusLabel.equals("Watching", ignoreCase = true) -> AccentPrimary
+                            else -> accentColor
+                        }
+                        HubFilterChip(
+                            label = statusLabel,
+                            isSelected = isSelected,
+                            accent = statusColor,
+                            onClick = { selectedStatus = if (isSelected) null else statusLabel }
+                        )
                     }
-                    HubFilterChip(
-                        label = statusLabel,
-                        isSelected = isSelected,
-                        accent = statusColor,
-                        onClick = { selectedStatus = if (isSelected) null else statusLabel }
-                    )
                 }
             }
 
-            if (availableGenres.isNotEmpty()) {
-                Box(modifier = Modifier.width(1.dp).height(18.dp).background(GlassHairline))
-                availableGenres.forEach { genre ->
-                    val isSelected = selectedGenre == genre
-                    HubFilterChip(
-                        label = genre,
-                        isSelected = isSelected,
-                        accent = AccentPrimary,
-                        onClick = { selectedGenre = if (isSelected) null else genre }
-                    )
+            AnimatedVisibility(
+                visible = availableGenres.isNotEmpty(),
+                enter = expandHorizontally(animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
+                exit = shrinkHorizontally(animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) + fadeOut(tween(140))
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.width(1.dp).height(18.dp).background(GlassHairline))
+                    availableGenres.forEach { genre ->
+                        val isSelected = selectedGenre == genre
+                        HubFilterChip(
+                            label = genre,
+                            isSelected = isSelected,
+                            accent = AccentPrimary,
+                            onClick = { selectedGenre = if (isSelected) null else genre }
+                        )
+                    }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        when {
-            isLoading && allEntries.isEmpty() -> {
-                Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CloudLoadingIcon(color = accentColor)
-                }
+        val viewModeKey = when {
+            isLoading -> 0
+            errorMessage != null && allEntries.isEmpty() -> 1
+            displayedEntries.isEmpty() -> 2
+            else -> 3
+        }
+        AnimatedContent(
+            targetState = viewModeKey,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
+            },
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            label = "watch_library_content_state"
+        ) { mode ->
+        when (mode) {
+            0 -> {
+                MediaHubSkeletonGrid(
+                    isTablet = isTablet,
+                    accentColor = accentColor,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
-            errorMessage != null && allEntries.isEmpty() -> {
+            1 -> {
                 Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -391,9 +444,9 @@ fun MediaHubScreen(
                     }
                 }
             }
-            displayedEntries.isEmpty() -> {
+            2 -> {
                 Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -430,7 +483,7 @@ fun MediaHubScreen(
                 LazyVerticalGrid(
                     state = gridState,
                     columns = if (isTablet) GridCells.Adaptive(minSize = 168.dp) else GridCells.Fixed(2),
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 104.dp),
                     horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                     verticalArrangement = Arrangement.spacedBy(gridSpacing)
@@ -441,7 +494,15 @@ fun MediaHubScreen(
                     ) { entry ->
                         MediaHubPosterCard(
                             entry = entry,
-                            onClick = { selectedEntryForDetails = entry }
+                            onClick = { selectedEntryForDetails = entry },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(200),
+                                fadeOutSpec = tween(150),
+                                placementSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
                         )
                     }
                     if (isLoadingMore || hasMore) {
@@ -475,6 +536,7 @@ fun MediaHubScreen(
                     }
                 }
             }
+        }
         }
         }
 

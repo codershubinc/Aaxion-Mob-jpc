@@ -25,6 +25,8 @@ data class MusicPlayerState(
     val displayArtist: String? = null,
     val displayAlbum: String? = null,
     val musicTrackId: Long? = null,
+    val subsPath: String = "",
+    val ytUri: String = "",
     val audioSpecLabel: String = ""
 ) {
     val progressFraction: Float

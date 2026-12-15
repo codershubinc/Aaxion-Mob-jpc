@@ -88,6 +88,7 @@ object ApiEndpoints {
     object SYSTEM {
         const val PING = "/api/v1/ping"
         const val INFO = "/api/v1/system/info"
+        const val NETWORK = "/api/v1/system/network"
         const val GET_ROOT_PATH = "/api/v1/system/root-path"
         const val STORAGE = "/api/v1/system/storage"
     }
@@ -102,6 +103,9 @@ object ApiEndpoints {
         const val ADD = "/api/v1/music/add"
         const val UPDATE = "/api/v1/music/update"
         const val STREAM = "/api/v1/music/stream"
+        const val SUBS = "/api/v1/music/subs"
+        const val SUBS_STREAM = "/api/v1/music/subs/stream"
+        const val SUBS_DOWNLOAD = "/api/v1/music/subs/download"
     }
 
     // ==========================================

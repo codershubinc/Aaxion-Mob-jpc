@@ -1,8 +1,11 @@
 package com.codershubinc.aaxion_mob.feature.music
 
+import com.codershubinc.aaxion_mob.core.media.MusicSubtitleParser
 import com.codershubinc.aaxion_mob.core.media.SavedAudioQueueSession
+import com.codershubinc.aaxion_mob.core.media.globalmedia.MusicLibraryRepository
 import com.codershubinc.aaxion_mob.core.media.mediasession.computeCenterSquareCropRect
 import com.codershubinc.aaxion_mob.core.model.AddTrackResponse
+import com.codershubinc.aaxion_mob.core.model.MusicSubsResponse
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
 import com.codershubinc.aaxion_mob.core.model.PingResponse
 import com.codershubinc.aaxion_mob.core.model.buildSymmetricWaveformProfile
@@ -462,5 +465,212 @@ class MusicIntegrationTest {
         assertEquals(listOf(2L, 1L, 4L, 3L), controller.snapshotEntries(baseUrl, token, null).map { it.id })
         assertEquals(0, controller.currentIndex)
         assertEquals(2L, controller.currentMusicTrack()?.id)
+    }
+
+    @Test
+    fun testMusicLibraryRepositoryCacheFreshnessAndServerSwitching() {
+        val repo = MusicLibraryRepository(staleTtlMs = 60_000L)
+        val t1 = sampleTrack(1L)
+        assertFalse(repo.isCacheFreshFor("http://192.168.1.150:8080", nowMs = 1_000L))
+
+        repo.setTracksForTest(
+            newTracks = listOf(t1),
+            serverUri = "http://192.168.1.150:8080",
+            fetchedAtMs = 10_000L
+        )
+        assertTrue(repo.isCacheFreshFor("http://192.168.1.150:8080", nowMs = 30_000L))
+        // Different server IP invalidates freshness immediately
+        assertFalse(repo.isCacheFreshFor("http://192.168.1.109:8080", nowMs = 30_000L))
+        // Exceeding TTL invalidates freshness
+        assertFalse(repo.isCacheFreshFor("http://192.168.1.150:8080", nowMs = 70_000L))
+
+        repo.clear()
+        assertTrue(repo.currentSnapshot.tracks.isEmpty())
+    }
+
+    @Test
+    fun testSubtitleEndpointsModelParsingAndUrlBuilder() {
+        assertEquals("/api/v1/music/subs", ApiEndpoints.MUSIC.SUBS)
+        assertEquals("/api/v1/music/subs/stream", ApiEndpoints.MUSIC.SUBS_STREAM)
+        assertEquals("/api/v1/music/subs/download", ApiEndpoints.MUSIC.SUBS_DOWNLOAD)
+
+        assertEquals(
+            "http://192.168.1.50:8080/api/v1/music/subs/stream?id=7&tkn=abc",
+            AaxionUrlBuilder.buildMusicSubsStreamUrl(baseUrl, trackId = 7L, token = "abc")
+        )
+        assertEquals(
+            "http://192.168.1.50:8080/api/v1/music/subs/stream?videoId=PFUF5mygi1s&tkn=abc",
+            AaxionUrlBuilder.buildMusicSubsStreamUrl(baseUrl, videoId = "PFUF5mygi1s", token = "abc")
+        )
+
+        val trackJson = """
+            {
+              "id": 1,
+              "title": "Sample Song",
+              "artist": "Artist Name",
+              "album": "Album Name",
+              "duration": 214.5,
+              "releaseYear": 2024,
+              "filePath": "/home/swap/.aaxion/music/PFUF5mygi1s.mp3",
+              "ytUri": "https://www.youtube.com/watch?v=PFUF5mygi1s",
+              "imagePath": "/home/swap/.aaxion/music/PFUF5mygi1s.png",
+              "subsPath": "/home/swap/.aaxion/music/subs/PFUF5mygi1s.en.vtt",
+              "size": 8543210,
+              "createdAt": "2026-12-15T16:00:00Z"
+            }
+        """.trimIndent()
+        val parsedTrack = Gson().fromJson(trackJson, MusicTrack::class.java)
+        assertEquals("/home/swap/.aaxion/music/subs/PFUF5mygi1s.en.vtt", parsedTrack.subsPath)
+
+        val subsRespJson = """
+            {
+              "trackId": 1,
+              "videoId": "PFUF5mygi1s",
+              "language": "en",
+              "format": "vtt",
+              "subsPath": "/home/swap/.aaxion/music/subs/PFUF5mygi1s.en.vtt",
+              "streamUrl": "/api/v1/music/subs/stream?id=1",
+              "downloadUrl": "/api/v1/music/subs/download?id=1",
+              "cached": true
+            }
+        """.trimIndent()
+        val parsedSubs = Gson().fromJson(subsRespJson, MusicSubsResponse::class.java)
+        assertEquals(1L, parsedSubs.trackId)
+        assertEquals("PFUF5mygi1s", parsedSubs.videoId)
+        assertEquals("en", parsedSubs.language)
+        assertEquals("vtt", parsedSubs.format)
+        assertTrue(parsedSubs.cached)
+    }
+
+    @Test
+    fun testSubtitleParserSupportsVttSrtLrcAndAssFormats() {
+        val vtt = """
+            WEBVTT
+            Kind: captions
+            Language: en
+
+            00:00:00.500 --> 00:00:03.200
+            <c>First</c><00:00:01.000> line &amp; more
+
+            00:00:03.200 --> 00:00:06.800
+            First line &amp; more
+            Second line of lyrics
+        """.trimIndent()
+        val vttCues = MusicSubtitleParser.parse(vtt, "vtt")
+        assertEquals(2, vttCues.size)
+        assertEquals(500L, vttCues[0].startMs)
+        assertEquals(3200L, vttCues[0].endMs)
+        assertEquals("First line & more", vttCues[0].text)
+        // Rolling duplicate first line stripped cleanly
+        assertEquals("Second line of lyrics", vttCues[1].text)
+        assertEquals(0, MusicSubtitleParser.findActiveSubtitleCueIndex(vttCues, 1500L))
+        assertEquals(1, MusicSubtitleParser.findActiveSubtitleCueIndex(vttCues, 4500L))
+        assertEquals(-1, MusicSubtitleParser.findActiveSubtitleCueIndex(vttCues, 100L))
+
+        val srt = """
+            1
+            00:01:02,250 --> 00:01:05,500
+            <i>Hello SRT</i>
+        """.trimIndent()
+        val srtCues = MusicSubtitleParser.parse(srt, "srt")
+        assertEquals(1, srtCues.size)
+        assertEquals(62250L, srtCues[0].startMs)
+        assertEquals(65500L, srtCues[0].endMs)
+        assertEquals("Hello SRT", srtCues[0].text)
+
+        val lrc = """
+            [ti:Sample]
+            [offset:500]
+            [00:10.50][00:30.00]Chorus line
+            [00:20.00]Verse two
+        """.trimIndent()
+        val lrcCues = MusicSubtitleParser.parse(lrc, "lrc")
+        assertEquals(3, lrcCues.size)
+        assertEquals(10_000L, lrcCues[0].startMs)
+        assertEquals("Chorus line", lrcCues[0].text)
+        assertEquals(19_500L, lrcCues[1].startMs)
+        assertEquals("Verse two", lrcCues[1].text)
+        assertEquals(29_500L, lrcCues[2].startMs)
+
+        val ass = """
+            [Script Info]
+            Title: Test
+            [Events]
+            Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+            Dialogue: 0,0:00:05.50,0:00:09.00,Default,,0,0,0,,{\fad(200,200)}Line A\NLine B
+        """.trimIndent()
+        val assCues = MusicSubtitleParser.parse(ass, "ass")
+        assertEquals(1, assCues.size)
+        assertEquals(5500L, assCues[0].startMs)
+        assertEquals(9000L, assCues[0].endMs)
+        assertEquals("Line A\nLine B", assCues[0].text)
+
+        assertEquals(
+            "PFUF5mygi1s",
+            MusicSubtitleParser.extractYouTubeVideoId("https://www.youtube.com/watch?v=PFUF5mygi1s")
+        )
+        assertEquals(
+            "dQw4w9WgXcQ",
+            MusicSubtitleParser.extractYouTubeVideoId("", "/music/Song [dQw4w9WgXcQ].mp3")
+        )
+    }
+
+    @Test
+    fun testMusicLibraryRepositoryUpdatesTrackSubsPathInPlace() {
+        val repo = MusicLibraryRepository()
+        val track = sampleTrack(99L).copy(subsPath = "")
+        repo.setTracksForTest(listOf(track), serverUri = baseUrl)
+        assertEquals("", repo.findTrackById(99L)?.subsPath)
+
+        repo.updateTrackSubsPath(99L, "/home/swap/.aaxion/music/subs/99.en.vtt")
+        assertEquals("/home/swap/.aaxion/music/subs/99.en.vtt", repo.findTrackById(99L)?.subsPath)
+        repo.clear()
+    }
+
+    @Test
+    fun testComputeLyricsWindowReturnsPrevCurrentAndNextCues() {
+        val cues = MusicSubtitleParser.parse(
+            """
+                WEBVTT
+
+                00:00:05.000 --> 00:00:08.000
+                Line one
+
+                00:00:08.500 --> 00:00:11.000
+                Line two
+
+                00:00:15.000 --> 00:00:18.000
+                Line three
+            """.trimIndent(),
+            "vtt"
+        )
+        assertEquals(3, cues.size)
+
+        // Intro before line 1 -> current is null/instrumental break, next is line 1
+        val intro = MusicSubtitleParser.computeLyricsWindow(cues, 1_000L)
+        assertEquals(null, intro.previousCue)
+        assertEquals(null, intro.currentCue)
+        assertEquals("Line one", intro.nextCue?.text)
+        assertTrue(intro.isInstrumentalBreak)
+
+        // During short 500ms gap between line 1 and line 2 -> holds line 1 without flickering
+        val shortGap = MusicSubtitleParser.computeLyricsWindow(cues, 8_200L)
+        assertEquals("Line one", shortGap.currentCue?.text)
+        assertEquals("Line two", shortGap.nextCue?.text)
+        assertFalse(shortGap.isInstrumentalBreak)
+
+        // During active line 2 -> prev = Line one, current = Line two, next = Line three
+        val mid = MusicSubtitleParser.computeLyricsWindow(cues, 9_500L)
+        assertEquals("Line one", mid.previousCue?.text)
+        assertEquals("Line two", mid.currentCue?.text)
+        assertEquals("Line three", mid.nextCue?.text)
+        assertFalse(mid.isInstrumentalBreak)
+
+        // Long 4s instrumental gap after line 2 -> prev = Line two, current = null, next = Line three
+        val longGap = MusicSubtitleParser.computeLyricsWindow(cues, 13_000L)
+        assertEquals("Line two", longGap.previousCue?.text)
+        assertEquals(null, longGap.currentCue)
+        assertEquals("Line three", longGap.nextCue?.text)
+        assertTrue(longGap.isInstrumentalBreak)
     }
 }

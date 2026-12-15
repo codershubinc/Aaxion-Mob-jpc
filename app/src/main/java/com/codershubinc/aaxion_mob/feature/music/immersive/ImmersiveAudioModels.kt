@@ -10,6 +10,8 @@ internal data class ImmersiveAudioMeta(
     val artist: String? = null,
     val album: String? = null,
     val rawPath: String = "",
+    val subsPath: String = "",
+    val ytUri: String = "",
     val artworkUrl: String? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,

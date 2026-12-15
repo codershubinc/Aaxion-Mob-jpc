@@ -13,6 +13,7 @@ import com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.feature.drive.state.DriveUiState
 import com.codershubinc.aaxion_mob.feature.drive.util.DrivePathHelper
 import kotlinx.coroutines.flow.*
@@ -208,10 +209,11 @@ class DriveViewModel : ViewModel() {
         tokenManager: TokenManager? = null,
         context: Context? = null
     ) {
-        if (baseUrl.isNotBlank()) lastBaseUrl = baseUrl
+        val resolvedIncoming = ServerHandler.resolveForRequest(baseUrl)
+        if (resolvedIncoming.isNotBlank()) lastBaseUrl = resolvedIncoming
         if (token.isNotBlank()) lastToken = token
 
-        val effectiveBase = baseUrl.ifBlank { lastBaseUrl }
+        val effectiveBase = resolvedIncoming.ifBlank { lastBaseUrl }
         val effectiveTok = token.ifBlank { lastToken }
 
         currentPath = path
@@ -291,7 +293,7 @@ class DriveViewModel : ViewModel() {
         if (cleanName.isBlank()) return false
         val targetPath = if (currentPath.endsWith("/")) "$currentPath$cleanName" else "$currentPath/$cleanName"
 
-        val effectiveBase = baseUrl.ifBlank { lastBaseUrl }
+        val effectiveBase = ServerHandler.resolveForRequest(baseUrl).ifBlank { lastBaseUrl }
         var effectiveTok = token.ifBlank { lastToken }
         if (tokenManager != null) {
             val activeAccess = tokenManager.accessTokenState.value

@@ -7,6 +7,7 @@ import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.core.network.Fetcher
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -182,12 +183,13 @@ class MusicOfflineCacheManager private constructor(private val appContext: Conte
 
     fun downloadTrackOffline(track: MusicTrack, baseUrl: String, token: String) {
         val key = track.filePath
-        if (baseUrl.isBlank() || isCached(key)) return
+        val effectiveBase = ServerHandler.getServerUri(appContext, fallback = baseUrl)
+        if (effectiveBase.isBlank() || isCached(key)) return
 
         synchronized(activeDownloads) {
             if (activeDownloads.containsKey(key)) return
             val job = scope.launch {
-                val streamUrl = AaxionUrlBuilder.buildMusicStreamUrl(baseUrl, track.id, token)
+                val streamUrl = AaxionUrlBuilder.buildMusicStreamUrl(effectiveBase, track.id, token)
                 val ext = track.filePath.substringAfterLast('.', "mp3").ifBlank { "mp3" }
                 val destFile = File(cacheDir, "track_${track.id}_${key.hashCode().toUInt()}.$ext")
                 val tmpFile = File(cacheDir, "${destFile.name}.tmp")

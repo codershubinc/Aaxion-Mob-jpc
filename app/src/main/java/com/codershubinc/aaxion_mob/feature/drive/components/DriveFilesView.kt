@@ -2,6 +2,9 @@ package com.codershubinc.aaxion_mob.feature.drive.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -58,6 +61,7 @@ import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
 import com.codershubinc.aaxion_mob.core.network.buildImageViewUrl
 import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.feature.drive.FileViewModel
@@ -332,7 +336,17 @@ fun DriveFilesView(
                         val isSelected = selectedFiles.any { it.rawPath == file.rawPath }
                         val isMediaPosterGrid = currentDirType != com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE ||
                             viewModel.filteredFiles.any { it.isVideo }
-                        FileGridItem(
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(180),
+                                fadeOutSpec = tween(140),
+                                placementSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        ) {
+                            FileGridItem(
                             file = file,
                             baseUrl = serverUri,
                             token = token,
@@ -385,6 +399,7 @@ fun DriveFilesView(
                                 }
                             }
                         )
+                        }
                     }
                 }
             } else {
@@ -405,7 +420,17 @@ fun DriveFilesView(
                         contentType = { if (it.isDir) "dir" else if (it.isImage) "image" else "file" }
                     ) { file ->
                         val isSelected = selectedFiles.any { it.rawPath == file.rawPath }
-                        FileListItem(
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(180),
+                                fadeOutSpec = tween(140),
+                                placementSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        ) {
+                            FileListItem(
                             file = file,
                             baseUrl = serverUri,
                             token = token,
@@ -457,6 +482,7 @@ fun DriveFilesView(
                                 }
                             }
                         )
+                        }
                     }
                 }
             }
@@ -763,10 +789,11 @@ fun DriveFilesView(
     if (showVolumeSwitcher) {
         var storageInfo by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.codershubinc.aaxion_mob.core.model.StorageInfoResponse?>(null) }
 
-        androidx.compose.runtime.LaunchedEffect(serverUri, token) {
+        val resolvedVolumeServerUri = ServerHandler.resolveForRequest(serverUri)
+        androidx.compose.runtime.LaunchedEffect(resolvedVolumeServerUri, token) {
             try {
-                val service = Fetcher.getInstance().getService(serverUri)
-                val resp = tokenManager.withAuthRetry(serverUri, token) { auth ->
+                val service = Fetcher.getInstance().getService(resolvedVolumeServerUri)
+                val resp = tokenManager.withAuthRetry(resolvedVolumeServerUri, token) { auth ->
                     service.getStorageInfo("Bearer $auth")
                 }
                 if (resp.isSuccessful) {

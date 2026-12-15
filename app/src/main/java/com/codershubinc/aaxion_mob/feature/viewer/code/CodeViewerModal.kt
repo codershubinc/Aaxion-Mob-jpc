@@ -45,6 +45,7 @@ import com.codershubinc.aaxion_mob.core.fileclassifier.DeviconHelper
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import coil.compose.SubcomposeAsyncImage
@@ -98,10 +99,11 @@ fun CodeViewerModal(
     var searchQuery by remember { mutableStateOf("") }
 
     // Fetch and optimize code content asynchronously
-    LaunchedEffect(file.rawPath, serverUri, token) {
+    val effectiveServerUri = ServerHandler.resolveForRequest(serverUri)
+    LaunchedEffect(file.rawPath, effectiveServerUri, token) {
         isLoading = true
         errorMessage = null
-        val downloadUrl = file.buildDownloadUrl(serverUri, token)
+        val downloadUrl = file.buildDownloadUrl(effectiveServerUri, token)
 
         try {
             val raw = withContext(Dispatchers.IO) {

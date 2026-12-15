@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.ContextCompat
 import com.codershubinc.aaxion_mob.core.data.UploadRepository
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -37,12 +38,13 @@ class UploadManager private constructor(
 
     fun enqueueUploads(
         context: Context,
-        serverUri: String,
+        serverUri: String = "",
         token: String,
         targetDir: String,
         uris: List<Uri>
     ) {
-        if (uris.isEmpty() || serverUri.isBlank()) return
+        val resolvedServerUri = ServerHandler.getServerUri(context, fallback = serverUri)
+        if (uris.isEmpty() || resolvedServerUri.isBlank()) return
 
         uris.forEach { uri ->
             try {
@@ -62,7 +64,7 @@ class UploadManager private constructor(
                     uri = uri,
                     sizeBytes = size,
                     targetDir = targetDir,
-                    serverUri = serverUri,
+                    serverUri = resolvedServerUri,
                     token = token,
                     status = UploadStatus.QUEUED
                 )

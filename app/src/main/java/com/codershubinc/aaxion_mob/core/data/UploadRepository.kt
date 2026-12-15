@@ -6,7 +6,8 @@ import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.codershubinc.aaxion_mob.core.network.CountingRequestBody
 import com.codershubinc.aaxion_mob.core.network.Fetcher
-import com.codershubinc.aaxion_mob.core.network.NetworkManager
+import com.codershubinc.aaxion_mob.core.server.ServerEndpointNormalizer
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.upload.UploadTask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,7 +38,7 @@ class UploadRepository(private val appContext: Context) {
     /**
      * Determines whether [uriStr] points to a private local subnet, loopback, or LAN IP.
      */
-    fun isLocalServerUri(uriStr: String): Boolean = NetworkManager.isLocalConnection(uriStr)
+    fun isLocalServerUri(uriStr: String): Boolean = ServerEndpointNormalizer.isLocalServerUri(uriStr)
 
     /**
      * Routes upload execution based on connection type (local IP vs remote tunnel) and file size.
@@ -50,11 +51,14 @@ class UploadRepository(private val appContext: Context) {
         onSuccess: (effectiveSize: Long) -> Unit,
         onFailure: (httpCode: Int?, errorMessage: String) -> Unit
     ): UploadStepResult {
-        val isLocal = isLocalServerUri(task.serverUri)
-        return if (isLocal || task.sizeBytes <= 0L) {
-            uploadDirect(task, token, isCancelled, onProgress, onSuccess, onFailure)
+        val activeServer = ServerHandler.getServerUri(appContext, fallback = task.serverUri)
+            .ifBlank { task.serverUri }
+        val routedTask = if (activeServer != task.serverUri) task.copy(serverUri = activeServer) else task
+        val isLocal = isLocalServerUri(routedTask.serverUri)
+        return if (isLocal || routedTask.sizeBytes <= 0L) {
+            uploadDirect(routedTask, token, isCancelled, onProgress, onSuccess, onFailure)
         } else {
-            uploadChunked(task, token, isCancelled, onProgress, onSuccess, onFailure)
+            uploadChunked(routedTask, token, isCancelled, onProgress, onSuccess, onFailure)
         }
     }
 

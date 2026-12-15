@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_mob.ui.theme.*
 import com.codershubinc.aaxion_mob.core.network.Fetcher
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import java.util.Locale
 
@@ -49,13 +50,14 @@ fun SidebarStorageDevices(
     val accentColor = LocalAccentColor.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val tokenManager = remember { com.codershubinc.aaxion_mob.core.data.TokenManager.getInstance(context) }
+    val effectiveServerUri = ServerHandler.resolveForRequest(serverUri)
 
-    LaunchedEffect(serverUri, token, refreshKey) {
-        if (serverUri.isNotBlank() && token.isNotBlank()) {
+    LaunchedEffect(effectiveServerUri, token, refreshKey) {
+        if (effectiveServerUri.isNotBlank() && token.isNotBlank()) {
             isLoading = true
             try {
-                val service = Fetcher.getInstance().getService(serverUri)
-                val response = tokenManager.withAuthRetry(serverUri, token) { auth ->
+                val service = Fetcher.getInstance().getService(effectiveServerUri)
+                val response = tokenManager.withAuthRetry(effectiveServerUri, token) { auth ->
                     service.getStorageInfo("Bearer $auth")
                 }
 

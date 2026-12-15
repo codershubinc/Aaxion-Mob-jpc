@@ -49,6 +49,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.*
@@ -84,14 +85,15 @@ fun PdfViewerModal(
     var offset by remember { mutableStateOf(Offset.Zero) }
 
     // Download and initialize PDF renderer
-    LaunchedEffect(file.rawPath, serverUri, token) {
+    val effectiveServerUri = ServerHandler.resolveForRequest(serverUri)
+    LaunchedEffect(file.rawPath, effectiveServerUri, token) {
         isLoading = true
         errorMessage = null
 
         withContext(Dispatchers.IO) {
             try {
                 val tempFile = File(context.cacheDir, "preview_pdf_${file.name.hashCode()}.pdf")
-                val downloadUrl = file.buildDownloadUrl(serverUri, token)
+                val downloadUrl = file.buildDownloadUrl(effectiveServerUri, token)
 
                 if (!tempFile.exists() || tempFile.length() == 0L) {
                     val client = Fetcher.getInstance().getClient()

@@ -1,5 +1,7 @@
 package com.codershubinc.aaxion_mob.core.network
 
+import com.codershubinc.aaxion_mob.core.server.ServerEndpointNormalizer
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
@@ -33,9 +35,17 @@ class Fetcher private constructor() {
     fun getUploadClient(): OkHttpClient = HttpClientFactory.uploadClient
 
     /**
-     * Retrieves or instantiates the cached Retrofit [ApiService] for [baseUrl] via [RequestManager].
+     * Retrieves or instantiates the cached Retrofit [ApiService] for [baseUrl] (or the global active
+     * server URI from [ServerHandler] when blank) via [RequestManager].
      */
-    fun getService(baseUrl: String): ApiService = RequestManager.getApiService(baseUrl)
+    fun getService(baseUrl: String = ServerHandler.getServerUri()): ApiService {
+        val effective = if (baseUrl.isBlank()) {
+            ServerHandler.getServerUri()
+        } else {
+            ServerEndpointNormalizer.normalizeServerUri(baseUrl).ifBlank { baseUrl }
+        }
+        return RequestManager.getApiService(effective)
+    }
 }
 
 /**

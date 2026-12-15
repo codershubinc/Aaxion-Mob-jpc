@@ -1,5 +1,7 @@
 package com.codershubinc.aaxion_mob.core.network
 
+import com.codershubinc.aaxion_mob.core.server.ServerEndpointNormalizer
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -36,18 +38,23 @@ object RequestManager {
     private val serviceCache = ConcurrentHashMap<String, ApiService>()
 
     fun cleanBaseUrl(url: String): String {
-        val trimmed = url.trim()
-        return if (trimmed.endsWith("/")) trimmed else "$trimmed/"
+        val raw = if (url.isBlank()) ServerHandler.getServerUri() else url
+        val normalized = ServerEndpointNormalizer.normalizeServerUri(raw).ifBlank { raw.trim() }
+        return if (normalized.endsWith("/")) normalized else "$normalized/"
     }
 
     /**
-     * Retrieves or creates a cached [ApiService] instance for the given base URL.
+     * Retrieves or creates a cached [ApiService] instance for the given base URL
+     * (defaulting to the global active [ServerHandler] URI when omitted/blank).
      */
     fun getApiService(
-        baseUrl: String,
+        baseUrl: String = ServerHandler.getServerUri(),
         client: OkHttpClient = HttpClientFactory.apiClient
     ): ApiService {
         val normalized = cleanBaseUrl(baseUrl)
+        require(normalized.startsWith("http://") || normalized.startsWith("https://")) {
+            "Server URI is not configured or invalid: '$baseUrl'"
+        }
         val cacheKey = "$normalized#${System.identityHashCode(client)}"
         return serviceCache.computeIfAbsent(cacheKey) {
             Retrofit.Builder()

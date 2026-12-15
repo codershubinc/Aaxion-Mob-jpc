@@ -38,6 +38,7 @@ import com.codershubinc.aaxion_mob.core.model.AccentTheme
 import com.codershubinc.aaxion_mob.core.model.IconPackTheme
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
@@ -65,6 +66,11 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val tokenManager = remember { TokenManager.getInstance(context) }
     val dataStoreManager = remember { DataStoreManager(context) }
+    val serverHandler = remember { ServerHandler.getInstance(context) }
+    val liveServerState by serverHandler.state.collectAsState()
+    val resolvedServerUri = liveServerState.activeServerUri.ifBlank {
+        ServerHandler.resolveForRequest(serverUri)
+    }
 
     val savedAccentId by dataStoreManager.accentTheme.collectAsState(initial = null)
     val savedIconPackId by dataStoreManager.iconPackTheme.collectAsState(initial = null)
@@ -205,7 +211,7 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = if (serverUri.isNotBlank()) serverUri else "http://192.168.1.150:8080",
+                                    text = resolvedServerUri.ifBlank { "No Server Connected" },
                                     color = TextSecondary,
                                     fontSize = 11.sp,
                                     fontFamily = JetBrainsMono,
@@ -475,7 +481,7 @@ fun SettingsScreen(
                             text = "Refresh Now",
                             onClick = {
                                 scope.launch {
-                                    val success = tokenManager.refreshAccessToken(serverUri)
+                                    val success = tokenManager.refreshAccessToken(resolvedServerUri)
                                     val msg = if (success) "Access token refreshed (valid 4 hours)" else "Token refresh failed"
                                     AaxionToast.show(context, msg)
                                 }

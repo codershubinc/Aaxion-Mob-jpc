@@ -39,22 +39,23 @@ import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.model.AccentTheme
 import com.codershubinc.aaxion_mob.core.model.IconPackTheme
 import com.codershubinc.aaxion_mob.core.network.HttpClientFactory
-import com.codershubinc.aaxion_mob.core.network.NetworkManager
+import com.codershubinc.aaxion_mob.core.server.LocalServerHandler
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.FullScreenVideoPlayer
-import com.codershubinc.aaxion_mob.core.network.ServerDiscovery
 import com.codershubinc.aaxion_mob.feature.auth.LoginScreen
 import com.codershubinc.aaxion_mob.feature.drive.AaxionDriveScreen
 import com.codershubinc.aaxion_mob.feature.drive.FileViewModel
-import com.codershubinc.aaxion_mob.feature.settings.ConnectionManagerScreen
+import com.codershubinc.aaxion_mob.feature.network.connectionmanager.ConnectionManagerScreen
 import com.codershubinc.aaxion_mob.feature.settings.SettingsScreen
 import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import com.codershubinc.aaxion_mob.ui.theme.AaxionBg
 import com.codershubinc.aaxion_mob.ui.theme.AaxionMobTheme
 import com.codershubinc.aaxion_mob.ui.theme.AaxionPrimary
 import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.combine
@@ -171,7 +172,7 @@ class MainActivity : ComponentActivity() {
         }
 
         HttpClientFactory.initialize(applicationContext)
-        NetworkManager.getInstance(applicationContext)
+        ServerHandler.initialize(applicationContext).start(lifecycleScope)
 
         val coilOkHttpClient = HttpClientFactory.getMediaCoilClient(applicationContext)
 
@@ -212,27 +213,36 @@ class MainActivity : ComponentActivity() {
                 accentTheme = activeAccent,
                 iconPackTheme = activeIconPack
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    val sharedUris by sharedUrisState
-                    AppNavigation(
-                        sharedUris = sharedUris,
-                        onClearSharedUris = { sharedUrisState.value = null }
-                    )
-                    com.codershubinc.aaxion_mob.ui.designsystem.AaxionToastHost()
-
-                    // Global Built-in LibVLC Video Player Modal
-                    val vlcManager = remember(context) { com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context) }
-                    val inAppVideoReq by vlcManager.inAppPlayerRequest.collectAsState()
-                    inAppVideoReq?.let { req ->
-                        FullScreenVideoPlayer(
-                            file = req.file,
-                            streamUrl = req.streamUrl,
-                            token = req.token,
-                            serverUri = req.serverUri,
-                            artworkUrl = req.artworkUrl,
-                            initialResumePositionMs = req.initialPositionMs,
-                            onDismiss = { vlcManager.dismissInAppPlayer() }
+                val rootServerHandler = remember(context) { ServerHandler.getInstance(context) }
+                CompositionLocalProvider(
+                    LocalServerHandler provides rootServerHandler
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(AaxionBg)
+                    ) {
+                        val sharedUris by sharedUrisState
+                        AppNavigation(
+                            sharedUris = sharedUris,
+                            onClearSharedUris = { sharedUrisState.value = null }
                         )
+                        com.codershubinc.aaxion_mob.ui.designsystem.AaxionToastHost()
+
+                        // Global Built-in LibVLC Video Player Modal
+                        val vlcManager = remember(context) { com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context) }
+                        val inAppVideoReq by vlcManager.inAppPlayerRequest.collectAsState()
+                        inAppVideoReq?.let { req ->
+                            FullScreenVideoPlayer(
+                                file = req.file,
+                                streamUrl = req.streamUrl,
+                                token = req.token,
+                                serverUri = req.serverUri,
+                                artworkUrl = req.artworkUrl,
+                                initialResumePositionMs = req.initialPositionMs,
+                                onDismiss = { vlcManager.dismissInAppPlayer() }
+                            )
+                        }
                     }
                 }
             }
@@ -263,6 +273,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(applicationContext).setLauncher(null)
         if (!isChangingConfigurations) {
+            ServerHandler.getInstance(applicationContext).stop()
             com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(applicationContext).release()
             com.codershubinc.aaxion_mob.core.media.MediaPlayerManager.getInstance(applicationContext).release()
         }
@@ -278,53 +289,33 @@ fun AppNavigation(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val dataStoreManager = remember { DataStoreManager(context) }
     val tokenManager = remember { TokenManager.getInstance(context) }
+    val serverHandler = remember { ServerHandler.getInstance(context) }
     val fileViewModel: FileViewModel = viewModel()
 
-    val savedMasterToken by dataStoreManager.masterToken.collectAsState(initial = null)
-    val savedAccessToken by dataStoreManager.accessToken.collectAsState(initial = null)
-    val savedServerUri by dataStoreManager.serverUri.collectAsState(initial = null)
-    val prioritizedServerUris by dataStoreManager.prioritizedServerUris.collectAsState(initial = emptyList())
-    val savedTunnelUri by dataStoreManager.tunnelServerUri.collectAsState(initial = null)
+    val initialSnapshot = remember { serverHandler.state.value }
+    val prioritizedServerUris by remember(serverHandler) {
+        serverHandler.state.map { it.prioritizedUris }.distinctUntilChanged()
+    }.collectAsState(initial = initialSnapshot.prioritizedUris)
+    val savedTunnelUri by remember(serverHandler) {
+        serverHandler.state.map { it.tunnelUri.ifBlank { null } }.distinctUntilChanged()
+    }.collectAsState(initial = initialSnapshot.tunnelUri.ifBlank { null })
+    val discoveredServerUris by remember(serverHandler) {
+        serverHandler.state.map { it.discoveredLanUris }.distinctUntilChanged()
+    }.collectAsState(initial = initialSnapshot.discoveredLanUris)
+    val activeServerUri by remember(serverHandler) {
+        serverHandler.state.map { it.activeServerUri }.distinctUntilChanged()
+    }.collectAsState(initial = initialSnapshot.activeServerUri)
 
-    val discoveredServerUris = remember { mutableStateListOf<String>() }
-    val refreshDiscovery = remember { mutableStateOf(0) }
-    var discoveredServerUri by remember { mutableStateOf("") }
-
-    // Start discovery and load initial tokens
-    DisposableEffect(refreshDiscovery.value) {
-        val discovery = ServerDiscovery(context) { discoveredIp, port ->
-            val uri = "http://$discoveredIp:$port"
-            discoveredServerUri = uri
-            if (!discoveredServerUris.contains(uri)) {
-                discoveredServerUris.add(uri)
-            }
-        }
-        discovery.startDiscovery()
-
-        scope.launch {
-            tokenManager.loadInitialTokens()
-        }
-
-        onDispose {
-            discovery.stopDiscovery()
-        }
+    // Load initial tokens and ensure periodic token refresh always targets the live ServerHandler URI
+    LaunchedEffect(Unit) {
+        tokenManager.loadInitialTokens()
+        serverHandler.start(scope)
     }
 
-    val activeServerUri = remember(prioritizedServerUris, discoveredServerUri, savedServerUri) {
-        when {
-            prioritizedServerUris.isNotEmpty() -> prioritizedServerUris.first()
-            discoveredServerUri.isNotBlank() -> discoveredServerUri
-            !savedServerUri.isNullOrBlank() -> savedServerUri!!
-            else -> ""
-        }
-    }
-
-    // Start 4-hour automatic access token refresh scheduler
     LaunchedEffect(activeServerUri) {
         if (activeServerUri.isNotBlank()) {
-            tokenManager.startPeriodicRefresh(scope) { activeServerUri }
+            tokenManager.startPeriodicRefresh(scope) { ServerHandler.getServerUri(context) }
         }
     }
 
@@ -341,6 +332,12 @@ fun AppNavigation(
     val isLoggedIn = !activeAccessToken.isNullOrBlank() && !activeMasterToken.isNullOrBlank()
     val startDestination = if (isLoggedIn) "drive" else "login"
 
+    LaunchedEffect(isLoggedIn) {
+        if (!isLoggedIn) {
+            com.codershubinc.aaxion_mob.core.media.globalmedia.MusicLibraryRepository.getInstance().clear()
+        }
+    }
+
     val safePopBackStack: () -> Unit = {
         if (navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
             navController.popBackStack()
@@ -350,31 +347,34 @@ fun AppNavigation(
     NavHost(
         navController = navController,
         startDestination = startDestination,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AaxionBg),
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(240, easing = FastOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(180))
+                animationSpec = tween(180, easing = FastOutSlowInEasing)
+            )
         },
         exitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
                 targetOffset = { it / 4 },
-                animationSpec = tween(240, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(150))
+                animationSpec = tween(180, easing = FastOutSlowInEasing)
+            )
         },
         popEnterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
                 initialOffset = { it / 4 },
-                animationSpec = tween(240, easing = FastOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(180))
+                animationSpec = tween(180, easing = FastOutSlowInEasing)
+            )
         },
         popExitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(220, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(150))
+                animationSpec = tween(160, easing = FastOutSlowInEasing)
+            )
         }
     ) {
         composable("login") {
@@ -493,14 +493,21 @@ fun AppNavigation(
 
         composable("connection_manager") {
             ConnectionManagerScreen(
-                discoveredUris = discoveredServerUris.toList(),
+                discoveredUris = discoveredServerUris,
                 currentActiveUri = activeServerUri,
                 initialPrioritizedUris = prioritizedServerUris,
                 initialTunnelUri = savedTunnelUri,
                 onBackClick = safePopBackStack,
                 onRefresh = {
-                    discoveredServerUris.clear()
-                    refreshDiscovery.value += 1
+                    serverHandler.refreshDiscoveryAndRoutes()
+                },
+                onReauthenticate = {
+                    scope.launch {
+                        tokenManager.clearSession()
+                        navController.navigate("login") {
+                            popUpTo("drive") { inclusive = true }
+                        }
+                    }
                 }
             )
         }

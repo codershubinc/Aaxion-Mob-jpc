@@ -64,9 +64,8 @@ import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_mob.core.network.Fetcher
-import com.codershubinc.aaxion_mob.core.network.NetworkManager
-import com.codershubinc.aaxion_mob.core.network.ConnectionStatus
-import com.codershubinc.aaxion_mob.core.network.ServerPingHelper
+import com.codershubinc.aaxion_mob.core.network.networkmanager.ServerPingHelper
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.core.update.AppReleaseInfo
 import com.codershubinc.aaxion_mob.core.update.AppUpdateManager
@@ -146,35 +145,21 @@ fun AaxionDriveScreen(
     }.collectAsState(initial = false)
     val isPlayerVisible = isVideoVisible || isMusicVisible
 
-    // Live server ping and latency managed centrally by NetworkManager
-    val networkManager = remember(context) { NetworkManager.getInstance(context) }
-    val connectionStatus by networkManager.connectionStatus.collectAsState()
-    val managedActiveUri by networkManager.activeServerUri.collectAsState()
-    val managedLatency by networkManager.currentLatencyMs.collectAsState()
+    // Live server ping, discovery, and LAN <-> Tunnel failover managed centrally by ServerHandler
+    val serverHandler = remember(context) { ServerHandler.getInstance(context) }
+    val serverState by serverHandler.state.collectAsState()
 
-    val isServerOnline = remember(connectionStatus) {
-        when (connectionStatus) {
-            ConnectionStatus.ONLINE_LOCAL, ConnectionStatus.ONLINE_TUNNEL -> true
-            ConnectionStatus.OFFLINE -> false
-            ConnectionStatus.CHECKING -> null
-        }
-    }
-    val activeServerUri = managedActiveUri.ifBlank { serverUri }
-    val isLocalConnection = remember(connectionStatus, activeServerUri) {
-        if (connectionStatus == ConnectionStatus.ONLINE_LOCAL) true
-        else if (connectionStatus == ConnectionStatus.ONLINE_TUNNEL) false
-        else networkManager.isLocalConnection(activeServerUri)
-    }
-    val serverLatencyMs = managedLatency
+    val isServerOnline = serverState.isOnline
+    val activeServerUri = serverState.activeServerUri.ifBlank { serverUri }
+    val isLocalConnection = serverState.isLocalConnection
+    val serverLatencyMs = serverState.latencyMs
 
-    // Sync discovered LAN endpoints with NetworkManager
-    LaunchedEffect(discoveredUris) {
-        discoveredUris.forEach { networkManager.addDiscoveredUri(it) }
-    }
-
-    // Start background network monitoring with zero-latency Wi-Fi/Cellular failover
     LaunchedEffect(Unit) {
-        networkManager.startMonitoring(this)
+        serverHandler.start(scope)
+    }
+
+    LaunchedEffect(discoveredUris) {
+        discoveredUris.forEach { serverHandler.addDiscoveredUri(it) }
     }
 
     var pendingUpdateRelease by remember { mutableStateOf<AppReleaseInfo?>(null) }

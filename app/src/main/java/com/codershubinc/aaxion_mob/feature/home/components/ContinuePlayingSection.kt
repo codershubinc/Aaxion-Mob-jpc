@@ -1,5 +1,12 @@
 package com.codershubinc.aaxion_mob.feature.home.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -112,7 +119,14 @@ fun ContinuePlayingSection(
             onActionClick = { recentManager.clearAll() }
         )
 
-        if (videoItems.isEmpty()) {
+        AnimatedContent(
+            targetState = videoItems.isEmpty(),
+            transitionSpec = {
+                fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(150))
+            },
+            label = "continue_playing_state"
+        ) { isEmpty ->
+        if (isEmpty) {
             InsetGroupedGlassCard {
                 Row(
                     modifier = Modifier
@@ -225,10 +239,19 @@ fun ContinuePlayingSection(
                         },
                         onRemove = {
                             recentManager.removeItem(item.rawPath)
-                        }
+                        },
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(200),
+                            fadeOutSpec = tween(150),
+                            placementSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
                     )
                 }
             }
+        }
         }
     }
 }

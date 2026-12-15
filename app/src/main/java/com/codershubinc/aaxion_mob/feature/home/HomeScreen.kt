@@ -11,6 +11,7 @@ import androidx.core.net.toUri
 import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_mob.core.network.Fetcher
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.feature.home.components.*
 import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import java.util.Calendar
@@ -32,18 +33,19 @@ fun HomeScreen(
     val context = LocalContext.current
     val accentColor = LocalAccentColor.current
     val tokenManager = remember { TokenManager.getInstance(context) }
+    val effectiveServerUri = ServerHandler.resolveForRequest(serverUri)
 
     var storageInfo by remember { mutableStateOf<StorageInfoResponse?>(null) }
     var isLoadingStorage by remember { mutableStateOf(false) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
     // Fetch storage capacity and volume telemetry
-    LaunchedEffect(serverUri, token, refreshTrigger) {
-        if (serverUri.isNotBlank() && token.isNotBlank()) {
+    LaunchedEffect(effectiveServerUri, token, refreshTrigger) {
+        if (effectiveServerUri.isNotBlank() && token.isNotBlank()) {
             isLoadingStorage = true
             try {
-                val service = Fetcher.getInstance().getService(serverUri)
-                val response = tokenManager.withAuthRetry(serverUri, token) { auth ->
+                val service = Fetcher.getInstance().getService(effectiveServerUri)
+                val response = tokenManager.withAuthRetry(effectiveServerUri, token) { auth ->
                     service.getStorageInfo("Bearer $auth")
                 }
                 if (response.isSuccessful) {

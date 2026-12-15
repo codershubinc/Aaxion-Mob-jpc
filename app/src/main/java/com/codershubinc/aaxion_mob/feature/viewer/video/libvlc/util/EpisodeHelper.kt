@@ -5,6 +5,7 @@ import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
 import com.codershubinc.aaxion_mob.core.media.ParsedMediaInfo
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.Fetcher
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.EpisodeItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -40,17 +41,18 @@ object EpisodeHelper {
      */
     suspend fun fetchDirectoryEpisodes(
         currentFile: FileItem,
-        serverUri: String,
+        serverUri: String = "",
         token: String?,
         cacheDb: VideoMetadataCacheDb
     ): List<EpisodeItem> = withContext(Dispatchers.IO) {
-        if (serverUri.isBlank()) return@withContext emptyList()
+        val effectiveServerUri = ServerHandler.resolveForRequest(serverUri)
+        if (effectiveServerUri.isBlank()) return@withContext emptyList()
 
         val parentDir = getParentDirectory(currentFile.rawPath)
         val authHeader = if (!token.isNullOrBlank()) "Bearer $token" else ""
 
         try {
-            val api = Fetcher.getInstance().getService(serverUri)
+            val api = Fetcher.getInstance().getService(effectiveServerUri)
             val response = api.listFiles(parentDir, authHeader)
             if (!response.isSuccessful) return@withContext emptyList()
 

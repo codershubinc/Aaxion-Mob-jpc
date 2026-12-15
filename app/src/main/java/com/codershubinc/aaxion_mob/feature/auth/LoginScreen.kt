@@ -3,7 +3,10 @@ package com.codershubinc.aaxion_mob.feature.auth
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -37,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.core.data.Auth
+import com.codershubinc.aaxion_mob.core.server.ServerEndpointNormalizer
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionCard
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
@@ -47,37 +52,50 @@ fun LoginScreen(
     serverUri: String,
     onLoginSuccess: () -> Unit
 ) {
+    val context = LocalContext.current
+    val serverHandler = remember { ServerHandler.getInstance(context) }
+    val serverState by serverHandler.state.collectAsState()
     val accentColor = LocalAccentColor.current
-    var customServerUri by remember { mutableStateOf(serverUri) }
+
+    val initialResolved = remember(serverUri, serverState.activeServerUri) {
+        serverUri.ifBlank { serverState.activeServerUri }
+    }
+    var customServerUri by remember { mutableStateOf(initialResolved) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
 
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val configuration = LocalConfiguration.current
     val isTablet = configuration.screenWidthDp >= 600
 
-    LaunchedEffect(serverUri) {
-        if (customServerUri.isBlank() && serverUri.isNotBlank()) {
-            customServerUri = serverUri
+    LaunchedEffect(Unit) {
+        serverHandler.startDiscovery()
+    }
+
+    LaunchedEffect(serverUri, serverState.activeServerUri) {
+        val candidate = serverUri.ifBlank { serverState.activeServerUri }
+        if (customServerUri.isBlank() && candidate.isNotBlank()) {
+            customServerUri = candidate
         }
     }
 
-    val activeServer = if (customServerUri.isNotBlank()) customServerUri else serverUri
+    val activeServer = if (customServerUri.isNotBlank()) customServerUri else initialResolved
 
     fun handleLogin() {
         if (username.isBlank() || password.isBlank()) {
             errorMessage = "Please enter both username and password"
             return
         }
-        if (activeServer.isBlank()) {
-            errorMessage = "No server address provided"
+        val normalizedTarget = ServerEndpointNormalizer.normalizeServerUri(activeServer)
+        if (normalizedTarget.isBlank()) {
+            errorMessage = "No valid server address provided"
             return
         }
+        customServerUri = normalizedTarget
 
         focusManager.clearFocus()
         isLoading = true
@@ -87,12 +105,13 @@ fun LoginScreen(
             val result = Auth().login(
                 username = username.trim(),
                 password = password,
-                serverUri = activeServer,
+                serverUri = normalizedTarget,
                 context = context
             )
 
             isLoading = false
             if (result.success) {
+                serverHandler.onLoginSucceeded(normalizedTarget)
                 onLoginSuccess()
             } else {
                 errorMessage = result.errorMessage ?: "Authentication failed"
@@ -213,6 +232,41 @@ fun LoginScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                val quickDiscovered = remember(serverState.discoveredLanUris, serverState.tunnelUri) {
+                    (serverState.discoveredLanUris + listOfNotNull(serverState.tunnelUri.ifBlank { null })).distinct()
+                }
+                if (quickDiscovered.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(quickDiscovered) { discoveredUri ->
+                            val isSelected = customServerUri.trimEnd('/') == discoveredUri.trimEnd('/')
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (isSelected) accentColor.copy(alpha = 0.18f) else GlassSurfaceLow)
+                                    .border(
+                                        width = 0.8.dp,
+                                        color = if (isSelected) accentColor else AaxionBorder,
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                    .clickable { customServerUri = discoveredUri }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = ServerEndpointNormalizer.extractHost(discoveredUri),
+                                    color = if (isSelected) accentColor else TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(20.dp))
 

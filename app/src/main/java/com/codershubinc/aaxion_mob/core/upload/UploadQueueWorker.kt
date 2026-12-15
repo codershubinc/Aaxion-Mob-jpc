@@ -4,6 +4,7 @@ import android.content.Context
 import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.data.UploadRepository
 import com.codershubinc.aaxion_mob.core.data.UploadStepResult
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -161,13 +162,17 @@ class UploadQueueWorker(
             effectiveToken = activeAccessToken
         }
 
-        val result = performUpload(task, effectiveToken)
+        val liveServerUri = ServerHandler.getServerUri(appContext, fallback = task.serverUri)
+            .ifBlank { task.serverUri }
+        val routedTask = if (liveServerUri != task.serverUri) task.copy(serverUri = liveServerUri) else task
+
+        val result = performUpload(routedTask, effectiveToken)
         if (result is UploadStepResult.Failure && (result.httpCode == 401 || result.httpCode == 403) && !cancelledTaskIds.contains(task.id)) {
             // Attempt token refresh once if unauthorized (HTTP 401 or 403)
-            val refreshed = tokenManager.refreshAccessToken(task.serverUri)
+            val refreshed = tokenManager.refreshAccessToken(routedTask.serverUri)
             if (refreshed) {
                 val newTok = tokenManager.accessTokenState.value ?: effectiveToken
-                performUpload(task, newTok)
+                performUpload(routedTask, newTok)
             }
         }
     }

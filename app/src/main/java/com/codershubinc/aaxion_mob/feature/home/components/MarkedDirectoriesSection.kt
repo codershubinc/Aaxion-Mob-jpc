@@ -1,5 +1,13 @@
 package com.codershubinc.aaxion_mob.feature.home.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +30,7 @@ import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_mob.core.network.Fetcher
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.feature.home.MarkedDirectoryTile
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
 import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
@@ -51,16 +60,18 @@ fun MarkedDirectoriesSection(
     var dirAvailability by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var dirItemCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
 
-    LaunchedEffect(serverUri, token, markedDirs, refreshTrigger, isServerOnline) {
-        if (serverUri.isNotBlank() && token.isNotBlank() && isServerOnline != false) {
+    val effectiveServerUri = ServerHandler.resolveForRequest(serverUri)
+
+    LaunchedEffect(effectiveServerUri, token, markedDirs, refreshTrigger, isServerOnline) {
+        if (effectiveServerUri.isNotBlank() && token.isNotBlank() && isServerOnline != false) {
             withContext(Dispatchers.IO) {
-                val service = Fetcher.getInstance().getService(serverUri)
+                val service = Fetcher.getInstance().getService(effectiveServerUri)
                 val newAvail = mutableMapOf<String, Boolean>()
                 val newCounts = mutableMapOf<String, Int>()
 
                 for ((path, _) in markedDirs) {
                     try {
-                        val response = tokenManager.withAuthRetry(serverUri, token) { auth ->
+                        val response = tokenManager.withAuthRetry(effectiveServerUri, token) { auth ->
                             service.listFiles(path, "Bearer $auth")
                         }
                         if (response.isSuccessful && response.body() != null) {
@@ -82,7 +93,14 @@ fun MarkedDirectoriesSection(
     }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         SectionHeader(
@@ -92,7 +110,15 @@ fun MarkedDirectoriesSection(
             onActionClick = { onNavigateToDrive(null) }
         )
 
-        if (markedDirs.isEmpty()) {
+        AnimatedContent(
+            targetState = markedDirs.size,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(150))
+            },
+            label = "marked_directories_transition"
+        ) { count ->
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (count == 0) {
             InsetGroupedGlassCard(
                 modifier = Modifier.clickable { onNavigateToDrive(null) }
             ) {
@@ -171,6 +197,8 @@ fun MarkedDirectoriesSection(
                     }
                 }
             }
+        }
+        }
         }
     }
 }

@@ -3,12 +3,12 @@ package com.codershubinc.aaxion_mob.core.network
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.codershubinc.aaxion_mob.core.network.ApiResult
 import com.codershubinc.aaxion_mob.core.network.AuthInterceptor
-import com.codershubinc.aaxion_mob.core.network.ConnectionStatus
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.HttpClientFactory
-import com.codershubinc.aaxion_mob.core.network.NetworkManager
 import com.codershubinc.aaxion_mob.core.network.RequestManager
 import com.codershubinc.aaxion_mob.core.network.TokenRefreshAuthenticator
+import com.codershubinc.aaxion_mob.core.network.networkmanager.ConnectionStatus
+import com.codershubinc.aaxion_mob.core.network.networkmanager.NetworkManager
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient

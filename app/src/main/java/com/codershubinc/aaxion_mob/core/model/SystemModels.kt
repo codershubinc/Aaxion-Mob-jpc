@@ -57,3 +57,15 @@ data class ExternalDeviceInfo(
             return fromDevice.ifBlank { "External Drive" }
         }
 }
+
+/**
+ * Response from public `GET /api/v1/system/info` endpoint.
+ */
+data class SystemInfoResponse(
+    @SerializedName("version") val version: String = "",
+    @SerializedName("codename") val codename: String = "",
+    @SerializedName("channel") val channel: String = "",
+    @SerializedName("build_number") val buildNumber: String = "",
+    @SerializedName("os") val os: String = "",
+    @SerializedName("arch") val arch: String = ""
+)

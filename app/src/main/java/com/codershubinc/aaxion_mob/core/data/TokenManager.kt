@@ -5,6 +5,7 @@ import android.util.Log
 import com.codershubinc.aaxion_mob.core.model.TokenGenerateResponse
 
 import com.codershubinc.aaxion_mob.core.network.Fetcher
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import retrofit2.Response
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,14 +70,18 @@ class TokenManager private constructor(private val context: Context) {
         masterToken: String,
         accessToken: String,
         serverUri: String? = null,
-        deviceName: String? = null
+        deviceId: String? = null,
+        deviceName: String? = null,
+        username: String? = null
     ) {
         val now = System.currentTimeMillis()
         dataStore.saveLoginSession(
             masterToken = masterToken,
             accessToken = accessToken,
             serverUri = serverUri,
+            deviceId = deviceId,
             deviceName = deviceName,
+            username = username,
             timestamp = now
         )
         _masterTokenState.value = masterToken
@@ -84,17 +89,24 @@ class TokenManager private constructor(private val context: Context) {
         _lastRefreshTimestamp.value = now
     }
 
-    suspend fun refreshAccessToken(serverUri: String): Boolean = refreshMutex.withLock {
+    suspend fun refreshAccessToken(serverUri: String = ServerHandler.getServerUri(context)): Boolean = refreshMutex.withLock {
         val master = _masterTokenState.value ?: dataStore.masterToken.firstOrNull()
         if (master.isNullOrBlank()) {
             Log.w(TAG, "Cannot refresh access token: Master token is missing.")
             return false
         }
 
+        val resolvedServerUri = ServerHandler.resolveForRequest(serverUri)
+            .ifBlank { ServerHandler.getServerUri(context) }
+        if (resolvedServerUri.isBlank()) {
+            Log.w(TAG, "Cannot refresh access token: Server URI is unavailable.")
+            return false
+        }
+
         _isRefreshing.value = true
         return try {
-            Log.d(TAG, "Requesting new access token from $serverUri using master token...")
-            val apiService = Fetcher.getInstance().getService(serverUri)
+            Log.d(TAG, "Requesting new access token from $resolvedServerUri using master token...")
+            val apiService = Fetcher.getInstance().getService(resolvedServerUri)
             val response = apiService.generateAccessToken(masterBearerToken = "Bearer $master")
 
             if (response.isSuccessful && response.body() != null) {
@@ -186,10 +198,12 @@ class TokenManager private constructor(private val context: Context) {
         fallbackToken: String = "",
         call: suspend (token: String) -> Response<T>
     ): Response<T> {
-        val initialToken = getValidAccessToken(serverUri)?.ifBlank { null } ?: fallbackToken
+        val effectiveUri = ServerHandler.resolveForRequest(serverUri)
+            .ifBlank { ServerHandler.getServerUri(context) }
+        val initialToken = getValidAccessToken(effectiveUri)?.ifBlank { null } ?: fallbackToken
         var response = call(initialToken)
         if (response.code() == 401) {
-            val refreshed = handleUnauthorizedAndRegenerate(serverUri)
+            val refreshed = handleUnauthorizedAndRegenerate(effectiveUri)
             if (!refreshed.isNullOrBlank()) {
                 response = call(refreshed)
             }

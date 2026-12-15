@@ -21,7 +21,9 @@ class DataStoreManager(private val context: Context) {
         val SERVER_IP_KEY = stringPreferencesKey("server_ip")
         val SERVER_PORT_KEY = stringPreferencesKey("server_port")
         val SERVER_URI_KEY = stringPreferencesKey("server_uri")
+        val DEVICE_ID_KEY = stringPreferencesKey("device_id")
         val DEVICE_NAME_KEY = stringPreferencesKey("device_name")
+        val USERNAME_KEY = stringPreferencesKey("username")
         val ACCENT_THEME_KEY = stringPreferencesKey("accent_theme")
         val ICON_PACK_KEY = stringPreferencesKey("icon_pack_theme")
         val PRIORITIZED_SERVER_URIS_KEY = stringPreferencesKey("prioritized_server_uris")
@@ -69,7 +71,9 @@ class DataStoreManager(private val context: Context) {
         masterToken: String,
         accessToken: String,
         serverUri: String? = null,
+        deviceId: String? = null,
         deviceName: String? = null,
+        username: String? = null,
         timestamp: Long = System.currentTimeMillis()
     ) {
         context.dataStore.edit { preferences ->
@@ -79,8 +83,14 @@ class DataStoreManager(private val context: Context) {
             if (!serverUri.isNullOrBlank()) {
                 preferences[SERVER_URI_KEY] = serverUri
             }
+            if (!deviceId.isNullOrBlank()) {
+                preferences[DEVICE_ID_KEY] = deviceId
+            }
             if (!deviceName.isNullOrBlank()) {
                 preferences[DEVICE_NAME_KEY] = deviceName
+            }
+            if (!username.isNullOrBlank()) {
+                preferences[USERNAME_KEY] = username
             }
         }
     }
@@ -107,14 +117,41 @@ class DataStoreManager(private val context: Context) {
     val serverUri: Flow<String?> = context.dataStore.data
         .map { preferences -> preferences[SERVER_URI_KEY] }
 
+    val deviceId: Flow<String?> = context.dataStore.data
+        .map { preferences -> preferences[DEVICE_ID_KEY] }
+
     val deviceName: Flow<String?> = context.dataStore.data
         .map { preferences -> preferences[DEVICE_NAME_KEY] }
+
+    val username: Flow<String?> = context.dataStore.data
+        .map { preferences -> preferences[USERNAME_KEY] }
 
     suspend fun saveServerInfo(ip: String, port: Int) {
         context.dataStore.edit { preferences ->
             preferences[SERVER_IP_KEY] = ip
             preferences[SERVER_PORT_KEY] = port.toString()
             preferences[SERVER_URI_KEY] = "http://$ip:$port"
+        }
+    }
+
+    suspend fun saveLoginServerFallback(uri: String) {
+        val clean = uri.trim().trimEnd('/')
+        if (clean.isBlank()) return
+        context.dataStore.edit { preferences ->
+            if (preferences[SERVER_URI_KEY].isNullOrBlank()) {
+                preferences[SERVER_URI_KEY] = clean
+            }
+        }
+    }
+
+    /**
+     * Persists [uri] unconditionally as the active saved server URI in DataStore.
+     */
+    suspend fun saveActiveServerUri(uri: String) {
+        val clean = uri.trim().trimEnd('/')
+        if (clean.isBlank()) return
+        context.dataStore.edit { preferences ->
+            preferences[SERVER_URI_KEY] = clean
         }
     }
 

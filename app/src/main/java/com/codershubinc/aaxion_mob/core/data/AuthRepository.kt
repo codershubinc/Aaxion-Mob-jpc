@@ -7,6 +7,7 @@ data class AuthResult(
     val success: Boolean,
     val masterToken: String? = null,
     val accessToken: String? = null,
+    val deviceId: String? = null,
     val deviceName: String? = null,
     val errorMessage: String? = null
 )
@@ -28,6 +29,7 @@ class AuthRepository {
                 val body = response.body()
                 val masterToken = body?.masterToken
                 val accessToken = body?.accessToken
+                val deviceId = body?.deviceInfo?.id
                 val deviceName = body?.deviceInfo?.name
 
                 if (!masterToken.isNullOrBlank() && !accessToken.isNullOrBlank()) {
@@ -36,13 +38,16 @@ class AuthRepository {
                             masterToken = masterToken,
                             accessToken = accessToken,
                             serverUri = serverUri,
-                            deviceName = deviceName
+                            deviceId = deviceId,
+                            deviceName = deviceName,
+                            username = username.trim()
                         )
                     }
                     AuthResult(
                         success = true,
                         masterToken = masterToken,
                         accessToken = accessToken,
+                        deviceId = deviceId,
                         deviceName = deviceName
                     )
                 } else if (!masterToken.isNullOrBlank()) {
@@ -52,13 +57,16 @@ class AuthRepository {
                             masterToken = masterToken,
                             accessToken = masterToken,
                             serverUri = serverUri,
-                            deviceName = deviceName
+                            deviceId = deviceId,
+                            deviceName = deviceName,
+                            username = username.trim()
                         )
                     }
                     AuthResult(
                         success = true,
                         masterToken = masterToken,
                         accessToken = masterToken,
+                        deviceId = deviceId,
                         deviceName = deviceName
                     )
                 } else {

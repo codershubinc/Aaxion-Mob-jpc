@@ -38,6 +38,12 @@ internal class GlobalAudioEngine(private val appContext: Context) {
     @Volatile
     var pauseBeforePrepared: Boolean = false
 
+    @Volatile
+    private var desiredSpeed: Float = 1.0f
+
+    @Volatile
+    private var onSeekCompletedCallback: (() -> Unit)? = null
+
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS,
@@ -130,7 +136,7 @@ internal class GlobalAudioEngine(private val appContext: Context) {
                     .getOrDefault(0L)
                 val specLabel = extractPreparedAudioSpec(preparedPlayer, file, durationMs)
                 runCatching { preparedPlayer.isLooping = isLooping }
-                applySpeedSafely(preparedPlayer, playbackSpeed)
+                desiredSpeed = playbackSpeed
 
                 if (initialSeekMs > 0L && (durationMs <= 0L || initialSeekMs < durationMs)) {
                     runCatching { preparedPlayer.seekTo(initialSeekMs.toInt()) }
@@ -140,8 +146,18 @@ internal class GlobalAudioEngine(private val appContext: Context) {
                 if (shouldAutoStart) {
                     requestAudioFocus()
                     runCatching { preparedPlayer.start() }
+                    // Apply playbackParams only when active so Android MediaPlayer doesn't auto-start while paused
+                    if (desiredSpeed != 1.0f) {
+                        applySpeedSafely(preparedPlayer, desiredSpeed)
+                    }
                 }
                 onPrepared(durationMs, specLabel, shouldAutoStart)
+            }
+
+            mp.setOnSeekCompleteListener { seekPlayer ->
+                if (generation.get() == sessionToken && seekPlayer === globalPlayer) {
+                    onSeekCompletedCallback?.invoke()
+                }
             }
 
             mp.setOnCompletionListener { completedPlayer ->
@@ -165,6 +181,10 @@ internal class GlobalAudioEngine(private val appContext: Context) {
         }
     }
 
+    fun registerSeekCompleteCallback(callback: () -> Unit) {
+        onSeekCompletedCallback = callback
+    }
+
     fun start(): Boolean {
         return synchronized(lock) {
             val mp = globalPlayer ?: return@synchronized false
@@ -173,6 +193,9 @@ internal class GlobalAudioEngine(private val appContext: Context) {
             runCatching {
                 if (!mp.isPlaying) {
                     mp.start()
+                }
+                if (desiredSpeed != 1.0f) {
+                    applySpeedSafely(mp, desiredSpeed)
                 }
                 true
             }.getOrDefault(false)
@@ -208,8 +231,13 @@ internal class GlobalAudioEngine(private val appContext: Context) {
     }
 
     fun setSpeed(speed: Float) {
+        desiredSpeed = speed
         synchronized(lock) {
-            globalPlayer?.let { applySpeedSafely(it, speed) }
+            val mp = globalPlayer ?: return@synchronized
+            // Calling setPlaybackParams when paused resumes playback on Android MediaPlayer; defer until start()
+            if (runCatching { mp.isPlaying }.getOrDefault(false)) {
+                applySpeedSafely(mp, speed)
+            }
         }
     }
 
@@ -267,6 +295,7 @@ internal class GlobalAudioEngine(private val appContext: Context) {
 
     private fun safeStopAndReset(mp: MediaPlayer): Boolean {
         runCatching { mp.setOnPreparedListener(null) }
+        runCatching { mp.setOnSeekCompleteListener(null) }
         runCatching { mp.setOnCompletionListener(null) }
         runCatching { mp.setOnErrorListener(null) }
         runCatching {

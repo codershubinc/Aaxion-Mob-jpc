@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.codershubinc.aaxion_mob.core.media.globalmedia.MusicSubtitlesUiState
 import com.codershubinc.aaxion_mob.core.model.ParsedEditorialTitle
 import com.codershubinc.aaxion_mob.feature.music.ArtworkPaletteColors
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
@@ -54,8 +55,14 @@ internal fun TabletImmersiveStage(
     onPaletteExtracted: (ArtworkPaletteColors) -> Unit,
     queueItems: List<MusicQueueEntry>,
     showLandscapeQueue: Boolean,
+    showLyrics: Boolean,
     onToggleLandscapeQueue: () -> Unit,
+    onToggleLyrics: () -> Unit,
     onOpenLandscapeQueue: () -> Unit,
+    subsState: MusicSubtitlesUiState,
+    onRetrySubtitles: () -> Unit,
+    onForceRefreshSubtitles: () -> Unit,
+    onTryAutoCaptions: () -> Unit,
     queueSearchQuery: String,
     onQueueSearchQueryChange: (String) -> Unit,
     offlinePaths: Set<String>,
@@ -72,6 +79,7 @@ internal fun TabletImmersiveStage(
     onClose: () -> Unit,
     onOpenExternal: () -> Unit
 ) {
+    // Never shrink artwork when lyrics are active — preserve full hero art scale
     val heroArtTarget = if (showLandscapeQueue) {
         minOf(stageMaxHeight * 0.44f, 240.dp).coerceAtLeast(175.dp)
     } else {
@@ -127,6 +135,8 @@ internal fun TabletImmersiveStage(
                 playbackSpeed = meta.playbackSpeed,
                 queueCount = queueItems.size,
                 isQueueOpen = showLandscapeQueue,
+                isLyricsOpen = showLyrics,
+                subsState = subsState,
                 primaryAccent = palette.primary,
                 canToggleOffline = meta.musicTrackId != null,
                 isOfflineCached = isOfflineCached,
@@ -134,6 +144,9 @@ internal fun TabletImmersiveStage(
                 onToggleOffline = { manager.toggleCurrentTrackOffline() },
                 onCycleSpeed = { manager.cyclePlaybackSpeed() },
                 onToggleQueue = onToggleLandscapeQueue,
+                onToggleLyrics = onToggleLyrics,
+                onTryAutoCaptions = onTryAutoCaptions,
+                onForceRefreshSubtitles = onForceRefreshSubtitles,
                 onOpenQueueSearch = onOpenLandscapeQueue,
                 onOpenExternal = onOpenExternal,
                 onCollapse = onCollapse,
@@ -144,14 +157,14 @@ internal fun TabletImmersiveStage(
                 PlaybackErrorBanner(message = error)
             }
 
-            // Centered Hero Row (re-centers smoothly as the right queue panel opens/closes)
+            // Centered Hero Row + Fixed-Position Apple Music 3-line pure text lyrics below without shifting hero
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
+                    .weight(1f)
             ) {
                 Row(
+                    modifier = Modifier.align(Alignment.Center),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(heroGap, Alignment.CenterHorizontally)
                 ) {
@@ -174,12 +187,28 @@ internal fun TabletImmersiveStage(
                     EditorialTrackTypographyStack(
                         editorial = editorial,
                         primaryAccent = palette.primary,
-                        durationMs = meta.durationMs,
-                        manager = manager,
                         isCentered = false,
                         modifier = Modifier
                             .widthIn(min = 200.dp, max = 380.dp)
                             .weight(1f, fill = false)
+                    )
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showLyrics,
+                    enter = fadeIn(animationSpec = tween(240)),
+                    exit = fadeOut(animationSpec = tween(180)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .widthIn(max = 640.dp)
+                        .padding(bottom = 4.dp)
+                ) {
+                    ImmersiveInlineLyricsStrip(
+                        subsState = subsState,
+                        manager = manager,
+                        isCentered = true,
+                        onRetry = onRetrySubtitles,
+                        onTryAutoCaptions = onTryAutoCaptions
                     )
                 }
             }

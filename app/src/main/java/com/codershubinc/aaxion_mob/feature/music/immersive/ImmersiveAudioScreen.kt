@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.codershubinc.aaxion_mob.core.media.globalmedia.MusicSubtitlesRepository
 import com.codershubinc.aaxion_mob.core.model.parseEditorialMusicTitle
 import com.codershubinc.aaxion_mob.feature.music.ArtworkColorExtractor
 import com.codershubinc.aaxion_mob.feature.music.ArtworkPaletteColors
@@ -47,6 +49,7 @@ import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.AccentViolet
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * Full-screen AaxionDesk-styled Immersive Audio stage adapting seamlessly between
@@ -69,6 +72,8 @@ fun ImmersiveAudioScreen(
                 artist = s.displayArtist,
                 album = s.displayAlbum,
                 rawPath = s.currentFile?.rawPath.orEmpty(),
+                subsPath = s.subsPath,
+                ytUri = s.ytUri,
                 artworkUrl = s.artworkUrl,
                 isPlaying = s.isPlaying,
                 isBuffering = s.isBuffering,
@@ -85,8 +90,11 @@ fun ImmersiveAudioScreen(
     }.collectAsState(initial = ImmersiveAudioMeta())
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val offlineCacheManager = remember(context) { MusicOfflineCacheManager.getInstance(context) }
     val playlistRepository = remember(context) { MusicPlaylistRepository.getInstance(context) }
+    val subtitlesRepository = remember { MusicSubtitlesRepository.getInstance() }
+    val subsState by subtitlesRepository.uiState.collectAsState()
 
     val queueItems by manager.queueItems.collectAsState()
     val offlineRecords by offlineCacheManager.offlineRecords.collectAsState()
@@ -115,6 +123,7 @@ fun ImmersiveAudioScreen(
 
     var queueSearchQuery by rememberSaveable { mutableStateOf("") }
     var showLandscapeQueue by rememberSaveable { mutableStateOf(true) }
+    var showLyrics by rememberSaveable { mutableStateOf(true) }
     var showPortraitQueueSheet by rememberSaveable { mutableStateOf(false) }
 
     val density = LocalDensity.current
@@ -183,6 +192,23 @@ fun ImmersiveAudioScreen(
         label = "aura_center_shift"
     )
 
+    val triggerSubtitlesFetch: (Boolean, Boolean) -> Unit = { tryAuto, force ->
+        scope.launch {
+            subtitlesRepository.loadSubtitles(
+                context = context,
+                trackId = meta.musicTrackId,
+                subsPath = meta.subsPath,
+                ytUri = meta.ytUri,
+                rawPath = meta.rawPath,
+                tryAutoCaptions = tryAuto,
+                forceRefresh = force,
+                onSubsPathResolved = { resolvedId, resolvedPath ->
+                    manager.updateTrackSubsPath(resolvedId, resolvedPath)
+                }
+            )
+        }
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -236,6 +262,23 @@ fun ImmersiveAudioScreen(
         val stageMaxHeight = maxHeight
         val isTabletLandscape = stageMaxWidth >= 600.dp && stageMaxWidth > stageMaxHeight
 
+        LaunchedEffect(showLyrics, meta.musicTrackId, meta.rawPath, meta.ytUri) {
+            if (showLyrics) {
+                subtitlesRepository.loadSubtitles(
+                    context = context,
+                    trackId = meta.musicTrackId,
+                    subsPath = meta.subsPath,
+                    ytUri = meta.ytUri,
+                    rawPath = meta.rawPath,
+                    tryAutoCaptions = false,
+                    forceRefresh = false,
+                    onSubsPathResolved = { resolvedId, resolvedPath ->
+                        manager.updateTrackSubsPath(resolvedId, resolvedPath)
+                    }
+                )
+            }
+        }
+
         val handleDragDelta: (Float) -> Unit = { dragAmount ->
             if (dragAmount > 0f || dismissDragOffsetY > 0f) {
                 dismissDragOffsetY = (dismissDragOffsetY + dragAmount).coerceAtLeast(0f)
@@ -262,8 +305,14 @@ fun ImmersiveAudioScreen(
                 onPaletteExtracted = { extracted -> palette = extracted },
                 queueItems = queueItems,
                 showLandscapeQueue = showLandscapeQueue,
+                showLyrics = showLyrics,
                 onToggleLandscapeQueue = { showLandscapeQueue = !showLandscapeQueue },
+                onToggleLyrics = { showLyrics = !showLyrics },
                 onOpenLandscapeQueue = { showLandscapeQueue = true },
+                subsState = subsState,
+                onRetrySubtitles = { triggerSubtitlesFetch(false, true) },
+                onForceRefreshSubtitles = { triggerSubtitlesFetch(false, true) },
+                onTryAutoCaptions = { triggerSubtitlesFetch(true, false) },
                 queueSearchQuery = queueSearchQuery,
                 onQueueSearchQueryChange = { queueSearchQuery = it },
                 offlinePaths = offlineRecords.keys,
@@ -289,6 +338,12 @@ fun ImmersiveAudioScreen(
                 palette = palette,
                 onPaletteExtracted = { extracted -> palette = extracted },
                 queueItems = queueItems,
+                showPortraitLyrics = showLyrics,
+                onTogglePortraitLyrics = { showLyrics = !showLyrics },
+                subsState = subsState,
+                onRetrySubtitles = { triggerSubtitlesFetch(false, true) },
+                onForceRefreshSubtitles = { triggerSubtitlesFetch(false, true) },
+                onTryAutoCaptions = { triggerSubtitlesFetch(true, false) },
                 showPortraitQueueSheet = showPortraitQueueSheet,
                 onSetPortraitQueueSheet = { showPortraitQueueSheet = it },
                 queueSearchQuery = queueSearchQuery,

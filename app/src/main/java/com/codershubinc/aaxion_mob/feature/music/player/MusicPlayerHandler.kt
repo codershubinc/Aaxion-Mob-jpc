@@ -15,6 +15,7 @@ import com.codershubinc.aaxion_mob.core.model.formatAudioSpecLabel
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,6 +47,10 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
     private var activeSiblingFiles: List<FileItem>? = null
     private var activeQueueLabel: String = "Music Queue"
     private var lastQueueProgressSyncAt: Long = 0L
+    @Volatile
+    private var seekGuardUntilElapsedMs: Long = 0L
+    @Volatile
+    private var seekGuardTargetMs: Long = -1L
 
     private val _state = MutableStateFlow(MusicPlayerState())
     val state: StateFlow<MusicPlayerState> = _state.asStateFlow()
@@ -58,6 +63,10 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
             onPause = { pause() },
             onResume = { play() }
         )
+        engine.registerSeekCompleteCallback {
+            seekGuardUntilElapsedMs = 0L
+            seekGuardTargetMs = -1L
+        }
     }
 
     companion object {
@@ -95,7 +104,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         initialPositionMs: Long = 0L
     ) {
         if (tracks.isEmpty()) return
-        activeBaseUrl = baseUrl
+        val effectiveBase = ServerHandler.getServerUri(appContext, fallback = baseUrl)
+        activeBaseUrl = effectiveBase
         activeToken = token
         activeSiblingFiles = null
         activeQueueLabel = queueLabel
@@ -113,7 +123,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         }
         saveFullQueueSession(positionMs = initialPositionMs)
         queueController.currentMusicTrack()?.let { target ->
-            loadMusicTrack(target, baseUrl, token, initialSeekMs = initialPositionMs)
+            loadMusicTrack(target, effectiveBase, token, initialSeekMs = initialPositionMs)
         }
     }
 
@@ -128,7 +138,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         initialPositionMs: Long = 0L
     ) {
         if (files.isEmpty()) return
-        activeBaseUrl = baseUrl
+        val effectiveBase = ServerHandler.getServerUri(appContext, fallback = baseUrl)
+        activeBaseUrl = effectiveBase
         activeToken = token
         activeSiblingFiles = siblingFiles
         activeQueueLabel = queueLabel
@@ -148,9 +159,9 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         queueController.currentFileItem()?.let { target ->
             loadAudioFileInternal(
                 file = target,
-                streamUrl = target.buildStreamUrl(baseUrl, token),
+                streamUrl = target.buildStreamUrl(effectiveBase, token),
                 token = token,
-                baseUrl = baseUrl,
+                baseUrl = effectiveBase,
                 siblingFiles = siblingFiles,
                 initialSeekMs = initialPositionMs
             )
@@ -168,7 +179,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         displayArtist: String? = null,
         displayAlbum: String? = null
     ) {
-        val resolvedBase = baseUrl ?: extractBaseUrl(streamUrl)
+        val resolvedBase = ServerHandler.getServerUri(appContext, fallback = baseUrl ?: extractBaseUrl(streamUrl))
         val resolvedTkn = token ?: extractToken(streamUrl)
         activeBaseUrl = resolvedBase
         activeToken = resolvedTkn
@@ -275,16 +286,18 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         if (!queueController.selectIndex(index)) return
         _state.update { it.copy(queueIndex = index) }
         saveFullQueueSession(positionMs = 0L)
+        val liveBase = ServerHandler.getServerUri(appContext, fallback = activeBaseUrl)
+        activeBaseUrl = liveBase
         when (val item = queueController.itemAt(index)) {
             is ActiveAudioItem.LibraryTrack -> {
-                loadMusicTrack(item.track, activeBaseUrl, activeToken)
+                loadMusicTrack(item.track, liveBase, activeToken)
             }
             is ActiveAudioItem.DriveAudioFile -> {
                 loadAudioFileInternal(
                     file = item.file,
-                    streamUrl = item.file.buildStreamUrl(activeBaseUrl, activeToken),
+                    streamUrl = item.file.buildStreamUrl(liveBase, activeToken),
                     token = activeToken,
-                    baseUrl = activeBaseUrl,
+                    baseUrl = liveBase,
                     siblingFiles = activeSiblingFiles
                 )
             }
@@ -505,6 +518,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
 
     fun seekTo(positionMs: Long) {
         val clamped = engine.seekTo(positionMs, _state.value.durationMs)
+        seekGuardTargetMs = clamped
+        seekGuardUntilElapsedMs = android.os.SystemClock.elapsedRealtime() + 800L
         _state.update { it.copy(currentPositionMs = clamped) }
         persistQueueProgressNow(force = true)
         publishMediaSession()
@@ -598,6 +613,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
             displayArtist = track.displayArtist,
             displayAlbum = track.album,
             musicTrackId = track.id,
+            subsPath = track.subsPath,
+            ytUri = track.ytUri,
             initialSeekMs = initialSeekMs
         )
     }
@@ -613,6 +630,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         displayArtist: String? = null,
         displayAlbum: String? = null,
         musicTrackId: Long? = null,
+        subsPath: String = "",
+        ytUri: String = "",
         initialSeekMs: Long = 0L
     ) {
         // Cancel any previous load & synchronously reset global MediaPlayer so only 1 stream can prepare/play
@@ -622,7 +641,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         pauseCompetingVideoPlayers()
 
         playJob = scope.launch {
-            val effectiveBase = baseUrl ?: extractBaseUrl(streamUrl)
+            val effectiveBase = ServerHandler.getServerUri(appContext, fallback = baseUrl ?: extractBaseUrl(streamUrl))
+            val effectiveStreamUrl = ServerHandler.rewriteUrlToActive(streamUrl, effectiveBase)
             val effectiveToken = token ?: extractToken(streamUrl)
 
             val omdb = OmdbMetadataCacheDb.getInstance(appContext).get(file.rawPath)
@@ -665,6 +685,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                     displayArtist = cleanArtist,
                     displayAlbum = cleanAlbum,
                     musicTrackId = musicTrackId,
+                    subsPath = subsPath,
+                    ytUri = ytUri,
                     audioSpecLabel = initialSpec
                 )
             }
@@ -716,7 +738,9 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                         } else if (!_state.value.isLooping) {
                             stopProgressTracker()
                             _state.update { it.copy(isPlaying = false, currentPositionMs = it.durationMs) }
+                            persistQueueProgressNow(force = true)
                             publishMediaSession()
+                            MusicPlaybackService.detachOnPause(appContext)
                         }
                     },
                     onError = { what, extra ->
@@ -752,17 +776,32 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
             while (isActive) {
                 val posDur = engine.currentPositionAndDuration()
                 if (posDur != null) {
-                    _state.update {
-                        it.copy(
-                            currentPositionMs = posDur.first,
-                            durationMs = posDur.second,
-                            isPlaying = true
-                        )
+                    val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                    val guardTarget = seekGuardTargetMs
+                    val waitingOnAsyncSeek = guardTarget >= 0L &&
+                        nowElapsed < seekGuardUntilElapsedMs &&
+                        kotlin.math.abs(posDur.first - guardTarget) > 1200L
+                    if (!waitingOnAsyncSeek) {
+                        seekGuardTargetMs = -1L
+                        _state.update {
+                            it.copy(
+                                currentPositionMs = posDur.first,
+                                durationMs = posDur.second,
+                                isPlaying = true
+                            )
+                        }
+                        persistQueueProgressNow(force = false)
                     }
-                    persistQueueProgressNow(force = false)
                 }
                 delay(250L)
             }
+        }
+    }
+
+    fun updateTrackSubsPath(trackId: Long, subsPath: String) {
+        if (subsPath.isBlank()) return
+        _state.update { cur ->
+            if (cur.musicTrackId == trackId) cur.copy(subsPath = subsPath) else cur
         }
     }
 

@@ -2,6 +2,7 @@ package com.codershubinc.aaxion_mob.feature.music.immersive
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.codershubinc.aaxion_mob.core.media.globalmedia.MusicSubtitlesUiState
 import com.codershubinc.aaxion_mob.core.model.ParsedEditorialTitle
 import com.codershubinc.aaxion_mob.feature.music.ArtworkPaletteColors
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
@@ -57,6 +60,12 @@ internal fun PortraitImmersiveStage(
     palette: ArtworkPaletteColors,
     onPaletteExtracted: (ArtworkPaletteColors) -> Unit,
     queueItems: List<MusicQueueEntry>,
+    showPortraitLyrics: Boolean,
+    onTogglePortraitLyrics: () -> Unit,
+    subsState: MusicSubtitlesUiState,
+    onRetrySubtitles: () -> Unit,
+    onForceRefreshSubtitles: () -> Unit,
+    onTryAutoCaptions: () -> Unit,
     showPortraitQueueSheet: Boolean,
     onSetPortraitQueueSheet: (Boolean) -> Unit,
     queueSearchQuery: String,
@@ -114,12 +123,17 @@ internal fun PortraitImmersiveStage(
             PortraitImmersiveTopBar(
                 playbackSpeed = meta.playbackSpeed,
                 queueCount = queueItems.size,
+                isLyricsOpen = showPortraitLyrics,
+                subsState = subsState,
                 primaryAccent = palette.primary,
                 canToggleOffline = meta.musicTrackId != null,
                 isOfflineCached = isOfflineCached,
                 downloadProgress = downloadProgress,
                 onToggleOffline = { manager.toggleCurrentTrackOffline() },
                 onCycleSpeed = { manager.cyclePlaybackSpeed() },
+                onToggleLyrics = onTogglePortraitLyrics,
+                onTryAutoCaptions = onTryAutoCaptions,
+                onForceRefreshSubtitles = onForceRefreshSubtitles,
                 onOpenQueue = { onSetPortraitQueueSheet(true) },
                 onOpenExternal = onOpenExternal,
                 onCollapse = onCollapse,
@@ -143,7 +157,7 @@ internal fun PortraitImmersiveStage(
             )
 
             if (meta.audioSpecLabel.isNotBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(CornerRadiusSmall))
@@ -162,18 +176,38 @@ internal fun PortraitImmersiveStage(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             EditorialTrackTypographyStack(
                 editorial = editorial,
                 primaryAccent = palette.primary,
-                durationMs = meta.durationMs,
-                manager = manager,
                 isCentered = true,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            // Fixed-height slot below artwork & meta so toggling or updating lyrics never pushes surrounding UI
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(86.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showPortraitLyrics,
+                    enter = fadeIn(animationSpec = tween(240)),
+                    exit = fadeOut(animationSpec = tween(180))
+                ) {
+                    ImmersiveInlineLyricsStrip(
+                        subsState = subsState,
+                        manager = manager,
+                        isCentered = true,
+                        onRetry = onRetrySubtitles,
+                        onTryAutoCaptions = onTryAutoCaptions
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             DragSafeWaveformScrubber(
                 seedKey = "${meta.rawPath}_${meta.title}",
@@ -200,7 +234,16 @@ internal fun PortraitImmersiveStage(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            DeviceVolumeControl(
+                primaryAccent = palette.primary,
+                modifier = Modifier
+                    .widthIn(max = 280.dp)
+                    .fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
         }
 
         if (showPortraitQueueSheet) {

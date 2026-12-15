@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,17 +47,12 @@ import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.core.model.ParsedEditorialTitle
 import com.codershubinc.aaxion_mob.feature.music.ArtworkColorExtractor
 import com.codershubinc.aaxion_mob.feature.music.ArtworkPaletteColors
-import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
-import com.codershubinc.aaxion_mob.ui.designsystem.formatTimeMs
 import com.codershubinc.aaxion_mob.ui.theme.AaxionBg
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 import com.codershubinc.aaxion_mob.ui.theme.MusicSpotlightDark
 import com.codershubinc.aaxion_mob.ui.theme.MusicTextMuted
-import com.codershubinc.aaxion_mob.ui.theme.MusicTextSecondary
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 /**
  * Rounded-square bounded artwork paired with a peeking grooved vinyl disc and orbital ring.
@@ -233,14 +226,12 @@ internal fun VerticalTechnicalSpecRail(
 }
 
 /**
- * Editorial title, artist/tag accent subtitle, secondary album line, and tabular timestamp.
+ * Editorial title, artist/tag accent subtitle, and secondary album line.
  */
 @Composable
 internal fun EditorialTrackTypographyStack(
     editorial: ParsedEditorialTitle,
     primaryAccent: Color,
-    durationMs: Long,
-    manager: MusicPlayerHandler,
     isCentered: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -284,33 +275,5 @@ internal fun EditorialTrackTypographyStack(
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign
         )
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        LeafTimestampCounter(
-            manager = manager,
-            durationMs = durationMs
-        )
     }
-}
-
-/**
- * Leaf composable collecting position ticks so surrounding UI stays un-recomposed.
- */
-@Composable
-private fun LeafTimestampCounter(
-    manager: MusicPlayerHandler,
-    durationMs: Long
-) {
-    val positionMs by remember(manager) {
-        manager.state.map { it.currentPositionMs }.distinctUntilChanged()
-    }.collectAsState(initial = 0L)
-
-    Text(
-        text = "${formatTimeMs(positionMs)} / ${formatTimeMs(durationMs)}",
-        color = MusicTextSecondary,
-        fontSize = 12.sp,
-        fontFamily = JetBrainsMono,
-        style = TextStyle(fontFeatureSettings = "tnum")
-    )
 }

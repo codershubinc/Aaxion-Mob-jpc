@@ -62,6 +62,14 @@ class MediaNotificationHandler(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val prevIntent = Intent(MediaSessionConstants.ACTION_PREVIOUS).setPackage(context.packageName)
+        val prevPending = PendingIntent.getBroadcast(
+            context,
+            5,
+            prevIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val rewIntent = Intent(MediaSessionConstants.ACTION_REWIND).setPackage(context.packageName)
         val rewPending = PendingIntent.getBroadcast(
             context,
@@ -83,6 +91,14 @@ class MediaNotificationHandler(
             context,
             3,
             fwdIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val nextIntent = Intent(MediaSessionConstants.ACTION_NEXT).setPackage(context.packageName)
+        val nextPending = PendingIntent.getBroadcast(
+            context,
+            6,
+            nextIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -111,9 +127,9 @@ class MediaNotificationHandler(
             .setOngoing(isPlaying)
             .addAction(
                 Notification.Action.Builder(
-                    Icon.createWithResource(context, android.R.drawable.ic_media_rew),
-                    "-10s",
-                    rewPending
+                    Icon.createWithResource(context, android.R.drawable.ic_media_previous),
+                    "Previous",
+                    prevPending
                 ).build()
             )
             .addAction(
@@ -128,16 +144,23 @@ class MediaNotificationHandler(
             )
             .addAction(
                 Notification.Action.Builder(
-                    Icon.createWithResource(context, android.R.drawable.ic_media_ff),
-                    "+10s",
-                    fwdPending
+                    Icon.createWithResource(context, android.R.drawable.ic_media_next),
+                    "Next",
+                    nextPending
                 ).build()
             )
             .addAction(
                 Notification.Action.Builder(
-                    Icon.createWithResource(context, android.R.drawable.ic_menu_close_clear_cancel),
-                    "Close",
-                    stopPending
+                    Icon.createWithResource(context, android.R.drawable.ic_media_rew),
+                    "-10s",
+                    rewPending
+                ).build()
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(context, android.R.drawable.ic_media_ff),
+                    "+10s",
+                    fwdPending
                 ).build()
             )
             .setStyle(

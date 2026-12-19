@@ -1,11 +1,15 @@
 package com.codershubinc.aaxion_mob.core.media.mediasession
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.SystemClock
+import com.codershubinc.aaxion_mob.MainActivity
 import com.codershubinc.aaxion_mob.core.media.MediaPlaybackState
 import kotlinx.coroutines.*
 
@@ -25,10 +29,24 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
     private var lastTitle: String = ""
     private var lastSubtitle: String = ""
     private var lastAlbum: String = ""
+    private var lastPositionMs: Long = 0L
     private var lastDuration: Long = 0L
+    private var lastIsPlaying: Boolean = false
+    private var lastSpeed: Float = 1.0f
+    private var lastStateTimestampElapsedMs: Long = 0L
 
     val mediaSession: MediaSession = MediaSession(appContext, "AaxionMediaSession").apply {
         setCallback(MediaSessionCallbackHandler(appContext) { clear() })
+        val launchIntent = Intent(appContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val sessionActivity = PendingIntent.getActivity(
+            appContext,
+            10,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        setSessionActivity(sessionActivity)
         isActive = false
     }
 
@@ -70,7 +88,9 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
         durationMs: Long,
         artworkUrl: String?,
         isPlaying: Boolean,
-        speed: Float = 1.0f
+        speed: Float = 1.0f,
+        canSkipPrevious: Boolean = true,
+        canSkipNext: Boolean = true
     ) {
         if (!mediaSession.isActive) {
             mediaSession.isActive = true
@@ -79,40 +99,61 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
         lastTitle = title
         lastSubtitle = subtitle
         lastAlbum = album
+        lastPositionMs = positionMs
         lastDuration = durationMs
+        lastIsPlaying = isPlaying
+        lastSpeed = speed
+        lastStateTimestampElapsedMs = SystemClock.elapsedRealtime()
 
-        // 1. Update PlaybackState for lockscreen & bluetooth controllers
-        val actions = PlaybackState.ACTION_PLAY or
+        // 1. Update PlaybackState for Android 13+ SystemUI, lockscreen & Bluetooth controllers
+        var actions = PlaybackState.ACTION_PLAY or
             PlaybackState.ACTION_PAUSE or
             PlaybackState.ACTION_PLAY_PAUSE or
             PlaybackState.ACTION_FAST_FORWARD or
             PlaybackState.ACTION_REWIND or
             PlaybackState.ACTION_SEEK_TO or
             PlaybackState.ACTION_STOP
+        if (canSkipPrevious) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+        if (canSkipNext) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
+
+        val rewAction = PlaybackState.CustomAction.Builder(
+            MediaSessionConstants.ACTION_REWIND,
+            "-10s",
+            android.R.drawable.ic_media_rew
+        ).build()
+        val fwdAction = PlaybackState.CustomAction.Builder(
+            MediaSessionConstants.ACTION_FORWARD,
+            "+10s",
+            android.R.drawable.ic_media_ff
+        ).build()
 
         val pState = PlaybackState.Builder()
             .setActions(actions)
+            .addCustomAction(rewAction)
+            .addCustomAction(fwdAction)
             .setState(
                 if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                 positionMs,
-                speed
+                if (isPlaying) speed else 0f,
+                lastStateTimestampElapsedMs
             )
             .build()
         mediaSession.setPlaybackState(pState)
 
-        // 2. Artwork loading with disk cache support
+        // 2. Artwork loading with disk cache support; reads latest live state when decode finishes
         if (artworkUrl != currentArtworkUrl) {
             currentArtworkUrl = artworkUrl
             artworkJob?.cancel()
             currentArtworkBitmap = null
 
             if (!artworkUrl.isNullOrBlank()) {
+                val requestedUrl = artworkUrl
                 artworkJob = scope.launch {
-                    val bmp = artworkLoader.loadArtworkBitmap(artworkUrl)
-                    if (isActive && bmp != null) {
+                    val bmp = artworkLoader.loadArtworkBitmap(requestedUrl)
+                    if (isActive && bmp != null && requestedUrl == currentArtworkUrl && mediaSession.isActive) {
                         currentArtworkBitmap = bmp
-                        pushMetadata(title, subtitle, album, durationMs, bmp)
-                        notificationHandler.postNotification(title, subtitle, isPlaying, bmp)
+                        pushMetadata(lastTitle, lastSubtitle, lastAlbum, lastDuration, bmp)
+                        notificationHandler.postNotification(lastTitle, lastSubtitle, lastIsPlaying, bmp)
                     }
                 }
             }
@@ -146,17 +187,21 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
     }
 
     /**
-     * Returns a playback notification built with the active session metadata and artwork.
+     * Returns a playback notification built with the latest live session metadata and artwork,
+     * falling back to supplied defaults when called before the session has populated.
      */
     fun buildPlaybackNotification(
         title: String,
         subtitle: String,
         isPlaying: Boolean
     ): Notification {
+        val activeTitle = if (mediaSession.isActive && lastTitle.isNotBlank()) lastTitle else title
+        val activeSubtitle = if (mediaSession.isActive && lastSubtitle.isNotBlank()) lastSubtitle else subtitle
+        val activePlaying = if (mediaSession.isActive) lastIsPlaying else isPlaying
         return notificationHandler.buildNotification(
-            title = title,
-            subtitle = subtitle,
-            isPlaying = isPlaying,
+            title = activeTitle,
+            subtitle = activeSubtitle,
+            isPlaying = activePlaying,
             artworkBitmap = currentArtworkBitmap
         )
     }
@@ -168,6 +213,12 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
         artworkJob?.cancel()
         currentArtworkUrl = null
         currentArtworkBitmap = null
+        lastTitle = ""
+        lastSubtitle = ""
+        lastAlbum = ""
+        lastPositionMs = 0L
+        lastDuration = 0L
+        lastIsPlaying = false
         notificationHandler.cancelNotification()
         try {
             if (mediaSession.isActive) {

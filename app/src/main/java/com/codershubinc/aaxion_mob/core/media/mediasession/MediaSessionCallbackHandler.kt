@@ -2,6 +2,7 @@ package com.codershubinc.aaxion_mob.core.media.mediasession
 
 import android.content.Context
 import android.media.session.MediaSession
+import android.os.Bundle
 import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
@@ -45,7 +46,10 @@ class MediaSessionCallbackHandler(
             vlcSession != null && vlcSession.isVisible -> vlc.seekRelative(10000L)
             isMusicActive() -> {
                 val handler = musicHandler()
-                if (handler.hasNextTrack()) handler.playNext() else handler.seekRelative(10000L)
+                when {
+                    handler.hasNextTrack() -> handler.playNext()
+                    else -> handler.seekRelative(10000L)
+                }
             }
             else -> {
                 val mgr = MediaPlayerManager.getInstance(context)
@@ -61,7 +65,11 @@ class MediaSessionCallbackHandler(
             vlcSession != null && vlcSession.isVisible -> vlc.seekRelative(-10000L)
             isMusicActive() -> {
                 val handler = musicHandler()
-                if (handler.hasPreviousTrack()) handler.playPrevious() else handler.seekRelative(-10000L)
+                if (handler.hasPreviousTrack() || handler.state.value.currentPositionMs > 3000L) {
+                    handler.playPrevious()
+                } else {
+                    handler.seekRelative(-10000L)
+                }
             }
             else -> {
                 val mgr = MediaPlayerManager.getInstance(context)
@@ -100,6 +108,14 @@ class MediaSessionCallbackHandler(
             vlcSession != null && vlcSession.isVisible -> vlc.seekRelative(-10000L)
             isMusicActive() -> musicHandler().seekRelative(-10000L)
             else -> MediaPlayerManager.getInstance(context).seekRelative(-10000L)
+        }
+    }
+
+    override fun onCustomAction(action: String, extras: Bundle?) {
+        when (action) {
+            MediaSessionConstants.ACTION_REWIND -> onRewind()
+            MediaSessionConstants.ACTION_FORWARD -> onFastForward()
+            MediaSessionConstants.ACTION_STOP -> onStop()
         }
     }
 

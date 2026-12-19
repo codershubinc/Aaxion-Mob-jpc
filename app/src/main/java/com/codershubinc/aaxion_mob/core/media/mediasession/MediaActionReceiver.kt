@@ -21,7 +21,9 @@ open class MediaActionReceiver : BroadcastReceiver() {
             isVlcActive -> {
                 when (intent.action) {
                     MediaSessionConstants.ACTION_PLAY_PAUSE -> vlc.togglePlayPause()
+                    MediaSessionConstants.ACTION_PREVIOUS,
                     MediaSessionConstants.ACTION_REWIND -> vlc.seekRelative(-10000L)
+                    MediaSessionConstants.ACTION_NEXT,
                     MediaSessionConstants.ACTION_FORWARD -> vlc.seekRelative(10000L)
                     MediaSessionConstants.ACTION_STOP -> vlc.stopSession()
                 }
@@ -29,6 +31,16 @@ open class MediaActionReceiver : BroadcastReceiver() {
             musicHandler.state.value.isVisible -> {
                 when (intent.action) {
                     MediaSessionConstants.ACTION_PLAY_PAUSE -> musicHandler.togglePlayPause()
+                    MediaSessionConstants.ACTION_PREVIOUS -> {
+                        if (musicHandler.hasPreviousTrack() || musicHandler.state.value.currentPositionMs > 3000L) {
+                            musicHandler.playPrevious()
+                        } else {
+                            musicHandler.seekRelative(-10000L)
+                        }
+                    }
+                    MediaSessionConstants.ACTION_NEXT -> {
+                        if (musicHandler.hasNextTrack()) musicHandler.playNext() else musicHandler.seekRelative(10000L)
+                    }
                     MediaSessionConstants.ACTION_REWIND -> musicHandler.seekRelative(-10000L)
                     MediaSessionConstants.ACTION_FORWARD -> musicHandler.seekRelative(10000L)
                     MediaSessionConstants.ACTION_STOP -> musicHandler.close()
@@ -38,6 +50,16 @@ open class MediaActionReceiver : BroadcastReceiver() {
                 val manager = MediaPlayerManager.getInstance(context)
                 when (intent.action) {
                     MediaSessionConstants.ACTION_PLAY_PAUSE -> manager.togglePlayPause()
+                    MediaSessionConstants.ACTION_PREVIOUS -> {
+                        if (manager.hasPreviousTrack() || manager.state.value.currentPositionMs > 3000L) {
+                            manager.playPrevious()
+                        } else {
+                            manager.seekRelative(-10000L)
+                        }
+                    }
+                    MediaSessionConstants.ACTION_NEXT -> {
+                        if (manager.hasNextTrack()) manager.playNext() else manager.seekRelative(10000L)
+                    }
                     MediaSessionConstants.ACTION_REWIND -> manager.seekRelative(-10000L)
                     MediaSessionConstants.ACTION_FORWARD -> manager.seekRelative(10000L)
                     MediaSessionConstants.ACTION_STOP -> manager.close()

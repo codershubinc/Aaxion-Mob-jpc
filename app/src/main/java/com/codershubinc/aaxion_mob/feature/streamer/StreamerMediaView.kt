@@ -57,7 +57,7 @@ fun StreamerMediaView(
                     onClick = onToggleSidebar,
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(CornerRadiusSmall))
                         .background(AaxionCardBg)
                 ) {
                     Icon(
@@ -152,7 +152,7 @@ fun StreamerMediaView(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(if (isTablet) 110.dp else 85.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusCompact))
                                     .background(if (isVideo) StreamerOrange.copy(alpha = 0.12f) else StreamerGreen.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -170,7 +170,7 @@ fun StreamerMediaView(
                                         contentScale = ContentScale.Fit,
                                         modifier = Modifier
                                             .size(if (isTablet) 58.dp else 48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(CornerRadiusPill))
                                     )
                                 }
                             }

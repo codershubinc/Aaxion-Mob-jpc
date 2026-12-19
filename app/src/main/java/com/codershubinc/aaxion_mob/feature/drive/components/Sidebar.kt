@@ -66,8 +66,8 @@ fun TabletSidebarItem(
     modifier: Modifier = Modifier,
     selectedColor: Color = LocalAccentColor.current
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    val iconContainerShape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(CornerRadiusPill)
+    val iconContainerShape = RoundedCornerShape(CornerRadiusSmall)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -137,7 +137,7 @@ fun SidebarContent(
     modifier: Modifier = Modifier
 ) {
     val accentColor = LocalAccentColor.current
-    val sidebarShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+    val sidebarShape = RoundedCornerShape(topEnd = CornerRadiusSheetLarge, bottomEnd = CornerRadiusSheetLarge)
 
     Column(
         modifier = modifier
@@ -168,7 +168,7 @@ fun SidebarContent(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(CornerRadiusSmall))
                         .clickable { onNavigateToConnectionManager() }
                         .padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
@@ -182,7 +182,7 @@ fun SidebarContent(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .size(42.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(CornerRadiusChip))
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))

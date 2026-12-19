@@ -91,7 +91,7 @@ fun ImageViewerModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF07070A))
+                .background(AaxionBg)
         ) {
             // Interactive Image Canvas with Pinch-to-Zoom & Pan
             Box(
@@ -179,15 +179,15 @@ fun ImageViewerModal(
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
                                 )
-                                Button(
+                                GlassButton(
+                                    text = "Download File",
                                     onClick = {
                                         val downloadUrl = file.buildDownloadUrl(serverUri, token)
                                         DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = accentColor)
-                                ) {
-                                    Text("Download File", color = Color.White, fontSize = 12.sp)
-                                }
+                                    isPrimary = true,
+                                    accentColor = accentColor
+                                )
                             }
                         }
                     }

@@ -38,6 +38,7 @@ import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
 import com.codershubinc.aaxion_mob.core.network.OmdbSearchResult
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
 import com.codershubinc.aaxion_mob.ui.theme.*
 import kotlinx.coroutines.launch
@@ -226,7 +227,7 @@ fun ImdbMetadataSubmenu(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(CornerRadiusPill),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = if (detectedImdbId != null) AccentEmerald else AccentAmber,
                     unfocusedBorderColor = GlassHairline,
@@ -294,7 +295,7 @@ fun ImdbMetadataSubmenu(
                     onValueChange = { if (it.length <= 4) yearInput = it },
                     placeholder = { Text("Year", color = TextTertiary, fontSize = 11.sp) },
                     singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(CornerRadiusChip),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentAmber,
                         unfocusedBorderColor = GlassHairline,
@@ -306,7 +307,8 @@ fun ImdbMetadataSubmenu(
                 )
 
                 // Search / Fetch Button
-                Button(
+                GlassButton(
+                    text = if (detectedImdbId != null) "Fetch ID" else "Search",
                     onClick = {
                         executeSearch(
                             context = context,
@@ -327,34 +329,13 @@ fun ImdbMetadataSubmenu(
                             }
                         )
                     },
+                    icon = if (detectedImdbId != null) Icons.Default.CloudDownload else Icons.Default.Search,
+                    isPrimary = true,
+                    isLoading = isSearching,
                     enabled = queryInput.isNotBlank() && !isSearching,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (detectedImdbId != null) AccentEmerald else AccentAmber,
-                        contentColor = Color.Black
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    if (isSearching) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            color = Color.Black,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (detectedImdbId != null) Icons.Default.CloudDownload else Icons.Default.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (detectedImdbId != null) "Fetch ID" else "Search",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                    accentColor = if (detectedImdbId != null) AccentEmerald else AccentAmber,
+                    cornerRadius = CornerRadiusChip
+                )
             }
 
             // 5. Search Results / Errors
@@ -490,7 +471,7 @@ private fun SearchResultCard(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val cardShape = RoundedCornerShape(10.dp)
+    val cardShape = RoundedCornerShape(CornerRadiusChip)
     Column(
         modifier = Modifier
             .width(108.dp)
@@ -505,7 +486,7 @@ private fun SearchResultCard(
             modifier = Modifier
                 .width(96.dp)
                 .height(130.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(CornerRadiusCompact))
                 .background(Surface2),
             contentAlignment = Alignment.Center
         ) {
@@ -533,7 +514,7 @@ private fun SearchResultCard(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(2.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(CornerRadiusBar))
                     .background(Color.Black.copy(alpha = 0.85f))
                     .padding(horizontal = 3.dp, vertical = 1.dp)
             ) {

@@ -233,9 +233,9 @@ fun RecentMediaGlassCard(
                                 Brush.horizontalGradient(
                                     0.0f to Color.Black.copy(alpha = 0.10f),
                                     0.22f to Color.Black.copy(alpha = 0.20f),
-                                    0.50f to Color(0x60090912),
-                                    0.78f to Color(0x8A090912),
-                                    1.0f to Color(0xB5090912)
+                                    0.50f to MediaCardScrim.copy(alpha = 0.38f),
+                                    0.78f to MediaCardScrim.copy(alpha = 0.54f),
+                                    1.0f to MediaCardScrim.copy(alpha = 0.71f)
                                 )
                             )
                     )
@@ -263,7 +263,7 @@ fun RecentMediaGlassCard(
                                     listOf(
                                         mediaTint.copy(alpha = 0.22f),
                                         mediaTint.copy(alpha = 0.08f),
-                                        Color(0xFF090912)
+                                        MediaCardScrim
                                     )
                                 )
                             ),
@@ -287,7 +287,7 @@ fun RecentMediaGlassCard(
                                 modifier = Modifier
                                     .padding(start = 18.dp)
                                     .size(46.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusPill))
                                     .graphicsLayer { alpha = 0.72f }
                             )
                         }
@@ -314,14 +314,14 @@ fun RecentMediaGlassCard(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(CornerRadiusCompact))
                                 .background(Color.Black.copy(alpha = 0.75f))
-                                .border(0.6.dp, StreamerPurple.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                                .border(0.6.dp, StreamerPurple.copy(alpha = 0.7f), RoundedCornerShape(CornerRadiusCompact))
                                 .padding(horizontal = 5.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = parsedInfo.seasonEpisodeBadge!!,
-                                color = Color(0xFFD4BFFF),
+                                color = BadgePurpleText,
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -516,9 +516,9 @@ fun RecentMediaGlassCard(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF1E1E28).copy(alpha = 0.72f))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(CornerRadiusCompact))
+                                .background(GlassSurfaceHigh.copy(alpha = 0.72f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(CornerRadiusCompact))
                                 .clickable { onOpenFolder(parentDir) }
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
@@ -580,9 +580,9 @@ fun RecentMediaGlassCard(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(Color(0xFF1E1E28).copy(alpha = 0.72f))
-                                    .border(0.5.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(5.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusBadge))
+                                    .background(GlassSurfaceHigh.copy(alpha = 0.72f))
+                                    .border(0.5.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(CornerRadiusBadge))
                                     .padding(horizontal = 5.dp, vertical = 1.5.dp)
                             ) {
                                 Text(
@@ -598,12 +598,12 @@ fun RecentMediaGlassCard(
                             if (rightText.isNotBlank()) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(Color(0xFF1E1E28).copy(alpha = 0.72f))
+                                        .clip(RoundedCornerShape(CornerRadiusBadge))
+                                        .background(GlassSurfaceHigh.copy(alpha = 0.72f))
                                         .border(
                                             0.5.dp,
                                             if (isActiveSession) mediaTint.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f),
-                                            RoundedCornerShape(5.dp)
+                                            RoundedCornerShape(CornerRadiusBadge)
                                         )
                                         .padding(horizontal = 5.dp, vertical = 1.5.dp)
                                 ) {

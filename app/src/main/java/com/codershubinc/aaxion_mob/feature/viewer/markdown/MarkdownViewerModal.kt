@@ -303,12 +303,12 @@ fun MarkdownDocumentView(
 
                 is MarkdownBlock.CodeBlock -> {
                     val context = LocalContext.current
-                    val codeShape = RoundedCornerShape(10.dp)
+                    val codeShape = RoundedCornerShape(CornerRadiusChip)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(codeShape)
-                            .background(Color(0xFF101015))
+                            .background(MusicCardContainerBg)
                             .border(0.75.dp, GlassHairline, codeShape)
                     ) {
                         // Code Header Strip
@@ -351,7 +351,7 @@ fun MarkdownDocumentView(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.5.sp,
                             lineHeight = 17.sp,
-                            color = Color(0xFFE2E8F0),
+                            color = TextSlateLight,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(hScroll)
@@ -364,7 +364,7 @@ fun MarkdownDocumentView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(CornerRadiusTiny))
                             .background(Color.White.copy(alpha = 0.03f))
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -373,7 +373,7 @@ fun MarkdownDocumentView(
                             modifier = Modifier
                                 .width(3.dp)
                                 .height(28.dp)
-                                .background(accentColor, RoundedCornerShape(2.dp))
+                                .background(accentColor, RoundedCornerShape(CornerRadiusMicro))
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
@@ -440,7 +440,7 @@ fun MarkdownDocumentView(
 
                 is MarkdownBlock.Table -> {
                     val tableScroll = rememberScrollState()
-                    val tableShape = RoundedCornerShape(8.dp)
+                    val tableShape = RoundedCornerShape(CornerRadiusSmall)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -511,7 +511,7 @@ fun MarkdownViewerModal(
         com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow(clearDimBehind = true)
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Color(0xFF0D1117)
+            color = ViewerSurfaceDark
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(

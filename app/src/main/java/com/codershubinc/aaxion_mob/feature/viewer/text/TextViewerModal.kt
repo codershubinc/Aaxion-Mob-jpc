@@ -131,7 +131,7 @@ fun TextViewerModal(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF09090D))
+                    .background(AaxionBg)
             ) {
             // Obsidian Glass Top Navigation Bar
             Surface(
@@ -139,7 +139,7 @@ fun TextViewerModal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(GlassBrushes.glassSurface())
-                    .border(0.75.dp, GlassHairline, RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
+                    .border(0.75.dp, GlassHairline, RoundedCornerShape(bottomStart = CornerRadiusMedium, bottomEnd = CornerRadiusMedium))
             ) {
                 Column(
                     modifier = Modifier
@@ -186,9 +186,9 @@ fun TextViewerModal(
                                 // Extension Badge
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .clip(RoundedCornerShape(CornerRadiusTiny))
                                         .background(accentColor.copy(alpha = 0.15f))
-                                        .border(0.6.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                        .border(0.6.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusTiny))
                                         .padding(horizontal = 5.dp, vertical = 2.dp)
                                 ) {
                                     Text(
@@ -220,9 +220,9 @@ fun TextViewerModal(
                         if (isMarkdown) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(if (isRawMode) Color.White.copy(alpha = 0.08f) else accentColor.copy(alpha = 0.20f))
-                                    .border(0.75.dp, if (isRawMode) GlassHairline else accentColor.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                    .border(0.75.dp, if (isRawMode) GlassHairline else accentColor.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusSmall))
                                     .clickable { isRawMode = !isRawMode }
                                     .padding(horizontal = 8.dp, vertical = 6.dp)
                             ) {
@@ -365,15 +365,15 @@ fun TextViewerModal(
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Button(
+                                GlassButton(
+                                    text = "Download File",
                                     onClick = {
                                         val downloadUrl = file.buildDownloadUrl(serverUri, token)
                                         DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = accentColor)
-                                ) {
-                                    Text("Download File", color = Color.White, fontSize = 12.sp)
-                                }
+                                    isPrimary = true,
+                                    accentColor = accentColor
+                                )
                             }
                         }
                     }

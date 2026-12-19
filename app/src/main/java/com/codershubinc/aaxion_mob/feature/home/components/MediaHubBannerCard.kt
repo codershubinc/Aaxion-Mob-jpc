@@ -29,7 +29,7 @@ fun MediaHubBannerCard(
     onOpenMediaHub: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = RoundedCornerShape(CornerRadiusHero)
     val bgBrush = Brush.horizontalGradient(
         colors = listOf(
             AccentAmber.copy(alpha = 0.14f),
@@ -51,9 +51,9 @@ fun MediaHubBannerCard(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(CornerRadiusPill))
                 .background(AccentAmber.copy(alpha = 0.18f))
-                .border(0.8.dp, AccentAmber.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                .border(0.8.dp, AccentAmber.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusPill)),
             contentAlignment = Alignment.Center
         ) {
             Icon(

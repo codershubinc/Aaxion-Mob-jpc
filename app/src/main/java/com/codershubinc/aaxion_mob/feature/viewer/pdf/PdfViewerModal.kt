@@ -148,7 +148,7 @@ fun PdfViewerModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF0C0C10))
+                .background(SurfaceModalOled)
         ) {
             val lazyListState = rememberLazyListState()
 
@@ -201,15 +201,15 @@ fun PdfViewerModal(
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            Button(
+                            GlassButton(
+                                text = "Open in External Viewer",
                                 onClick = {
                                     val downloadUrl = file.buildDownloadUrl(serverUri, token)
                                     IntentUtils.launchViewIntent(context, downloadUrl, "application/pdf")
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = accentColor)
-                            ) {
-                                Text("Open in External Viewer", color = Color.White, fontSize = 12.sp)
-                            }
+                                isPrimary = true,
+                                accentColor = accentColor
+                            )
                         }
                     }
                 }
@@ -449,8 +449,8 @@ private fun PdfPageCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(6.dp, RoundedCornerShape(6.dp))
-            .clip(RoundedCornerShape(6.dp))
+            .shadow(6.dp, RoundedCornerShape(CornerRadiusCompact))
+            .clip(RoundedCornerShape(CornerRadiusCompact))
             .background(Color.White),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -466,13 +466,13 @@ private fun PdfPageCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(0.707f) // Standard ISO 216 A4 aspect ratio
-                    .background(Color(0xFFE2E8F0)),
+                    .background(TextSlateLight),
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(28.dp),
                     strokeWidth = 2.5.dp,
-                    color = Color(0xFF64748B)
+                    color = TextMuted
                 )
             }
         }

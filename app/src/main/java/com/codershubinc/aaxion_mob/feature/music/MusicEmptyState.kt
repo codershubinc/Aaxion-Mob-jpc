@@ -55,7 +55,7 @@ fun MusicEmptyState(
     Box(
                 modifier = Modifier
                     .size(80.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(CornerRadiusSearchPill))
                     .background(
                         Brush.radialGradient(
                             listOf(
@@ -64,7 +64,7 @@ fun MusicEmptyState(
                             )
                         )
                     )
-                    .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(22.dp)),
+                    .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusSearchPill)),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -73,7 +73,7 @@ fun MusicEmptyState(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(CornerRadiusSearchPill))
                 )
             }
 
@@ -106,9 +106,9 @@ fun MusicEmptyState(
 
     Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(CornerRadiusPill))
                         .background(accentColor)
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(CornerRadiusPill))
                         .clickable(onClick = onAddTrackFromYouTube)
                         .padding(horizontal = 18.dp, vertical = 11.dp)
                 ) {
@@ -138,9 +138,9 @@ fun MusicEmptyState(
 
     Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(CornerRadiusPill))
                         .background(GlassSurfaceMedium)
-                        .border(0.8.dp, GlassHairline, RoundedCornerShape(12.dp))
+                        .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill))
                         .clickable(onClick = onNavigateToMusicFolder)
                         .padding(horizontal = 16.dp, vertical = 9.dp)
                 ) {

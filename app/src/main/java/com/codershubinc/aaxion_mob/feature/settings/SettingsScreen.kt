@@ -40,6 +40,7 @@ import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
+import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import com.codershubinc.aaxion_mob.ui.designsystem.*
 import com.codershubinc.aaxion_mob.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +99,9 @@ fun SettingsScreen(
     val cachedOmdbItems by omdbDb.cachedItems.collectAsState()
     val mediaDirManager = remember { MediaDirectoryManager.getInstance(context) }
     val designatedDirs by mediaDirManager.directoryTypes.collectAsState()
+    val musicOfflineCacheManager = remember(context) { MusicOfflineCacheManager.getInstance(context) }
+    val offlineMusicRecords by musicOfflineCacheManager.offlineRecords.collectAsState()
+    val musicCacheBytes by musicOfflineCacheManager.cacheStorageBytes.collectAsState()
     var currentOmdbKey by remember { mutableStateOf(OmdbClient.getApiKey(context)) }
     var showApiKeyDialog by remember { mutableStateOf(false) }
 
@@ -189,7 +193,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(AccentPrimary.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -240,7 +244,7 @@ fun SettingsScreen(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(CornerRadiusSmall))
                                 .background(AccentEmerald.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -300,7 +304,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(AccentAmber.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -384,7 +388,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(AccentPrimary.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -488,7 +492,7 @@ fun SettingsScreen(
                             },
                             isLoading = isRefreshingToken,
                             enabled = !isRefreshingToken,
-                            cornerRadius = 10.dp,
+                            cornerRadius = CornerRadiusChip,
                             accentColor = AccentPrimary
                         )
                     }
@@ -509,7 +513,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(Surface2),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -541,9 +545,9 @@ fun SettingsScreen(
 
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(CornerRadiusTiny))
                                 .background(AccentEmerald.copy(alpha = 0.16f))
-                                .border(0.5.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                .border(0.5.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusTiny))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
@@ -735,7 +739,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(AccentAmber.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -782,7 +786,7 @@ fun SettingsScreen(
                                     }
                                 }
                             },
-                            cornerRadius = 10.dp,
+                            cornerRadius = CornerRadiusChip,
                             accentColor = AccentAmber
                         )
                     }
@@ -804,7 +808,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(AccentViolet.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -845,8 +849,74 @@ fun SettingsScreen(
                                         }
                                     }
                                 },
-                                cornerRadius = 10.dp,
+                                cornerRadius = CornerRadiusChip,
                                 accentColor = AccentViolet
+                            )
+                        }
+                    }
+
+                    InsetGlassDivider(startIndent = 62.dp)
+
+                    // Offline Music Track Cache (/music)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
+                                    .background(AccentEmerald.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LibraryMusic,
+                                    contentDescription = null,
+                                    tint = AccentEmerald,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Music Track Cache",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                val trackCount = offlineMusicRecords.size
+                                val trackLabel = if (trackCount == 1) "1 track" else "$trackCount tracks"
+                                Text(
+                                    text = "${IntentUtils.formatFileSize(musicCacheBytes)} used • $trackLabel",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono
+                                )
+                            }
+                        }
+
+                        if (offlineMusicRecords.isNotEmpty() || musicCacheBytes > 0L) {
+                            GlassButton(
+                                text = "Clear",
+                                onClick = {
+                                    scope.launch(Dispatchers.IO) {
+                                        musicOfflineCacheManager.clearAll()
+                                        withContext(Dispatchers.Main) {
+                                            AaxionToast.show(context, "Music track cache cleared")
+                                        }
+                                    }
+                                },
+                                cornerRadius = CornerRadiusChip,
+                                accentColor = AccentEmerald
                             )
                         }
                     }
@@ -863,7 +933,7 @@ fun SettingsScreen(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(CornerRadiusSmall))
                                 .background(AccentViolet.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -913,7 +983,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(AccentPrimary.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -971,7 +1041,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(AccentPrimary.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1030,7 +1100,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(accentColor.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1099,7 +1169,7 @@ fun SettingsScreen(
                                     contentDescription = null,
                                     size = 32.dp,
                                     iconSize = 16.dp,
-                                    tint = Color(0xFFEF5350)
+                                    tint = AaxionDanger
                                 )
                                 Column {
                                     Text(
@@ -1118,20 +1188,17 @@ fun SettingsScreen(
                                 }
                             }
 
-                            TextButton(
+                            GlassButton(
+                                text = "Reset",
                                 onClick = {
                                     WatchLibraryManager.clearAllIgnored(context)
                                     ignoredCount = 0
                                     AaxionToast.show(context, "Cleared excluded titles")
-                                }
-                            ) {
-                                Text(
-                                    text = "Reset",
-                                    color = Color(0xFFEF5350),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                                },
+                                isPrimary = false,
+                                accentColor = AaxionDanger,
+                                cornerRadius = CornerRadiusSmall
+                            )
                         }
                     }
 
@@ -1153,7 +1220,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(AccentAmber.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1209,7 +1276,7 @@ fun SettingsScreen(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(CornerRadiusSmall))
                                 .background(accentColor.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1340,17 +1407,19 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
+                GlassButton(
+                    text = "USE DEFAULT",
                     onClick = {
                         keyInput = OmdbClient.DEFAULT_OMDB_KEY
                         OmdbClient.setApiKey(context, keyInput)
                         currentOmdbKey = keyInput
                         showApiKeyDialog = false
                         AaxionToast.show(context, "Reset to default OMDB key")
-                    }
-                ) {
-                    Text("USE DEFAULT", color = TextSecondary, fontSize = 12.sp, fontFamily = ModernSans)
-                }
+                    },
+                    isPrimary = false,
+                    accentColor = accentColor,
+                    cornerRadius = CornerRadiusSmall
+                )
                 Spacer(modifier = Modifier.width(8.dp))
                 GlassButton(
                     text = "Save",
@@ -1377,7 +1446,7 @@ fun SettingsScreen(
 
         GlassDialog(
             onDismissRequest = { showWatchLibraryConfigDialog = false },
-            accentHighlight = AccentPrimary
+            accentHighlight = accentColor
         ) {
             Text(
                 "Watch Library Configuration",
@@ -1405,11 +1474,11 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = AccentPrimary,
+                    focusedBorderColor = accentColor,
                     unfocusedBorderColor = HairlineBorder,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
-                    focusedLabelColor = AccentPrimary,
+                    focusedLabelColor = accentColor,
                     unfocusedLabelColor = TextTertiary
                 )
             )
@@ -1425,11 +1494,11 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = AccentPrimary,
+                    focusedBorderColor = accentColor,
                     unfocusedBorderColor = HairlineBorder,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
-                    focusedLabelColor = AccentPrimary,
+                    focusedLabelColor = accentColor,
                     unfocusedLabelColor = TextTertiary
                 )
             )
@@ -1441,21 +1510,25 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row {
-                    TextButton(
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GlassButton(
+                        text = "DEFAULT URL",
                         onClick = {
                             urlInput = ApiEndpoints.WATCH_LIBRARY.DEFAULT_BASE_URL
-                        }
-                    ) {
-                        Text("DEFAULT URL", color = TextSecondary, fontSize = 11.sp, fontFamily = ModernSans)
-                    }
-                    TextButton(
+                        },
+                        isPrimary = false,
+                        accentColor = accentColor,
+                        cornerRadius = CornerRadiusSmall
+                    )
+                    GlassButton(
+                        text = "CLEAR KEY",
                         onClick = {
                             keyInput = ""
-                        }
-                    ) {
-                        Text("CLEAR KEY", color = TextSecondary, fontSize = 11.sp, fontFamily = ModernSans)
-                    }
+                        },
+                        isPrimary = false,
+                        accentColor = accentColor,
+                        cornerRadius = CornerRadiusSmall
+                    )
                 }
 
                 GlassButton(

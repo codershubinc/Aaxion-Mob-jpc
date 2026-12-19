@@ -69,9 +69,9 @@ fun EpisodeListSheet(
             .clickable(onClick = onDismiss)
     ) {
         val containerShape = if (isLandscape) {
-            RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
+            RoundedCornerShape(topStart = CornerRadiusModal, bottomStart = CornerRadiusModal)
         } else {
-            RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            RoundedCornerShape(topStart = CornerRadiusModal, topEnd = CornerRadiusModal)
         }
 
         Box(
@@ -181,7 +181,7 @@ fun EpisodeListSheet(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(CornerRadiusPill),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -272,7 +272,7 @@ private fun EpisodeRowItem(
     onClick: () -> Unit
 ) {
     val isCurrent = episode.isCurrent
-    val rowShape = RoundedCornerShape(12.dp)
+    val rowShape = RoundedCornerShape(CornerRadiusPill)
 
     val background = if (isCurrent) {
         Brush.horizontalGradient(
@@ -322,7 +322,7 @@ private fun EpisodeRowItem(
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(CornerRadiusCompact))
                         .background(
                             if (isCurrent) accentColor else Color.White.copy(alpha = 0.12f)
                         )
@@ -426,7 +426,7 @@ private fun EpisodeRowItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.5.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(RoundedCornerShape(CornerRadiusMicro))
             )
         }
     }

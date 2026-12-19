@@ -527,9 +527,9 @@ fun DriveFilesView(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .border(1.dp, AaxionBorder, RoundedCornerShape(20.dp)),
-                    color = Color(0xF010141E),
+                        .clip(RoundedCornerShape(CornerRadiusCard))
+                        .border(1.dp, AaxionBorder, RoundedCornerShape(CornerRadiusCard)),
+                    color = SurfaceSheetSolid.copy(alpha = 0.94f),
                     shadowElevation = 12.dp
                 ) {
                     Row(
@@ -597,7 +597,8 @@ fun DriveFilesView(
 
                             val allCurrentSelected = viewModel.filteredFiles.isNotEmpty() &&
                                     selectedFiles.size >= viewModel.filteredFiles.size
-                            TextButton(
+                            GlassButton(
+                                text = if (allCurrentSelected) "Deselect All" else "Select All",
                                 onClick = {
                                     if (allCurrentSelected) {
                                         selectedFiles.clear()
@@ -606,17 +607,13 @@ fun DriveFilesView(
                                         selectedFiles.addAll(viewModel.filteredFiles)
                                     }
                                 },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = if (allCurrentSelected) "Deselect All" else "Select All",
-                                    color = accentColor,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                                isPrimary = false,
+                                accentColor = accentColor,
+                                cornerRadius = CornerRadiusPill
+                            )
 
-                            Button(
+                            GlassButton(
+                                text = "Download (${downloadableFiles.size})",
                                 onClick = {
                                     if (downloadableFiles.isEmpty()) {
                                         AaxionToast.show(context, "No downloadable files selected")
@@ -632,28 +629,12 @@ fun DriveFilesView(
                                         selectedFiles.clear()
                                     }
                                 },
+                                icon = Icons.Default.Download,
                                 enabled = downloadableFiles.isNotEmpty(),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = accentColor,
-                                    contentColor = Color.Black,
-                                    disabledContainerColor = accentColor.copy(alpha = 0.3f),
-                                    disabledContentColor = Color.Black.copy(alpha = 0.4f)
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Download,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Download (${downloadableFiles.size})",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                                isPrimary = true,
+                                accentColor = accentColor,
+                                cornerRadius = CornerRadiusPill
+                            )
                         }
                     }
                 }

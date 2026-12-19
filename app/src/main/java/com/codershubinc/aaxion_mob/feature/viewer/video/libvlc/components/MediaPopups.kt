@@ -46,7 +46,7 @@ fun MediaTitlePopupContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val popupShape = RoundedCornerShape(16.dp)
+    val popupShape = RoundedCornerShape(CornerRadiusMedium)
     val omdb = state.omdbItem
     val poster = state.curatedPosterUrl ?: omdb?.posterUrl?.takeIf { omdb.hasPoster && it.isNotBlank() && it != "N/A" }
 
@@ -109,9 +109,9 @@ fun MediaTitlePopupContent(
                     Box(
                         modifier = Modifier
                             .size(width = 58.dp, height = 84.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(CornerRadiusSmall))
                             .background(Surface2)
-                            .border(0.8.dp, GlassHairline, RoundedCornerShape(8.dp))
+                            .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusSmall))
                     ) {
                         AsyncImage(
                             model = ImageRequest.Builder(context)
@@ -146,14 +146,14 @@ fun MediaTitlePopupContent(
                         if (!state.curatedRating.isNullOrBlank()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFFF5C518).copy(alpha = 0.20f))
-                                    .border(0.5.dp, Color(0xFFF5C518).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusTiny))
+                                    .background(ImdbGold.copy(alpha = 0.20f))
+                                    .border(0.5.dp, ImdbGold.copy(alpha = 0.55f), RoundedCornerShape(CornerRadiusTiny))
                                     .padding(horizontal = 4.dp, vertical = 1.dp)
                             ) {
                                 Text(
                                     text = state.curatedRating,
-                                    color = Color(0xFFF5C518),
+                                    color = ImdbGold,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -248,7 +248,7 @@ fun WatchLibraryPopupContent(
     accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
-    val popupShape = RoundedCornerShape(16.dp)
+    val popupShape = RoundedCornerShape(CornerRadiusMedium)
     val status = state.watchLibraryStatus
     val parsed = MediaTitleParser.parse(state.title)
 
@@ -277,7 +277,7 @@ fun WatchLibraryPopupContent(
                     Icon(
                         imageVector = if (state.isNeverAddToWatchLibrary) Icons.Default.Block else Icons.Default.VideoLibrary,
                         contentDescription = null,
-                        tint = if (state.isNeverAddToWatchLibrary) Color(0xFFEF5350) else accentColor,
+                        tint = if (state.isNeverAddToWatchLibrary) AaxionDanger else accentColor,
                         modifier = Modifier.size(17.dp)
                     )
                     Text(
@@ -303,9 +303,9 @@ fun WatchLibraryPopupContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF261919).copy(alpha = 0.95f))
-                        .border(0.8.dp, Color(0xFFEF5350).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(CornerRadiusChip))
+                        .background(SurfaceModalOled.copy(alpha = 0.95f))
+                        .border(0.8.dp, AaxionDanger.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusChip))
                         .padding(11.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -316,12 +316,12 @@ fun WatchLibraryPopupContent(
                             Icon(
                                 imageVector = Icons.Default.Block,
                                 contentDescription = null,
-                                tint = Color(0xFFEF5350),
+                                tint = AaxionDanger,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = "EXCLUDED FROM WATCH LIBRARY",
-                                color = Color(0xFFEF5350),
+                                color = AaxionDanger,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMono
@@ -348,7 +348,7 @@ fun WatchLibraryPopupContent(
                 GlassButton(
                     text = "Allow Adding to Watch Library",
                     onClick = { onToggleNeverAdd(false) },
-                    cornerRadius = 8.dp,
+                    cornerRadius = CornerRadiusSmall,
                     accentColor = accentColor,
                     modifier = Modifier.fillMaxWidth().height(36.dp)
                 )
@@ -363,9 +363,9 @@ fun WatchLibraryPopupContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF142E1F).copy(alpha = 0.9f))
-                                .border(0.8.dp, Color(0xFF2E7D32).copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(CornerRadiusChip))
+                                .background(SurfaceModalOled.copy(alpha = 0.92f))
+                                .border(0.8.dp, AaxionSuccess.copy(alpha = 0.5f), RoundedCornerShape(CornerRadiusChip))
                                 .padding(11.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -376,12 +376,12 @@ fun WatchLibraryPopupContent(
                                     Icon(
                                         imageVector = Icons.Default.CheckCircle,
                                         contentDescription = null,
-                                        tint = Color(0xFF4CAF50),
+                                        tint = AaxionSuccess,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = "LOGGED IN WATCH LIBRARY",
-                                        color = Color(0xFF81C784),
+                                        color = SuccessGreenSoft,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = JetBrainsMono
@@ -448,9 +448,9 @@ fun WatchLibraryPopupContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(CornerRadiusChip))
                                 .background(Surface2.copy(alpha = 0.7f))
-                                .border(0.8.dp, GlassHairline, RoundedCornerShape(10.dp))
+                                .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusChip))
                                 .padding(14.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -477,9 +477,9 @@ fun WatchLibraryPopupContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF331616).copy(alpha = 0.9f))
-                                .border(0.8.dp, AaxionDanger.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(CornerRadiusChip))
+                                .background(SurfaceModalOled.copy(alpha = 0.92f))
+                                .border(0.8.dp, AaxionDanger.copy(alpha = 0.4f), RoundedCornerShape(CornerRadiusChip))
                                 .padding(11.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -525,9 +525,9 @@ fun WatchLibraryPopupContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(CornerRadiusChip))
                                 .background(Color.Black.copy(alpha = 0.65f))
-                                .border(0.8.dp, AccentAmber.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                .border(0.8.dp, AccentAmber.copy(alpha = 0.5f), RoundedCornerShape(CornerRadiusChip))
                                 .padding(11.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -573,7 +573,7 @@ fun WatchLibraryPopupContent(
                                 if (!state.isInCustomMediaDir) {
                                     Text(
                                         text = "Folder is not designated as Movies/Series. Auto-scrobble is disabled.",
-                                        color = Color(0xFF90CAF9),
+                                        color = InfoBlueSoft,
                                         fontSize = 10.5.sp
                                     )
                                 }
@@ -592,10 +592,10 @@ fun WatchLibraryPopupContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(CornerRadiusSmall))
                         .clickable { onToggleNeverAdd(true) }
                         .background(Color.White.copy(alpha = 0.04f))
-                        .border(0.5.dp, GlassHairline, RoundedCornerShape(8.dp))
+                        .border(0.5.dp, GlassHairline, RoundedCornerShape(CornerRadiusSmall))
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -628,7 +628,7 @@ fun WatchLibraryPopupContent(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(CornerRadiusTiny))
                             .background(Color.White.copy(alpha = 0.08f))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
@@ -718,7 +718,7 @@ private fun WatchLibraryStatusPill(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(CornerRadiusBadgeMedium)
     Box(
         modifier = modifier
             .height(32.dp)

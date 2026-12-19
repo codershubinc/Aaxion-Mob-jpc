@@ -144,9 +144,9 @@ fun BentoWorkspaceTile(
                 // Refined micro-badge
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(CornerRadiusCompact))
                         .background(tint.copy(alpha = 0.12f))
-                        .border(0.5.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(6.dp))
+                        .border(0.5.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(CornerRadiusCompact))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(

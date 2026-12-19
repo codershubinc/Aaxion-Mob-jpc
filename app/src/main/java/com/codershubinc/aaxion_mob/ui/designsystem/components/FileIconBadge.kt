@@ -26,6 +26,7 @@ import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.IconPackTheme
 import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import com.codershubinc.aaxion_mob.ui.theme.LocalIconPack
+import com.codershubinc.aaxion_mob.ui.theme.MusicCardContainerBg
 
 /**
  * Resolves visual representation (icon glyph, tint, container brush, and badge)
@@ -60,7 +61,7 @@ fun FileVisualIcon(
         val emblemOffsetY = iconSize * 0.08f
         val emblemColor = when (currentIconPack) {
             IconPackTheme.OUTLINE -> fileStyle.tint
-            else -> Color(0xFF0B0B0F).copy(alpha = 0.88f)
+            else -> MusicCardContainerBg.copy(alpha = 0.88f)
         }
 
         Box(

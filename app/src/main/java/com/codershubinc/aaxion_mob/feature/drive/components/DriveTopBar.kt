@@ -59,7 +59,7 @@ fun DriveTopBar(
     modifier: Modifier = Modifier
 ) {
     val accentColor = LocalAccentColor.current
-    val topBarShape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+    val topBarShape = RoundedCornerShape(bottomStart = CornerRadiusMedium, bottomEnd = CornerRadiusMedium)
     var isSearchExpanded by remember { mutableStateOf(viewModel.searchQuery.isNotBlank()) }
 
     Surface(

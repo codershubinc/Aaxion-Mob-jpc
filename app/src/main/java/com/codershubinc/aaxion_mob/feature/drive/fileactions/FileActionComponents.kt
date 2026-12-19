@@ -213,9 +213,9 @@ fun ModalSubmenuChoiceItem(
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(CornerRadiusSmall))
                 .background(if (isSelected) accentColor.copy(alpha = 0.16f) else Surface1)
-                .border(0.8.dp, if (isSelected) accentColor.copy(alpha = 0.6f) else GlassHairline, RoundedCornerShape(8.dp)),
+                .border(0.8.dp, if (isSelected) accentColor.copy(alpha = 0.6f) else GlassHairline, RoundedCornerShape(CornerRadiusSmall)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -308,9 +308,9 @@ fun FileModalHeader(
                     modifier = Modifier
                         .width(46.dp)
                         .height(64.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(CornerRadiusChip))
                         .background(Surface2)
-                        .border(0.8.dp, GlassHairline, RoundedCornerShape(10.dp)),
+                        .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusChip)),
                     contentAlignment = Alignment.Center
                 ) {
                     AsyncImage(
@@ -329,9 +329,9 @@ fun FileModalHeader(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(2.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(RoundedCornerShape(CornerRadiusBar))
                                 .background(Color.Black.copy(alpha = 0.88f))
-                                .border(0.5.dp, AccentViolet.copy(alpha = 0.75f), RoundedCornerShape(3.dp))
+                                .border(0.5.dp, AccentViolet.copy(alpha = 0.75f), RoundedCornerShape(CornerRadiusBar))
                                 .padding(horizontal = 3.dp, vertical = 0.5.dp)
                         ) {
                             Text(
@@ -404,9 +404,9 @@ fun FileModalHeader(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(2.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(RoundedCornerShape(CornerRadiusBar))
                                 .background(Color.Black.copy(alpha = 0.88f))
-                                .border(0.5.dp, AccentViolet.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
+                                .border(0.5.dp, AccentViolet.copy(alpha = 0.6f), RoundedCornerShape(CornerRadiusBar))
                                 .padding(horizontal = 3.dp, vertical = 0.5.dp)
                         ) {
                             Text(
@@ -506,7 +506,7 @@ fun FileModalHeader(
                     if (cachedOmdb.rating.isNotBlank() && cachedOmdb.rating != "N/A") {
                         Text(
                             text = "★ ${cachedOmdb.rating}/10 IMDb",
-                            color = Color(0xFFFFD700),
+                            color = ImdbGold,
                             fontSize = 11.sp,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold

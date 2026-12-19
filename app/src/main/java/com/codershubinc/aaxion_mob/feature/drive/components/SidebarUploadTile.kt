@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.upload.UploadManager
 import com.codershubinc.aaxion_mob.core.upload.UploadStatus
 import com.codershubinc.aaxion_mob.core.upload.UploadTask
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_mob.ui.theme.*
 
@@ -72,7 +73,7 @@ fun SidebarUploadTile(
         label = "pulseAlpha"
     )
 
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(CornerRadiusMedium)
 
     Box(
         modifier = modifier
@@ -165,7 +166,7 @@ fun SidebarUploadTile(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp)),
+                        .clip(RoundedCornerShape(CornerRadiusMicro)),
                     color = accentColor,
                     trackColor = GlassHairline
                 )
@@ -210,28 +211,20 @@ fun SidebarUploadTile(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (hasActive) {
-                            TextButton(
+                            GlassButton(
+                                text = "Cancel All",
                                 onClick = { uploadManager.cancelAll() },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "Cancel All",
-                                    color = StreamerOrange,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                                isPrimary = false,
+                                accentColor = StreamerOrange,
+                                cornerRadius = CornerRadiusSmall
+                            )
                         } else {
-                            TextButton(
+                            GlassButton(
+                                text = "Clear",
                                 onClick = { uploadManager.clearFinished() },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "Clear",
-                                    color = TextSecondary,
-                                    fontSize = 11.sp
-                                )
-                            }
+                                isPrimary = false,
+                                cornerRadius = CornerRadiusSmall
+                            )
                         }
                     }
                 }
@@ -258,7 +251,7 @@ private fun SidebarUploadTaskItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(CornerRadiusSmall))
             .background(Color.White.copy(alpha = 0.03f))
             .padding(6.dp)
     ) {
@@ -326,7 +319,7 @@ private fun SidebarUploadTaskItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.5.dp)
-                    .clip(RoundedCornerShape(2.dp)),
+                    .clip(RoundedCornerShape(CornerRadiusMicro)),
                 color = accentColor,
                 trackColor = GlassHairline
             )

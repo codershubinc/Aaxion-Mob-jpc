@@ -36,8 +36,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCompact
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusTiny
 import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
+import com.codershubinc.aaxion_mob.ui.theme.MediaScrimBase
 import com.codershubinc.aaxion_mob.ui.theme.Surface1
 import com.codershubinc.aaxion_mob.ui.theme.Surface2
 
@@ -88,8 +91,8 @@ private fun MediaHubSkeletonCard(
     titleWidthFraction: Float
 ) {
     val cardShape = RoundedCornerShape(CornerRadiusMedium)
-    val badgeShape = RoundedCornerShape(6.dp)
-    val lineShape = RoundedCornerShape(4.dp)
+    val badgeShape = RoundedCornerShape(CornerRadiusCompact)
+    val lineShape = RoundedCornerShape(CornerRadiusTiny)
 
     Box(
         modifier = Modifier
@@ -150,8 +153,8 @@ private fun MediaHubSkeletonCard(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color(0x99080A0F),
-                            Color(0xFF080A0F)
+                            MediaScrimBase.copy(alpha = 0.6f),
+                            MediaScrimBase
                         )
                     )
                 )

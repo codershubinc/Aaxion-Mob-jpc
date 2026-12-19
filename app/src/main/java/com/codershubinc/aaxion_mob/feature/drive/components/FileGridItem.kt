@@ -125,15 +125,15 @@ fun FileGridItem(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(CornerRadiusChip))
             .background(selectionBg)
-            .border(if (isSelected) 1.dp else 0.dp, selectionBorder, RoundedCornerShape(10.dp))
+            .border(if (isSelected) 1.dp else 0.dp, selectionBorder, RoundedCornerShape(CornerRadiusChip))
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(CornerRadiusChip))
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = {
@@ -163,9 +163,9 @@ fun FileGridItem(
                 modifier = Modifier
                     .width(68.dp)
                     .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF0E0E14))
-                    .border(0.75.dp, GlassHairline, RoundedCornerShape(12.dp)),
+                    .clip(RoundedCornerShape(CornerRadiusPill))
+                    .background(MusicSplitTrayBg)
+                    .border(0.75.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill)),
                 contentAlignment = Alignment.Center
             ) {
                 if (hasOmdbPoster && posterSource != null && !posterLoadFailed) {
@@ -195,13 +195,13 @@ fun FileGridItem(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(4.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(CornerRadiusTiny))
                             .background(Color.Black.copy(alpha = 0.75f))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = "★ $ratingText",
-                            color = Color(0xFFFFD700),
+                            color = ImdbGold,
                             fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -214,14 +214,14 @@ fun FileGridItem(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(3.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(CornerRadiusTiny))
                             .background(Color.Black.copy(alpha = 0.88f))
-                            .border(0.6.dp, StreamerPurple.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                            .border(0.6.dp, StreamerPurple.copy(alpha = 0.75f), RoundedCornerShape(CornerRadiusTiny))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = seasonBadge,
-                            color = Color(0xFFD4BFFF),
+                            color = BadgePurpleText,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.3.sp
@@ -241,9 +241,9 @@ fun FileGridItem(
             // Translucent obsidian glass tile with specular border and soft radial glow
             Box(
                 modifier = tileModifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(CornerRadiusPill))
                     .background(GlassSurfaceLow)
-                    .border(1.dp, AaxionBorder, RoundedCornerShape(12.dp))
+                    .border(1.dp, AaxionBorder, RoundedCornerShape(CornerRadiusPill))
                     .drawBehind {
                         drawCircle(
                             brush = Brush.radialGradient(
@@ -264,7 +264,7 @@ fun FileGridItem(
                         contentDescription = null,
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(11.dp)),
+                            .clip(RoundedCornerShape(CornerRadiusPill)),
                         contentScale = ContentScale.Crop
                     )
                 } else {
@@ -279,9 +279,9 @@ fun FileGridItem(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(2.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(RoundedCornerShape(CornerRadiusBar))
                             .background(Color.Black.copy(alpha = 0.88f))
-                            .border(0.5.dp, StreamerPurple.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
+                            .border(0.5.dp, StreamerPurple.copy(alpha = 0.6f), RoundedCornerShape(CornerRadiusBar))
                             .padding(horizontal = 3.dp, vertical = 0.5.dp)
                     ) {
                         Text(
@@ -299,9 +299,9 @@ fun FileGridItem(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(4.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(CornerRadiusTiny))
                                 .background(badgeColor.copy(alpha = 0.22f))
-                                .border(0.5.dp, badgeColor.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                .border(0.5.dp, badgeColor.copy(alpha = 0.55f), RoundedCornerShape(CornerRadiusTiny))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Text(
@@ -382,9 +382,9 @@ fun FileGridItem(
             Spacer(modifier = Modifier.height(2.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(CornerRadiusTiny))
                     .background(badgeColor.copy(alpha = 0.18f))
-                    .border(0.5.dp, badgeColor.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                    .border(0.5.dp, badgeColor.copy(alpha = 0.5f), RoundedCornerShape(CornerRadiusTiny))
                     .padding(horizontal = 4.dp, vertical = 1.dp)
             ) {
                 Text(
@@ -452,8 +452,8 @@ private fun PosterPlaceholderCover(
                 Brush.linearGradient(
                     colors = listOf(
                         tint.copy(alpha = 0.20f),
-                        Color(0xFF131520),
-                        Color(0xFF0A0C12)
+                        MediaPosterBg,
+                        Surface1
                     )
                 )
             )

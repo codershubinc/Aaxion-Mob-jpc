@@ -33,6 +33,7 @@ import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.feature.home.MarkedDirectoryTile
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
 import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
@@ -131,9 +132,9 @@ fun MarkedDirectoriesSection(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(CornerRadiusPill))
                             .background(Color.White.copy(alpha = 0.05f))
-                            .border(0.5.dp, GlassHairline, RoundedCornerShape(12.dp)),
+                            .border(0.5.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(

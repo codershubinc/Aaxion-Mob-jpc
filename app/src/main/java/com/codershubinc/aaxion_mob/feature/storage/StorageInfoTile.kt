@@ -232,9 +232,9 @@ fun StorageInfoTile(
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusTiny))
                                     .background(statusTint.copy(alpha = 0.16f))
-                                    .border(0.5.dp, statusTint.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                    .border(0.5.dp, statusTint.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusTiny))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -407,9 +407,9 @@ fun StorageInfoTile(
                                 Box(
                                     modifier = Modifier
                                         .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(CornerRadiusSmall))
                                         .background(AccentAmber.copy(alpha = 0.15f))
-                                        .border(0.5.dp, AccentAmber.copy(alpha = 0.35f), RoundedCornerShape(8.dp)),
+                                        .border(0.5.dp, AccentAmber.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusSmall)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -438,9 +438,9 @@ fun StorageInfoTile(
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
+                                                .clip(RoundedCornerShape(CornerRadiusTiny))
                                                 .background(AccentAmber.copy(alpha = 0.16f))
-                                                .border(0.5.dp, AccentAmber.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                                .border(0.5.dp, AccentAmber.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusTiny))
                                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                                         ) {
                                             Text(

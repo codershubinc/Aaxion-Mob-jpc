@@ -74,7 +74,7 @@ fun HomeHeaderBar(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(CornerRadiusSmall))
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -124,9 +124,9 @@ fun HomeHeaderBar(
                 // Monospace emerald badge for latency
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(CornerRadiusCompact))
                         .background(AccentEmerald.copy(alpha = 0.16f))
-                        .border(0.5.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                        .border(0.5.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusCompact))
                         .padding(horizontal = 6.dp, vertical = 1.5.dp)
                 ) {
                     Text(
@@ -201,7 +201,7 @@ fun SectionHeader(
                 fontFamily = ModernSans,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(CornerRadiusCompact))
                     .clickable(onClick = onActionClick)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )

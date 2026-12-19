@@ -63,7 +63,7 @@ fun OpenFileInAppModal(
 
     val accentColor = LocalAccentColor.current
     val fileStyle = resolveFileStyle(file)
-    val cardShape = RoundedCornerShape(if (isTablet) 20.dp else 22.dp)
+    val cardShape = RoundedCornerShape(if (isTablet) CornerRadiusCard else CornerRadiusSearchPill)
     val modalWidth = if (isTablet) 360.dp else (configuration.screenWidthDp * 0.90f).dp.coerceIn(300.dp, 380.dp)
 
     var isPreparingFile by remember { mutableStateOf(false) }
@@ -99,7 +99,7 @@ fun OpenFileInAppModal(
                 modifier = Modifier
                     .width(modalWidth)
                     .clip(cardShape)
-                    .background(Color(0xFF0D1117))
+                    .background(ViewerSurfaceDark)
                     .border(1.dp, GlassHairline, cardShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -113,9 +113,9 @@ fun OpenFileInAppModal(
                 Box(
                     modifier = Modifier
                         .size(if (isTablet) 52.dp else 56.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(CornerRadiusCardCompact))
                         .background(fileStyle.containerBrush)
-                        .border(1.dp, fileStyle.tint.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+                        .border(1.dp, fileStyle.tint.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusCardCompact)),
                     contentAlignment = Alignment.Center
                 ) {
                     FileVisualIcon(fileStyle = fileStyle, iconSize = 28.dp)
@@ -147,9 +147,9 @@ fun OpenFileInAppModal(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(CornerRadiusPill))
                         .background(Surface2)
-                        .border(0.75.dp, GlassHairline, RoundedCornerShape(12.dp))
+                        .border(0.75.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill))
                         .padding(horizontal = 14.dp, vertical = 11.dp)
                 ) {
                     Row(
@@ -179,9 +179,9 @@ fun OpenFileInAppModal(
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusCompact))
                                     .background(accentColor.copy(alpha = 0.15f))
-                                    .border(0.6.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                    .border(0.6.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusCompact))
                                     .padding(horizontal = 6.dp, vertical = 3.dp)
                             ) {
                                 Text(
@@ -213,8 +213,8 @@ fun OpenFileInAppModal(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp)),
-                            color = AccentPrimary,
+                                .clip(RoundedCornerShape(CornerRadiusMicro)),
+                            color = accentColor,
                             trackColor = Surface2
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -233,8 +233,8 @@ fun OpenFileInAppModal(
                     text = if (isPreparingFile) "Preparing..." else "Open in Default App",
                     icon = Icons.AutoMirrored.Filled.Launch,
                     isPrimary = true,
-                    accentColor = AccentPrimary,
-                    cornerRadius = 14.dp,
+                    accentColor = accentColor,
+                    cornerRadius = CornerRadiusCardCompact,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isPreparingFile,
                     onClick = {
@@ -272,7 +272,7 @@ fun OpenFileInAppModal(
                                 text = "As Text",
                                 icon = Icons.Default.Description,
                                 isPrimary = false,
-                                cornerRadius = 12.dp,
+                                cornerRadius = CornerRadiusPill,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     onDismiss()
@@ -285,7 +285,7 @@ fun OpenFileInAppModal(
                                 text = "As Code",
                                 icon = Icons.Default.Code,
                                 isPrimary = false,
-                                cornerRadius = 12.dp,
+                                cornerRadius = CornerRadiusPill,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     onDismiss()
@@ -298,7 +298,7 @@ fun OpenFileInAppModal(
                                 text = "As Audio",
                                 icon = Icons.Default.MusicNote,
                                 isPrimary = false,
-                                cornerRadius = 12.dp,
+                                cornerRadius = CornerRadiusPill,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     onDismiss()
@@ -316,7 +316,7 @@ fun OpenFileInAppModal(
                     text = "Save to Downloads",
                     icon = Icons.Default.Download,
                     isPrimary = false,
-                    cornerRadius = 14.dp,
+                    cornerRadius = CornerRadiusCardCompact,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isPreparingFile,
                     onClick = {
@@ -331,7 +331,7 @@ fun OpenFileInAppModal(
                 GlassButton(
                     text = "Cancel",
                     isPrimary = false,
-                    cornerRadius = 14.dp,
+                    cornerRadius = CornerRadiusCardCompact,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isPreparingFile,
                     onClick = onDismiss

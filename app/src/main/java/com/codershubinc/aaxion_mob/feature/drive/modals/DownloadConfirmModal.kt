@@ -48,7 +48,7 @@ fun DownloadConfirmModal(
 
     val accentColor = LocalAccentColor.current
     val fileStyle = resolveFileStyle(file)
-    val cardShape = RoundedCornerShape(if (isTablet) 20.dp else 22.dp)
+    val cardShape = RoundedCornerShape(if (isTablet) CornerRadiusCard else CornerRadiusSearchPill)
     val modalWidth = if (isTablet) 320.dp else (screenWidthDp * 0.85f).dp.coerceIn(280.dp, 350.dp)
 
     Dialog(
@@ -92,9 +92,9 @@ fun DownloadConfirmModal(
                 Box(
                     modifier = Modifier
                         .size(iconBoxSize)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(CornerRadiusPill))
                         .background(fileStyle.containerBrush)
-                        .border(0.8.dp, fileStyle.tint.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                        .border(0.8.dp, fileStyle.tint.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusPill)),
                     contentAlignment = Alignment.Center
                 ) {
                     FileVisualIcon(
@@ -131,9 +131,9 @@ fun DownloadConfirmModal(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(CornerRadiusPill))
                         .background(Color.Black.copy(alpha = 0.30f))
-                        .border(0.75.dp, GlassHairline, RoundedCornerShape(12.dp))
+                        .border(0.75.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill))
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Row(
@@ -162,9 +162,9 @@ fun DownloadConfirmModal(
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusCompact))
                                     .background(accentColor.copy(alpha = 0.15f))
-                                    .border(0.6.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                    .border(0.6.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusCompact))
                                     .padding(horizontal = 6.dp, vertical = 3.dp)
                             ) {
                                 Text(
@@ -190,7 +190,7 @@ fun DownloadConfirmModal(
                         text = "Cancel",
                         onClick = onDismiss,
                         isPrimary = false,
-                        cornerRadius = 14.dp,
+                        cornerRadius = CornerRadiusCardCompact,
                         modifier = Modifier.weight(1f)
                     )
 
@@ -200,7 +200,7 @@ fun DownloadConfirmModal(
                         isPrimary = true,
                         icon = Icons.Default.Download,
                         accentColor = accentColor,
-                        cornerRadius = 14.dp,
+                        cornerRadius = CornerRadiusCardCompact,
                         modifier = Modifier.weight(1f)
                     )
                 }

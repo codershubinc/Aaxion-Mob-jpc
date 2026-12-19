@@ -62,9 +62,9 @@ fun VideoGestureOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.85f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF220808).copy(alpha = 0.90f))
-                    .border(1.dp, Color(0xFFFF4D4D).copy(alpha = 0.40f), RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(CornerRadiusMedium))
+                    .background(SurfaceModalOled.copy(alpha = 0.94f))
+                    .border(1.dp, AaxionDanger.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusMedium))
                     .padding(18.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -75,7 +75,7 @@ fun VideoGestureOverlay(
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = "Error",
-                        tint = Color(0xFFFF5252),
+                        tint = AaxionDanger,
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
@@ -95,9 +95,9 @@ fun VideoGestureOverlay(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 32.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(CornerRadiusHero))
                     .background(Color.Black.copy(alpha = 0.75f))
-                    .border(1.dp, GlassHairline, RoundedCornerShape(18.dp))
+                    .border(1.dp, GlassHairline, RoundedCornerShape(CornerRadiusHero))
                     .padding(horizontal = 14.dp, vertical = 18.dp)
             ) {
                 Column(
@@ -116,7 +116,7 @@ fun VideoGestureOverlay(
                         modifier = Modifier
                             .width(6.dp)
                             .height(80.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(RoundedCornerShape(CornerRadiusBar))
                             .background(Color.White.copy(alpha = 0.20f)),
                         contentAlignment = Alignment.BottomCenter
                     ) {
@@ -146,9 +146,9 @@ fun VideoGestureOverlay(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 32.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(CornerRadiusHero))
                     .background(Color.Black.copy(alpha = 0.75f))
-                    .border(1.dp, GlassHairline, RoundedCornerShape(18.dp))
+                    .border(1.dp, GlassHairline, RoundedCornerShape(CornerRadiusHero))
                     .padding(horizontal = 14.dp, vertical = 18.dp)
             ) {
                 Column(
@@ -167,7 +167,7 @@ fun VideoGestureOverlay(
                         modifier = Modifier
                             .width(6.dp)
                             .height(80.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(RoundedCornerShape(CornerRadiusBar))
                             .background(Color.White.copy(alpha = 0.20f)),
                         contentAlignment = Alignment.BottomCenter
                     ) {
@@ -193,9 +193,9 @@ fun VideoGestureOverlay(
         if (gestureState.seekTargetMs != null) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(CornerRadiusCard))
                     .background(Color.Black.copy(alpha = 0.82f))
-                    .border(1.dp, GlassHairline, RoundedCornerShape(20.dp))
+                    .border(1.dp, GlassHairline, RoundedCornerShape(CornerRadiusCard))
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 contentAlignment = Alignment.Center
             ) {

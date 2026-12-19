@@ -37,7 +37,7 @@ import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaEntry
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
-import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
  * Full-bleed 2:3 glassmorphic poster card for the Watch Library grid.
@@ -59,14 +59,14 @@ fun MediaHubPosterCard(
     }
     val isSeries = entry.mediaType == DirectoryMediaType.SERIES
     val isWatched = entry.status.equals("completed", ignoreCase = true)
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(CornerRadiusMedium)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(2f / 3f)
             .clip(cardShape)
-            .background(Color(0xFF131722))
+            .background(MediaPosterBg)
             .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
             .combinedClickable(
                 onClick = onClick,
@@ -114,13 +114,13 @@ fun MediaHubPosterCard(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = "Watched",
-                    tint = Color(0xFF34D399),
+                    tint = AccentEmerald,
                     modifier = Modifier.size(14.dp)
                 )
             }
         }
 
-        val badgeShape = RoundedCornerShape(6.dp)
+        val badgeShape = RoundedCornerShape(CornerRadiusCompact)
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -128,7 +128,7 @@ fun MediaHubPosterCard(
                 .clip(badgeShape)
                 .then(
                     if (isSeries) {
-                        Modifier.background(Color(0xFFF59E0B))
+                        Modifier.background(AccentAmber)
                     } else {
                         Modifier
                             .background(Color.Black.copy(alpha = 0.72f))
@@ -156,8 +156,8 @@ fun MediaHubPosterCard(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color(0x99080A0F),
-                            Color(0xFF080A0F)
+                            MediaScrimBase.copy(alpha = 0.6f),
+                            MediaScrimBase
                         )
                     )
                 )
@@ -195,12 +195,12 @@ fun MediaHubPosterCard(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFFBBF24))
+                        .background(MediaRatingGold)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = metaText,
-                    color = Color(0xFFFBBF24),
+                    color = MediaRatingGold,
                     fontSize = 11.sp,
                     fontFamily = ModernSans,
                     fontWeight = FontWeight.SemiBold,
@@ -209,7 +209,7 @@ fun MediaHubPosterCard(
                 if (hasRating) {
                     Text(
                         text = " • ★ %.1f".format(entry.rating),
-                        color = Color(0xFFCBD5E1),
+                        color = TextSlateLight,
                         fontSize = 11.sp,
                         fontFamily = ModernSans,
                         fontWeight = FontWeight.Medium,

@@ -170,7 +170,7 @@ fun DocViewerModal(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF0D1117))
+                        .background(ViewerSurfaceDark)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -178,9 +178,9 @@ fun DocViewerModal(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(CornerRadiusChip))
                             .background(fileStyle.containerBrush)
-                            .border(0.8.dp, fileStyle.tint.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                            .border(0.8.dp, fileStyle.tint.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusChip)),
                         contentAlignment = Alignment.Center
                     ) {
                         FileVisualIcon(fileStyle = fileStyle, iconSize = 20.dp)
@@ -329,7 +329,7 @@ fun DocViewerModal(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF0F141C))
+                        .background(SurfaceSheetSolid)
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -350,8 +350,8 @@ fun DocViewerModal(
                     // Open external chip
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(AccentPrimary.copy(alpha = 0.12f))
+                            .clip(RoundedCornerShape(CornerRadiusSmall))
+                            .background(accentColor.copy(alpha = 0.12f))
                             .clickable {
                                 val target = cachedLocalFile
                                 if (target != null && target.exists()) {
@@ -521,9 +521,9 @@ private fun TabPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(CornerRadiusSmall))
             .background(if (isSelected) Surface2 else Color.Transparent)
-            .border(0.6.dp, if (isSelected) GlassHairline else Color.Transparent, RoundedCornerShape(8.dp))
+            .border(0.6.dp, if (isSelected) GlassHairline else Color.Transparent, RoundedCornerShape(CornerRadiusSmall))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {

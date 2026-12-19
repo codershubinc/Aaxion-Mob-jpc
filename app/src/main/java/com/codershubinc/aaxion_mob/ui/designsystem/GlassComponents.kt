@@ -246,7 +246,7 @@ fun GlassButton(
             Brush.verticalGradient(
                 colors = listOf(
                     Surface1.copy(alpha = 0.5f),
-                    Color(0xFF08080C).copy(alpha = 0.5f)
+                    MediaScrimBase.copy(alpha = 0.5f)
                 )
             )
         }
@@ -449,7 +449,7 @@ fun GlassModalBottomSheet(
     scrimColor: Color = ScrimDark,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val topShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val topShape = RoundedCornerShape(topStart = CornerRadiusModal, topEnd = CornerRadiusModal)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
@@ -476,7 +476,7 @@ fun GlassModalBottomSheet(
                         .padding(top = 12.dp, bottom = 10.dp)
                         .width(36.dp)
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(CornerRadiusMicro))
                         .background(Color.White.copy(alpha = 0.25f))
                 )
                 content()
@@ -602,7 +602,7 @@ fun SectionHeader(
                 fontFamily = ModernSans,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(CornerRadiusCompact))
                     .clickable(onClick = onActionClick)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )

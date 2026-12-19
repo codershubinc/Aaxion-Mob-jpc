@@ -210,9 +210,9 @@ fun StorageAndHubView(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(CornerRadiusTiny))
                         .background(AccentEmerald.copy(alpha = 0.16f))
-                        .border(0.5.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                        .border(0.5.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusTiny))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(

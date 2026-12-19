@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
 import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_mob.ui.theme.*
@@ -36,7 +37,7 @@ fun CreateFolderModal(
 ) {
     var folderName by remember { mutableStateOf("") }
     val accentColor = LocalAccentColor.current
-    val dialogShape = RoundedCornerShape(24.dp)
+    val dialogShape = RoundedCornerShape(CornerRadiusModal)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -48,7 +49,7 @@ fun CreateFolderModal(
                 .padding(24.dp)
                 .fillMaxWidth(0.92f)
                 .clip(dialogShape)
-                .background(Color(0xFF090D14))
+                .background(SurfaceModalOled)
                 .border(0.8.dp, GlassBrushes.specularBorder(accentColor), dialogShape)
                 .padding(20.dp)
         ) {
@@ -60,7 +61,7 @@ fun CreateFolderModal(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(CornerRadiusChip))
                             .background(accentColor.copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -105,7 +106,7 @@ fun CreateFolderModal(
                         unfocusedTextColor = TextPrimary,
                         cursorColor = accentColor
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(CornerRadiusCardCompact),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = {
                         val trimmed = folderName.trim()
@@ -121,21 +122,24 @@ fun CreateFolderModal(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = TextSecondary, fontSize = 13.sp)
-                    }
+                    GlassButton(
+                        text = "Cancel",
+                        onClick = onDismiss,
+                        isPrimary = false,
+                        cornerRadius = CornerRadiusPill
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    GlassButton(
+                        text = "Create",
                         onClick = {
                             val trimmed = folderName.trim()
                             if (trimmed.isNotBlank()) onConfirm(trimmed)
                         },
                         enabled = folderName.trim().isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Create", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                        isPrimary = true,
+                        accentColor = accentColor,
+                        cornerRadius = CornerRadiusPill
+                    )
                 }
             }
         }

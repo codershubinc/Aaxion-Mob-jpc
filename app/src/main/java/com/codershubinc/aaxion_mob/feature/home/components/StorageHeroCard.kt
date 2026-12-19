@@ -233,7 +233,7 @@ private fun CompactStorageDriveRow(
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .clip(RoundedCornerShape(9.dp))
+                .clip(RoundedCornerShape(CornerRadiusBadgeMedium))
                 .background(healthTint.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {

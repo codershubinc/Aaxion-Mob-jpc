@@ -113,7 +113,7 @@ fun VideoTopBar(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(CornerRadiusPill))
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
@@ -125,7 +125,7 @@ fun VideoTopBar(
                         .border(
                             0.5.dp,
                             GlassBrushes.specularBorder(Color.White.copy(alpha = 0.15f)),
-                            RoundedCornerShape(12.dp)
+                            RoundedCornerShape(CornerRadiusPill)
                         )
                         .clickable {
                             showTitlePopup = !showTitlePopup
@@ -154,14 +154,14 @@ fun VideoTopBar(
                             if (!state.curatedRating.isNullOrBlank()) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(Color(0xFFF5C518).copy(alpha = 0.20f))
-                                        .border(0.5.dp, Color(0xFFF5C518).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                        .clip(RoundedCornerShape(CornerRadiusTiny))
+                                        .background(ImdbGold.copy(alpha = 0.20f))
+                                        .border(0.5.dp, ImdbGold.copy(alpha = 0.55f), RoundedCornerShape(CornerRadiusTiny))
                                         .padding(horizontal = 4.dp, vertical = 1.dp)
                                 ) {
                                     Text(
                                         text = state.curatedRating!!,
-                                        color = Color(0xFFF5C518),
+                                        color = ImdbGold,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -182,9 +182,9 @@ fun VideoTopBar(
                             // Engine Badge
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusTiny))
                                     .background(accentColor.copy(alpha = 0.18f))
-                                    .border(0.5.dp, GlassBrushes.specularBorder(accentColor), RoundedCornerShape(4.dp))
+                                    .border(0.5.dp, GlassBrushes.specularBorder(accentColor), RoundedCornerShape(CornerRadiusTiny))
                                     .padding(horizontal = 5.dp, vertical = 1.dp)
                             ) {
                                 Text(
@@ -399,7 +399,7 @@ private fun WatchLibraryStatusPill(
     val isScrobbling = state.isScrobbling
     val isError = status is WatchLibraryMediaStatus.Error
 
-    val pillShape = RoundedCornerShape(12.dp)
+    val pillShape = RoundedCornerShape(CornerRadiusPill)
 
     Box(
         modifier = Modifier
@@ -457,7 +457,7 @@ private fun WatchLibraryStatusPill(
                         Icon(
                             imageVector = Icons.Default.Block,
                             contentDescription = "Never Add to Watch Library",
-                            tint = Color(0xFFEF5350),
+                            tint = AaxionDanger,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
@@ -474,14 +474,14 @@ private fun WatchLibraryStatusPill(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFFEF5350).copy(alpha = 0.20f))
-                                .border(0.5.dp, Color(0xFFEF5350).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(CornerRadiusTiny))
+                                .background(AaxionDanger.copy(alpha = 0.20f))
+                                .border(0.5.dp, AaxionDanger.copy(alpha = 0.55f), RoundedCornerShape(CornerRadiusTiny))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = "NEVER ADD",
-                                color = Color(0xFFEF5350),
+                                color = AaxionDanger,
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMono
@@ -503,7 +503,7 @@ private fun WatchLibraryStatusPill(
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = "In Watch Library",
-                            tint = Color(0xFF4CAF50),
+                            tint = AaxionSuccess,
                             modifier = Modifier.size(14.dp)
                         )
                         val titleText = if (item.type == "series") {
@@ -526,14 +526,14 @@ private fun WatchLibraryStatusPill(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF2E7D32).copy(alpha = 0.25f))
-                                .border(0.5.dp, Color(0xFF4CAF50).copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(CornerRadiusTiny))
+                                .background(AaxionSuccess.copy(alpha = 0.25f))
+                                .border(0.5.dp, AaxionSuccess.copy(alpha = 0.6f), RoundedCornerShape(CornerRadiusTiny))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = "IN LIBRARY",
-                                color = Color(0xFF81C784),
+                                color = SuccessGreenSoft,
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMono
@@ -605,7 +605,7 @@ private fun WatchLibraryStatusPill(
                         Icon(
                             imageVector = Icons.Default.BookmarkAdd,
                             contentDescription = "Add to Watch Library",
-                            tint = if (isInCustomDir) AccentAmber else Color(0xFF90CAF9),
+                            tint = if (isInCustomDir) AccentAmber else InfoBlueSoft,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
@@ -622,18 +622,18 @@ private fun WatchLibraryStatusPill(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(if (isInCustomDir) AccentAmber.copy(alpha = 0.20f) else Color(0xFF1E3A5F).copy(alpha = 0.55f))
+                                .clip(RoundedCornerShape(CornerRadiusTiny))
+                                .background(if (isInCustomDir) AccentAmber.copy(alpha = 0.20f) else InfoBlueSoft.copy(alpha = 0.16f))
                                 .border(
                                     0.5.dp,
-                                    if (isInCustomDir) AccentAmber.copy(alpha = 0.55f) else Color(0xFF64B5F6).copy(alpha = 0.55f),
-                                    RoundedCornerShape(4.dp)
+                                    if (isInCustomDir) AccentAmber.copy(alpha = 0.55f) else InfoBlueSoft.copy(alpha = 0.55f),
+                                    RoundedCornerShape(CornerRadiusTiny)
                                 )
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = if (isInCustomDir) "TO ADD" else "MANUAL",
-                                color = if (isInCustomDir) AccentAmber else Color(0xFF90CAF9),
+                                color = if (isInCustomDir) AccentAmber else InfoBlueSoft,
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMono

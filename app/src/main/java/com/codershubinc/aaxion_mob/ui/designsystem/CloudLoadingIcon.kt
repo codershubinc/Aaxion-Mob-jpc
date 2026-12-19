@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.codershubinc.aaxion_mob.R
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
 
 @Composable
 fun CloudLoadingIcon(
@@ -42,7 +43,7 @@ fun CloudLoadingIcon(
         contentScale = ContentScale.Fit,
         modifier = modifier
             .size(64.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(CornerRadiusMedium))
             .alpha(pulseAlpha)
     )
 }

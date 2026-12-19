@@ -27,6 +27,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.core.upload.UploadManager
 import com.codershubinc.aaxion_mob.core.upload.UploadTask
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
 import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_mob.ui.theme.*
@@ -66,7 +67,7 @@ fun ShareUploadDialog(
         }
     }
 
-    val dialogShape = RoundedCornerShape(26.dp)
+    val dialogShape = RoundedCornerShape(CornerRadiusIsland)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -78,7 +79,7 @@ fun ShareUploadDialog(
                 .padding(20.dp)
                 .fillMaxWidth(0.95f)
                 .clip(dialogShape)
-                .background(Color(0xFF090D14))
+                .background(SurfaceModalOled)
                 .border(0.8.dp, GlassBrushes.specularBorder(accentColor), dialogShape)
                 .padding(20.dp)
         ) {
@@ -117,7 +118,7 @@ fun ShareUploadDialog(
                             val modeColor = if (isLocal) StreamerGreen else StreamerOrange
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusCompact))
                                     .background(modeColor.copy(alpha = 0.12f))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
@@ -154,7 +155,7 @@ fun ShareUploadDialog(
                         unfocusedTextColor = TextPrimary,
                         cursorColor = accentColor
                     ),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(CornerRadiusPill),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -177,9 +178,9 @@ fun ShareUploadDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusSmall))
                                     .background(Color.White.copy(alpha = 0.03f))
-                                    .border(0.5.dp, GlassHairline, RoundedCornerShape(8.dp))
+                                    .border(0.5.dp, GlassHairline, RoundedCornerShape(CornerRadiusSmall))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -212,11 +213,15 @@ fun ShareUploadDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = TextSecondary, fontSize = 13.sp)
-                    }
+                    GlassButton(
+                        text = "Cancel",
+                        onClick = onDismiss,
+                        isPrimary = false,
+                        cornerRadius = CornerRadiusPill
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    GlassButton(
+                        text = "Upload Now",
                         onClick = {
                             if (serverUri.isNotBlank()) {
                                 uploadManager.enqueueUploads(
@@ -232,13 +237,11 @@ fun ShareUploadDialog(
                             }
                             onDismiss()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Upload Now", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                        icon = Icons.Default.CloudUpload,
+                        isPrimary = true,
+                        accentColor = accentColor,
+                        cornerRadius = CornerRadiusPill
+                    )
                 }
             }
         }

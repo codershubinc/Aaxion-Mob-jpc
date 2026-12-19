@@ -128,7 +128,7 @@ fun AboutScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. Hero App Identity Card
-            val heroShape = RoundedCornerShape(22.dp)
+            val heroShape = RoundedCornerShape(CornerRadiusSearchPill)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -150,7 +150,7 @@ fun AboutScreen(
                     contentDescription = AppConstants.APP_NAME,
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(CornerRadiusMedium))
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -395,7 +395,7 @@ private fun AboutIconBox(icon: ImageVector, tint: Color) {
     Box(
         modifier = Modifier
             .size(34.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(CornerRadiusBadgeMedium))
             .background(tint.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center
     ) {

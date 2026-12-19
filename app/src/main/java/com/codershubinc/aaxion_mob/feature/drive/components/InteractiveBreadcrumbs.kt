@@ -76,7 +76,7 @@ fun InteractiveBreadcrumbs(
             Box(
                 modifier = Modifier
                     .size(24.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(CornerRadiusCompact))
                     .background(accentColor.copy(alpha = 0.14f))
                     .clickable { onNavigateUp?.invoke() },
                 contentAlignment = Alignment.Center
@@ -106,14 +106,14 @@ fun InteractiveBreadcrumbs(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(CornerRadiusCompact))
                             .background(if (isLast) accentColor.copy(alpha = 0.15f) else Color.Transparent)
                             .clickable(enabled = !isLast) { onNavigate(segment.fullPath) }
                             .padding(horizontal = 6.dp, vertical = 3.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(RoundedCornerShape(CornerRadiusBar))
                                 .background(if (segment.isExternal) StreamerOrange.copy(alpha = 0.2f) else accentColor.copy(alpha = 0.2f))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
@@ -144,7 +144,7 @@ fun InteractiveBreadcrumbs(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(CornerRadiusCompact))
                             .background(if (isLast) accentColor.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable(enabled = !isLast) { onNavigate(segment.fullPath) }
                             .padding(horizontal = 6.dp, vertical = 3.dp)
@@ -177,9 +177,9 @@ fun InteractiveBreadcrumbs(
         // Item count pill
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(CornerRadiusCompact))
                 .background(Surface1)
-                .border(0.5.dp, GlassHairline, RoundedCornerShape(6.dp))
+                .border(0.5.dp, GlassHairline, RoundedCornerShape(CornerRadiusCompact))
                 .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
             Text(
@@ -222,9 +222,12 @@ fun InteractiveBreadcrumbs(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { showPathDialog = false }) {
-                    Text("CANCEL", color = TextSecondary)
-                }
+                GlassButton(
+                    text = "CANCEL",
+                    onClick = { showPathDialog = false },
+                    isPrimary = false,
+                    cornerRadius = CornerRadiusPill
+                )
                 Spacer(modifier = Modifier.width(8.dp))
                 GlassButton(
                     text = "GO",

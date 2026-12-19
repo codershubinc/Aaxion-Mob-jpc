@@ -300,7 +300,7 @@ fun AaxionDriveScreen(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
-                    val dockShape = RoundedCornerShape(32.dp)
+                    val dockShape = RoundedCornerShape(CornerRadiusSheetLarge)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -308,7 +308,7 @@ fun AaxionDriveScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                             .height(64.dp)
                             .clip(dockShape)
-                            .background(Color(0xFF121721).copy(alpha = 0.88f))
+                            .background(Surface3)
                             .border(
                                 width = 1.dp,
                                 brush = GlassBrushes.specularBorder(),
@@ -388,7 +388,7 @@ fun AaxionDriveScreen(
                                                 contentDescription = title,
                                                 modifier = Modifier
                                                     .size(21.dp)
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clip(RoundedCornerShape(CornerRadiusCompact))
                                                     .graphicsLayer { alpha = if (isSelected) 1f else 0.72f }
                                             )
                                         } else {

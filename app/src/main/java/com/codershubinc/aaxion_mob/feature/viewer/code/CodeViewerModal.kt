@@ -182,7 +182,7 @@ fun CodeViewerModal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(GlassBrushes.glassSurface())
-                    .border(0.75.dp, GlassHairline, RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
+                    .border(0.75.dp, GlassHairline, RoundedCornerShape(bottomStart = CornerRadiusMedium, bottomEnd = CornerRadiusMedium))
             ) {
                 Column(
                     modifier = Modifier
@@ -230,9 +230,9 @@ fun CodeViewerModal(
                                 // Language Pill Badge
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .clip(RoundedCornerShape(CornerRadiusTiny))
                                         .background(language.badgeColor.copy(alpha = 0.20f))
-                                        .border(0.6.dp, language.badgeColor.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                                        .border(0.6.dp, language.badgeColor.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusTiny))
                                         .padding(horizontal = 6.dp, vertical = 2.5.dp)
                                 ) {
                                     Row(
@@ -394,9 +394,9 @@ fun CodeViewerModal(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF14141E))
-                                    .border(0.75.dp, GlassHairline, RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusChip))
+                                    .background(Surface2)
+                                    .border(0.75.dp, GlassHairline, RoundedCornerShape(CornerRadiusChip))
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -507,15 +507,15 @@ fun CodeViewerModal(
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Button(
+                                GlassButton(
+                                    text = "Download File",
                                     onClick = {
                                         val downloadUrl = file.buildDownloadUrl(serverUri, token)
                                         DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = accentColor)
-                                ) {
-                                    Text("Download File", color = Color.White, fontSize = 12.sp)
-                                }
+                                    isPrimary = true,
+                                    accentColor = accentColor
+                                )
                             }
                         }
                     }
@@ -590,7 +590,7 @@ fun CodeViewerModal(
                                     // Fixed-width right-aligned line-number gutter (#4B5563 text, subtle right border)
                                     Text(
                                         text = "${index + 1}",
-                                        color = Color(0xFF4B5563),
+                                        color = TextMuted,
                                         fontSize = 11.5.sp,
                                         fontFamily = JetBrainsMono,
                                         textAlign = TextAlign.End,

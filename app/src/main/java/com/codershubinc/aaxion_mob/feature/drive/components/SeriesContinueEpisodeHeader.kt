@@ -76,7 +76,7 @@ fun SeriesContinueEpisodeHeader(
         (effectivePosMs.toFloat() / effectiveDurMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    val pillShape = RoundedCornerShape(22.dp)
+    val pillShape = RoundedCornerShape(CornerRadiusSearchPill)
 
     Surface(
         modifier = modifier
@@ -86,7 +86,7 @@ fun SeriesContinueEpisodeHeader(
             .clickable {
                 onResumeClick(formattedTitle, posterUrl, shouldResume)
             },
-        color = Color(0xEC0F131D),
+        color = SurfaceSheetSolid.copy(alpha = 0.92f),
         shadowElevation = 10.dp,
         shape = pillShape
     ) {

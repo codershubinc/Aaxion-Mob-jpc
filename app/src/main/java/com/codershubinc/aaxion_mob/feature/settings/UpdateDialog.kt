@@ -25,6 +25,7 @@ import com.codershubinc.aaxion_mob.core.update.AppReleaseInfo
 import com.codershubinc.aaxion_mob.core.update.AppUpdateManager
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassDialog
 import com.codershubinc.aaxion_mob.ui.theme.*
 import kotlinx.coroutines.launch
@@ -54,9 +55,9 @@ fun UpdateAvailableDialog(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(CornerRadiusPill))
                     .background(accentColor.copy(alpha = 0.16f))
-                    .border(0.8.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                    .border(0.8.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusPill)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -120,9 +121,9 @@ fun UpdateAvailableDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 180.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(CornerRadiusPill))
                     .background(Surface1)
-                    .border(0.8.dp, GlassHairline, RoundedCornerShape(12.dp))
+                    .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill))
                     .verticalScroll(rememberScrollState())
                     .padding(12.dp)
             ) {
@@ -152,7 +153,7 @@ fun UpdateAvailableDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
+                        .clip(RoundedCornerShape(CornerRadiusBar)),
                     color = accentColor,
                     trackColor = Color.White.copy(alpha = 0.1f)
                 )
@@ -164,15 +165,23 @@ fun UpdateAvailableDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (onSkipVersion != null) {
-                    TextButton(onClick = onSkipVersion) {
-                        Text("Skip", color = TextTertiary, fontSize = 12.sp)
-                    }
+                    GlassButton(
+                        text = "Skip",
+                        onClick = onSkipVersion,
+                        isPrimary = false,
+                        cornerRadius = CornerRadiusChip
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
-                TextButton(onClick = onDismiss) {
-                    Text("Later", color = TextSecondary, fontSize = 12.sp)
-                }
+                GlassButton(
+                    text = "Later",
+                    onClick = onDismiss,
+                    isPrimary = false,
+                    cornerRadius = CornerRadiusChip
+                )
                 Spacer(modifier = Modifier.width(6.dp))
-                Button(
+                GlassButton(
+                    text = if (!release.apkDownloadUrl.isNullOrBlank()) "Download & Install" else "Open Release",
                     onClick = {
                         if (!release.apkDownloadUrl.isNullOrBlank()) {
                             isDownloading = true
@@ -198,18 +207,10 @@ fun UpdateAvailableDialog(
                             onDismiss()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accentColor,
-                        contentColor = Color.Black
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(
-                        text = if (!release.apkDownloadUrl.isNullOrBlank()) "Download & Install" else "Open Release",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                    isPrimary = true,
+                    accentColor = accentColor,
+                    cornerRadius = CornerRadiusPill
+                )
             }
         }
     }

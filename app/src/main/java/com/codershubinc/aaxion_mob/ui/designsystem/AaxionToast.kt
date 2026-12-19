@@ -55,7 +55,10 @@ import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_mob.ui.theme.AaxionSuccess
 import com.codershubinc.aaxion_mob.ui.theme.AaxionWarning
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusIsland
+import com.codershubinc.aaxion_mob.ui.theme.GlassSurfaceHigh
 import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
+import com.codershubinc.aaxion_mob.ui.theme.SurfaceModalOled
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -252,7 +255,7 @@ fun AaxionToastCard(
     }
 
     val displayIcon = toast.icon ?: defaultIcon
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(CornerRadiusIsland)
 
     val borderBrush = Brush.horizontalGradient(
         colors = listOf(
@@ -274,8 +277,8 @@ fun AaxionToastCard(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF181822).copy(alpha = 0.96f),
-                        Color(0xFF0D0D12).copy(alpha = 0.98f)
+                        GlassSurfaceHigh.copy(alpha = 0.96f),
+                        SurfaceModalOled.copy(alpha = 0.98f)
                     )
                 )
             )

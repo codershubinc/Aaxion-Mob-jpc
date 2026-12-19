@@ -137,9 +137,9 @@ fun ContinuePlayingSection(
                     Box(
                         modifier = Modifier
                             .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(CornerRadiusPill))
                             .background(Color.White.copy(alpha = 0.05f))
-                            .border(0.5.dp, GlassHairline, RoundedCornerShape(12.dp)),
+                            .border(0.5.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(

@@ -29,7 +29,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.R
-import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassDialog
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 @Composable
@@ -44,27 +45,17 @@ fun AddMusicDialog(
     val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
     var urlText by remember { mutableStateOf("") }
 
-    Dialog(
+    GlassDialog(
         onDismissRequest = {
             if (!isAdding) onDismiss()
         },
+        accentHighlight = accentColor,
         properties = DialogProperties(
             dismissOnBackPress = !isAdding,
             dismissOnClickOutside = !isAdding
         )
     ) {
-        SyncDialogWindow()
-        val dialogShape = RoundedCornerShape(20.dp)
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(dialogShape)
-                .background(AaxionCardBg)
-                .border(1.dp, GlassHairline, dialogShape)
-                .padding(20.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
                 // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -78,7 +69,7 @@ fun AddMusicDialog(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(CornerRadiusChip))
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
@@ -167,7 +158,7 @@ fun AddMusicDialog(
                             Spacer(modifier = Modifier.width(4.dp))
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(CornerRadiusPill),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accentColor,
                         unfocusedBorderColor = GlassHairline,
@@ -183,7 +174,7 @@ fun AddMusicDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(CornerRadiusSmall))
                             .background(accentColor.copy(alpha = 0.10f))
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -214,49 +205,31 @@ fun AddMusicDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!isAdding) {
-                        TextButton(onClick = onDismiss) {
-                            Text(
-                                text = "Cancel",
-                                color = TextSecondary,
-                                fontSize = 13.sp
-                            )
-                        }
+                        GlassButton(
+                            text = "Cancel",
+                            onClick = onDismiss,
+                            isPrimary = false,
+                            cornerRadius = CornerRadiusChip
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
 
-                    Button(
+                    GlassButton(
+                        text = if (isAdding) "Adding..." else "Download & Add",
                         onClick = {
                             val trimmed = urlText.trim()
                             if (trimmed.isNotEmpty()) {
                                 onAdd(trimmed)
                             }
                         },
+                        icon = Icons.Default.Download,
+                        isPrimary = true,
+                        isLoading = isAdding,
                         enabled = urlText.isNotBlank() && !isAdding,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accentColor,
-                            contentColor = onAccentColor,
-                            disabledContainerColor = accentColor.copy(alpha = 0.35f),
-                            disabledContentColor = onAccentColor.copy(alpha = 0.5f)
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.height(40.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Download,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isAdding) "Adding..." else "Download & Add",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                        cornerRadius = CornerRadiusChip,
+                        accentColor = accentColor
+                    )
                 }
             }
         }
     }
-}

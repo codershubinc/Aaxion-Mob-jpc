@@ -22,6 +22,11 @@ val MusicSpotlightDark = Color(0xFF121417) // Music spotlight & filter pill dark
 val MusicQuickCardBg = Color(0xFF0E1013)   // Quick Mix secondary dark glass card fill
 val MusicCardContainerBg = Color(0xFF0B0D10) // Track card dark hybrid container
 val MusicSplitTrayBg = Color(0xFF0C0E12)   // Dark metadata tray & split card background
+val MediaPosterBg = Color(0xFF131722)      // Poster & artwork placeholder container
+val MediaScrimBase = Color(0xFF080A0F)     // Deep vignette gradient base for media cards
+val MediaCardScrim = Color(0xFF090912)     // Deep recent-media scrim tint
+val ViewerSurfaceDark = Color(0xFF0D1117)  // Document & viewer sheet dark container
+val VideoHudBg = Color(0xFF0E121B)         // Video player overlay HUD surface
 
 // Backwards compatibility surface aliases
 val GlassSurfaceLow = Surface1
@@ -71,6 +76,12 @@ val StreamerPink = Color(0xFFEC4899)
 val AaxionSuccess = AccentEmerald
 val AaxionWarning = AccentAmber
 val AaxionDanger = Color(0xFFEF4444)
+val ImdbGold = Color(0xFFF5C518)
+val MediaRatingGold = Color(0xFFFBBF24)
+val BadgePurpleText = Color(0xFFD4BFFF)
+val InfoBlueSoft = Color(0xFF90CAF9)
+val SuccessGreenSoft = Color(0xFF81C784)
+val ToastWarmCoral = Color(0xFFFF8A65)
 
 // Text Hierarchy (Clean slate/cool gray high readability)
 val TextPrimary = Color(0xFFFFFFFF)

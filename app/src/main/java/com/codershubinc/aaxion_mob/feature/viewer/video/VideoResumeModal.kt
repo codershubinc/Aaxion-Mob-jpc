@@ -45,7 +45,7 @@ fun VideoResumeModal(
 ) {
     val context = LocalContext.current
     val accentColor = LocalAccentColor.current
-    val dialogShape = RoundedCornerShape(24.dp)
+    val dialogShape = RoundedCornerShape(CornerRadiusModal)
     val cachedMeta = remember(file.rawPath) {
         VideoMetadataCacheDb.getInstance(context).get(file.rawPath)
     }
@@ -59,7 +59,7 @@ fun VideoResumeModal(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .clip(dialogShape)
-                .background(Color(0xFF0C0C10).copy(alpha = 0.98f))
+                .background(SurfaceModalOled.copy(alpha = 0.98f))
                 .border(0.8.dp, GlassBrushes.specularBorder(accentColor), dialogShape)
                 .padding(22.dp)
         ) {
@@ -131,9 +131,9 @@ fun VideoResumeModal(
                 // Progress Badge
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(CornerRadiusSmall))
                         .background(accentColor.copy(alpha = 0.14f))
-                        .border(0.5.dp, GlassBrushes.specularBorder(accentColor), RoundedCornerShape(8.dp))
+                        .border(0.5.dp, GlassBrushes.specularBorder(accentColor), RoundedCornerShape(CornerRadiusSmall))
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
@@ -154,9 +154,9 @@ fun VideoResumeModal(
                         if (cachedMeta.resolutionLabel.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusCompact))
                                     .background(Color.White.copy(alpha = 0.08f))
-                                    .border(0.5.dp, GlassHairline, RoundedCornerShape(6.dp))
+                                    .border(0.5.dp, GlassHairline, RoundedCornerShape(CornerRadiusCompact))
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -170,9 +170,9 @@ fun VideoResumeModal(
                         if (cachedMeta.formattedBitrate.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusCompact))
                                     .background(Color.White.copy(alpha = 0.08f))
-                                    .border(0.5.dp, GlassHairline, RoundedCornerShape(6.dp))
+                                    .border(0.5.dp, GlassHairline, RoundedCornerShape(CornerRadiusCompact))
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -184,7 +184,7 @@ fun VideoResumeModal(
                         }
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(CornerRadiusCompact))
                                 .background(StreamerGreen.copy(alpha = 0.14f))
                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
@@ -210,7 +210,7 @@ fun VideoResumeModal(
                     icon = Icons.Default.PlayArrow,
                     isPrimary = true,
                     accentColor = accentColor,
-                    cornerRadius = 14.dp,
+                    cornerRadius = CornerRadiusCardCompact,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -226,7 +226,7 @@ fun VideoResumeModal(
                     icon = Icons.Default.Replay,
                     isPrimary = false,
                     accentColor = TextSecondary,
-                    cornerRadius = 14.dp,
+                    cornerRadius = CornerRadiusCardCompact,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -242,7 +242,7 @@ fun VideoResumeModal(
                         icon = Icons.Default.PlayArrow,
                         isPrimary = false,
                         accentColor = TextSecondary,
-                        cornerRadius = 14.dp,
+                        cornerRadius = CornerRadiusCardCompact,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -259,7 +259,7 @@ fun VideoResumeModal(
                         icon = Icons.Default.Info,
                         isPrimary = false,
                         accentColor = accentColor,
-                        cornerRadius = 14.dp,
+                        cornerRadius = CornerRadiusCardCompact,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

@@ -198,9 +198,9 @@ fun WatchLibrarySubmenu(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(CornerRadiusChip))
                         .background(Color.Black.copy(alpha = 0.45f))
-                        .border(0.8.dp, AaxionDanger.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                        .border(0.8.dp, AaxionDanger.copy(alpha = 0.55f), RoundedCornerShape(CornerRadiusChip))
                         .padding(11.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -246,7 +246,7 @@ fun WatchLibrarySubmenu(
                         AaxionToast.show(context, "Title unblocked for Watch Library")
                         refreshStatus()
                     },
-                    cornerRadius = 9.dp,
+                    cornerRadius = CornerRadiusBadgeMedium,
                     accentColor = AccentEmerald,
                     modifier = Modifier.fillMaxWidth().height(36.dp)
                 )
@@ -371,9 +371,9 @@ fun WatchLibrarySubmenu(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(CornerRadiusBadgeMedium))
                         .background(Color.Black.copy(alpha = 0.35f))
-                        .border(0.7.dp, AaxionDanger.copy(alpha = 0.35f), RoundedCornerShape(9.dp))
+                        .border(0.7.dp, AaxionDanger.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusBadgeMedium))
                         .clickable {
                             WatchLibraryManager.setNeverAddToWatchLibrary(context, imdbId, title, true)
                             isNeverAdd = true
@@ -411,7 +411,7 @@ fun WatchLibrarySubmenu(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(RoundedCornerShape(CornerRadiusBadge))
                             .background(AaxionDanger.copy(alpha = 0.16f))
                             .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
@@ -438,7 +438,7 @@ private fun ModalScrobblePill(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(CornerRadiusBadgeMedium)
     Box(
         modifier = modifier
             .height(32.dp)

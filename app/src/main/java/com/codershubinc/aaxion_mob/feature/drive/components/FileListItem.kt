@@ -167,9 +167,9 @@ fun FileListItem(
                     modifier = Modifier
                         .width(42.dp)
                         .height(60.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF0C0C12))
-                        .border(0.75.dp, GlassHairline, RoundedCornerShape(8.dp)),
+                        .clip(RoundedCornerShape(CornerRadiusSmall))
+                        .background(MusicSplitTrayBg)
+                        .border(0.75.dp, GlassHairline, RoundedCornerShape(CornerRadiusSmall)),
                     contentAlignment = Alignment.Center
                 ) {
                     val posterSource = remember(omdbItem?.posterUrl) {
@@ -192,14 +192,14 @@ fun FileListItem(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(2.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(RoundedCornerShape(CornerRadiusBar))
                                 .background(Color.Black.copy(alpha = 0.88f))
-                                .border(0.5.dp, StreamerPurple.copy(alpha = 0.75f), RoundedCornerShape(3.dp))
+                                .border(0.5.dp, StreamerPurple.copy(alpha = 0.75f), RoundedCornerShape(CornerRadiusBar))
                                 .padding(horizontal = 3.dp, vertical = 0.5.dp)
                         ) {
                             Text(
                                 text = seasonBadge,
-                                color = Color(0xFFD4BFFF),
+                                color = BadgePurpleText,
                                 fontSize = 7.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -210,7 +210,7 @@ fun FileListItem(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(CornerRadiusSmall))
                         .background(fileStyle.containerBrush),
                     contentAlignment = Alignment.Center
                 ) {
@@ -233,9 +233,9 @@ fun FileListItem(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(2.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(RoundedCornerShape(CornerRadiusBar))
                                 .background(Color.Black.copy(alpha = 0.88f))
-                                .border(0.5.dp, StreamerPurple.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
+                                .border(0.5.dp, StreamerPurple.copy(alpha = 0.6f), RoundedCornerShape(CornerRadiusBar))
                                 .padding(horizontal = 3.dp, vertical = 0.5.dp)
                         ) {
                             Text(
@@ -289,7 +289,7 @@ fun FileListItem(
                     if (hasOmdbPoster && omdbItem!!.rating.isNotBlank() && omdbItem.rating != "N/A") {
                         Text(
                             text = "★ ${omdbItem.rating}",
-                            color = Color(0xFFFFD700),
+                            color = ImdbGold,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -299,9 +299,9 @@ fun FileListItem(
                     if (seasonBadge != null) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(CornerRadiusTiny))
                                 .background(StreamerPurple.copy(alpha = 0.16f))
-                                .border(0.5.dp, StreamerPurple.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                                .border(0.5.dp, StreamerPurple.copy(alpha = 0.5f), RoundedCornerShape(CornerRadiusTiny))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Text(
@@ -335,9 +335,9 @@ fun FileListItem(
                             val badgeColor = if (isMovie) StreamerOrange else StreamerPurple
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(CornerRadiusTiny))
                                     .background(badgeColor.copy(alpha = 0.16f))
-                                    .border(0.5.dp, badgeColor.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                                    .border(0.5.dp, badgeColor.copy(alpha = 0.5f), RoundedCornerShape(CornerRadiusTiny))
                                     .padding(horizontal = 4.dp, vertical = 1.dp)
                             ) {
                                 Text(

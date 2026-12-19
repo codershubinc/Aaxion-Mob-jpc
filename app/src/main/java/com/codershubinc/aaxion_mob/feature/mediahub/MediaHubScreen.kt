@@ -56,6 +56,7 @@ import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaE
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryResult
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
@@ -294,7 +295,7 @@ fun MediaHubScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(CornerRadiusCardCompact),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = accentColor,
                 unfocusedBorderColor = GlassHairline,
@@ -434,13 +435,13 @@ fun MediaHubScreen(
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        Button(
+                        GlassButton(
+                            text = "Retry",
                             onClick = { refreshTrigger++ },
-                            colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.Black),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Retry", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
+                            isPrimary = true,
+                            accentColor = accentColor,
+                            cornerRadius = CornerRadiusPill
+                        )
                     }
                 }
             }

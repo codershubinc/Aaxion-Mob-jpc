@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.upload.UploadManager
 import com.codershubinc.aaxion_mob.core.upload.UploadStatus
 import com.codershubinc.aaxion_mob.core.upload.UploadTask
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassModalBottomSheet
 import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_mob.ui.theme.*
 
@@ -173,23 +175,10 @@ fun MobileUploadStatus(
 
     // Expandable Detailed Modal Bottom Sheet
     if (showModalSheet) {
-        ModalBottomSheet(
+        GlassModalBottomSheet(
             onDismissRequest = { showModalSheet = false },
-            containerColor = Color(0xFF090D14),
-            scrimColor = Color.Black.copy(alpha = 0.65f),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(vertical = 10.dp)
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(GlassHairline)
-                )
-            }
+            accentHighlight = accentColor
         ) {
-            com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow(preserveWindowFlags = true)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -223,16 +212,23 @@ fun MobileUploadStatus(
 
                     Row {
                         if (hasActive) {
-                            TextButton(onClick = { uploadManager.cancelAll() }) {
-                                Text("Cancel All", color = StreamerOrange, fontSize = 12.sp)
-                            }
+                            GlassButton(
+                                text = "Cancel All",
+                                onClick = { uploadManager.cancelAll() },
+                                isPrimary = false,
+                                accentColor = StreamerOrange,
+                                cornerRadius = CornerRadiusSmall
+                            )
                         } else {
-                            TextButton(onClick = {
-                                uploadManager.clearFinished()
-                                showModalSheet = false
-                            }) {
-                                Text("Clear", color = TextSecondary, fontSize = 12.sp)
-                            }
+                            GlassButton(
+                                text = "Clear",
+                                onClick = {
+                                    uploadManager.clearFinished()
+                                    showModalSheet = false
+                                },
+                                isPrimary = false,
+                                cornerRadius = CornerRadiusSmall
+                            )
                         }
                     }
                 }
@@ -277,7 +273,7 @@ private fun MobileUploadTaskItem(
         UploadStatus.CANCELLED -> TextMuted
     }
 
-    val itemShape = RoundedCornerShape(12.dp)
+    val itemShape = RoundedCornerShape(CornerRadiusPill)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -345,7 +341,7 @@ private fun MobileUploadTaskItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp)),
+                    .clip(RoundedCornerShape(CornerRadiusMicro)),
                 color = accentColor,
                 trackColor = GlassHairline
             )

@@ -22,10 +22,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.EpisodeItem
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
 import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
+import com.codershubinc.aaxion_mob.ui.theme.VideoHudBg
 
 /**
  * Floating Up Next pill displayed in the video player near episode completion
@@ -40,7 +42,7 @@ fun UpNextOverlay(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(CornerRadiusMedium)
     val badge = nextEpisode.parsed.seasonEpisodeBadge
     val title = nextEpisode.parsed.getFormattedTitle(null)
         .ifBlank { nextEpisode.file.displayName(36) }
@@ -50,7 +52,7 @@ fun UpNextOverlay(
             .widthIn(min = 210.dp, max = 300.dp)
             .clip(cardShape)
             .border(1.dp, accentColor.copy(alpha = 0.55f), cardShape),
-        color = Color(0xEB0E121B),
+        color = VideoHudBg.copy(alpha = 0.92f),
         shadowElevation = 12.dp,
         shape = cardShape
     ) {

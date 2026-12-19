@@ -10,10 +10,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassCard
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassDialog
 import com.codershubinc.aaxion_mob.ui.theme.*
@@ -108,9 +107,9 @@ internal fun MarkedDirectoryTile(
                     // Refined micro-badge
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(CornerRadiusCompact))
                             .background(tileTint.copy(alpha = 0.12f))
-                            .border(0.5.dp, tileTint.copy(alpha = 0.30f), RoundedCornerShape(6.dp))
+                            .border(0.5.dp, tileTint.copy(alpha = 0.30f), RoundedCornerShape(CornerRadiusCompact))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
@@ -138,9 +137,9 @@ internal fun MarkedDirectoryTile(
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(CornerRadiusCompact))
                         .background(statusTint.copy(alpha = 0.12f))
-                        .border(0.5.dp, statusTint.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
+                        .border(0.5.dp, statusTint.copy(alpha = 0.25f), RoundedCornerShape(CornerRadiusCompact))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Row(
@@ -212,20 +211,24 @@ internal fun MarkedDirectoryTile(
             title = "Unmark Directory",
             accentHighlight = tileTint,
             confirmButton = {
-                TextButton(
+                GlassButton(
+                    text = "Unmark",
                     onClick = {
                         showUnmarkDialog = false
                         onRemoveClick()
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = AaxionDanger)
-                ) {
-                    Text("Unmark", fontWeight = FontWeight.Bold)
-                }
+                    isPrimary = true,
+                    accentColor = AaxionDanger,
+                    cornerRadius = CornerRadiusChip
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showUnmarkDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
-                }
+                GlassButton(
+                    text = "Cancel",
+                    onClick = { showUnmarkDialog = false },
+                    isPrimary = false,
+                    cornerRadius = CornerRadiusChip
+                )
             }
         ) {
             Text(

@@ -128,7 +128,7 @@ fun FileActionModal(
                         .padding(bottom = 10.dp)
                         .width(36.dp)
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(CornerRadiusMicro))
                         .background(Color.White.copy(alpha = 0.25f))
                 )
 

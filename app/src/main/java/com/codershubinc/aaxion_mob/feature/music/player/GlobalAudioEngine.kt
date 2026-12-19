@@ -8,6 +8,7 @@ import android.media.MediaFormat
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.PowerManager
+import android.util.Log
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.formatAudioSpecLabel
 import java.util.concurrent.atomic.AtomicLong
@@ -118,12 +119,25 @@ internal class GlobalAudioEngine(private val appContext: Context) {
             runCatching { mp.setVolume(1.0f, 1.0f) }
 
             val uri = Uri.parse(streamUrl)
-            if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
-                mp.setDataSource(uri.path!!)
-            } else if (!authToken.isNullOrBlank()) {
-                mp.setDataSource(appContext, uri, mapOf("Authorization" to "Bearer $authToken"))
-            } else {
-                mp.setDataSource(appContext, uri)
+            Log.d(
+                TAG,
+                "prepareAndPlay gen=$sessionToken file=${file.rawPath} url=${redactUrlForLog(streamUrl)} scheme=${uri.scheme} hasAuthHeader=${!authToken.isNullOrBlank()} initialSeekMs=$initialSeekMs"
+            )
+            try {
+                if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+                    mp.setDataSource(uri.path!!)
+                } else if (!authToken.isNullOrBlank()) {
+                    mp.setDataSource(appContext, uri, mapOf("Authorization" to "Bearer $authToken"))
+                } else {
+                    mp.setDataSource(appContext, uri)
+                }
+            } catch (e: Exception) {
+                Log.e(
+                    TAG,
+                    "setDataSource failed gen=$sessionToken file=${file.rawPath} url=${redactUrlForLog(streamUrl)}: ${e.message}",
+                    e
+                )
+                throw e
             }
 
             mp.setOnPreparedListener { preparedPlayer ->
@@ -151,7 +165,22 @@ internal class GlobalAudioEngine(private val appContext: Context) {
                         applySpeedSafely(preparedPlayer, desiredSpeed)
                     }
                 }
+                Log.d(
+                    TAG,
+                    "onPrepared gen=$sessionToken durationMs=$durationMs spec='$specLabel' autoStart=$shouldAutoStart speed=$desiredSpeed"
+                )
                 onPrepared(durationMs, specLabel, shouldAutoStart)
+            }
+
+            mp.setOnInfoListener { infoPlayer, what, extra ->
+                if (generation.get() == sessionToken && infoPlayer === globalPlayer) {
+                    if (what != MediaPlayer.MEDIA_INFO_BUFFERING_START &&
+                        what != MediaPlayer.MEDIA_INFO_BUFFERING_END
+                    ) {
+                        Log.d(TAG, "onInfo gen=$sessionToken what=${decodeMediaInfoWhat(what)}($what) extra=$extra")
+                    }
+                }
+                false
             }
 
             mp.setOnSeekCompleteListener { seekPlayer ->
@@ -164,11 +193,19 @@ internal class GlobalAudioEngine(private val appContext: Context) {
                 if (generation.get() != sessionToken || completedPlayer !== globalPlayer) {
                     return@setOnCompletionListener
                 }
+                Log.d(TAG, "onCompletion gen=$sessionToken file=${file.rawPath}")
                 onCompletion()
             }
 
             mp.setOnErrorListener { errorPlayer, what, extra ->
-                if (generation.get() != sessionToken || errorPlayer !== globalPlayer) {
+                val activeGen = generation.get()
+                Log.e(
+                    TAG,
+                    "onError gen=$sessionToken activeGen=$activeGen samePlayer=${errorPlayer === globalPlayer} " +
+                        "what=${decodeMediaErrorWhat(what)}($what) extra=${decodeMediaErrorExtra(extra)}($extra) " +
+                        "file=${file.rawPath} url=${redactUrlForLog(streamUrl)}"
+                )
+                if (activeGen != sessionToken || errorPlayer !== globalPlayer) {
                     return@setOnErrorListener true
                 }
                 onError(what, extra)
@@ -295,6 +332,7 @@ internal class GlobalAudioEngine(private val appContext: Context) {
 
     private fun safeStopAndReset(mp: MediaPlayer): Boolean {
         runCatching { mp.setOnPreparedListener(null) }
+        runCatching { mp.setOnInfoListener(null) }
         runCatching { mp.setOnSeekCompleteListener(null) }
         runCatching { mp.setOnCompletionListener(null) }
         runCatching { mp.setOnErrorListener(null) }
@@ -373,5 +411,39 @@ internal class GlobalAudioEngine(private val appContext: Context) {
             channelCount = channels,
             bitrateKbps = bitrateKbps
         )
+    }
+
+    companion object {
+        private const val TAG = "GlobalAudioEngine"
+        private val TOKEN_QUERY_REGEX = Regex("""([?&]tkn=)[^&]+""")
+
+        fun redactUrlForLog(url: String): String {
+            return TOKEN_QUERY_REGEX.replace(url, "$1***")
+        }
+
+        fun decodeMediaErrorWhat(what: Int): String = when (what) {
+            MediaPlayer.MEDIA_ERROR_UNKNOWN -> "MEDIA_ERROR_UNKNOWN"
+            MediaPlayer.MEDIA_ERROR_SERVER_DIED -> "MEDIA_ERROR_SERVER_DIED"
+            else -> "WHAT_$what"
+        }
+
+        fun decodeMediaErrorExtra(extra: Int): String = when (extra) {
+            MediaPlayer.MEDIA_ERROR_IO -> "MEDIA_ERROR_IO"
+            MediaPlayer.MEDIA_ERROR_MALFORMED -> "MEDIA_ERROR_MALFORMED"
+            MediaPlayer.MEDIA_ERROR_UNSUPPORTED -> "MEDIA_ERROR_UNSUPPORTED"
+            MediaPlayer.MEDIA_ERROR_TIMED_OUT -> "MEDIA_ERROR_TIMED_OUT"
+            Int.MIN_VALUE -> "UNKNOWN_ERROR"
+            else -> "EXTRA_$extra"
+        }
+
+        fun decodeMediaInfoWhat(what: Int): String = when (what) {
+            MediaPlayer.MEDIA_INFO_UNKNOWN -> "MEDIA_INFO_UNKNOWN"
+            MediaPlayer.MEDIA_INFO_BUFFERING_START -> "BUFFERING_START"
+            MediaPlayer.MEDIA_INFO_BUFFERING_END -> "BUFFERING_END"
+            MediaPlayer.MEDIA_INFO_BAD_INTERLEAVING -> "BAD_INTERLEAVING"
+            MediaPlayer.MEDIA_INFO_NOT_SEEKABLE -> "NOT_SEEKABLE"
+            MediaPlayer.MEDIA_INFO_METADATA_UPDATE -> "METADATA_UPDATE"
+            else -> "INFO_$what"
+        }
     }
 }

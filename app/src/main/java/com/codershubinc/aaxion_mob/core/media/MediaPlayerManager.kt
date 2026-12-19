@@ -7,11 +7,13 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.PowerManager
 import android.view.Surface
+import android.util.Log
 import com.codershubinc.aaxion_mob.core.media.mediasession.AaxionMediaSessionManager
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
 import com.codershubinc.aaxion_mob.core.model.formatAudioSpecLabel
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
+import com.codershubinc.aaxion_mob.feature.music.player.GlobalAudioEngine
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import java.util.concurrent.atomic.AtomicLong
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
@@ -372,11 +374,17 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
                     }
 
                     setOnErrorListener { _, what, extra ->
+                        Log.e(
+                            "MediaPlayerManager",
+                            "MediaPlayer error what=${GlobalAudioEngine.decodeMediaErrorWhat(what)}($what) " +
+                                "extra=${GlobalAudioEngine.decodeMediaErrorExtra(extra)}($extra) " +
+                                "file=${file.rawPath} url=${GlobalAudioEngine.redactUrlForLog(streamUrl)}"
+                        )
                         _state.update {
                             it.copy(
                                 isBuffering = false,
                                 isPlaying = false,
-                                errorMessage = "Playback error ($what, $extra)"
+                                errorMessage = "Playback error (${GlobalAudioEngine.decodeMediaErrorWhat(what)}, ${GlobalAudioEngine.decodeMediaErrorExtra(extra)})"
                             )
                         }
                         stopProgressTracker()

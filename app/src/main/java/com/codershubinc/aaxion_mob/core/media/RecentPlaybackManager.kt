@@ -2,6 +2,9 @@ package com.codershubinc.aaxion_mob.core.media
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.codershubinc.aaxion_mob.core.data.MusicStatsDb
+import com.codershubinc.aaxion_mob.core.data.VideoMetadataCacheDb
+import com.codershubinc.aaxion_mob.core.data.VideoPlaybackMeta
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.ui.designsystem.formatTimeMs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -191,8 +194,9 @@ data class SavedAudioQueueSession(
  */
 class RecentPlaybackManager private constructor(context: Context) {
 
+    private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("aaxion_recent_media_history", Context.MODE_PRIVATE)
+        appContext.getSharedPreferences("aaxion_recent_media_history", Context.MODE_PRIVATE)
 
     private val _recentItems = MutableStateFlow<List<RecentMediaItem>>(emptyList())
     val recentItems: StateFlow<List<RecentMediaItem>> = _recentItems.asStateFlow()
@@ -230,7 +234,10 @@ class RecentPlaybackManager private constructor(context: Context) {
     }
 
     private fun persistItems(items: List<RecentMediaItem>) {
-        val safeItems = items.take(30)
+        val safeItems = items.take(30).map { item ->
+            val sanitizedArt = VideoPlaybackMeta.sanitizeArtworkHint(item.artworkUrl).ifBlank { null }
+            item.copy(artworkUrl = sanitizedArt)
+        }
         val array = JSONArray()
         safeItems.forEach { array.put(it.toJson()) }
         prefs.edit().putString("recent_list", array.toString()).apply()
@@ -295,6 +302,55 @@ class RecentPlaybackManager private constructor(context: Context) {
         val current = _recentItems.value.toMutableList()
         current.removeAll { it.rawPath == rawPath }
         persistItems(current)
+        runCatching { MusicStatsDb.getInstance(appContext).addPlaybackTombstone(rawPath) }
+    }
+
+    /**
+     * Applies a server-synced [VideoPlaybackMeta] snapshot using LWW (`updatedAtMs > local`)
+     * without overwriting active playback positions with 0ms stubs.
+     */
+    fun applyRemotePlaybackItem(remote: VideoPlaybackMeta) {
+        if (remote.rawPath.isBlank()) return
+        val db = VideoMetadataCacheDb.getInstance(appContext)
+        val localDb = db.get(remote.rawPath)
+        val localTs = localDb?.lastWatchedTs ?: 0L
+        val localPos = localDb?.positionMs ?: 0L
+        if (!VideoPlaybackMeta.shouldAcceptRemoteProgress(
+                localPositionMs = localPos,
+                localUpdatedAtMs = localTs,
+                remotePositionMs = remote.positionMs,
+                remoteUpdatedAtMs = remote.lastWatchedTs,
+                remoteIsWatched = remote.isWatched
+            )
+        ) {
+            return
+        }
+
+        db.upsert(remote.copy(dirty = false), allowZeroOverwrite = remote.isWatched)
+
+        if (!remote.mediaType.equals("audio", ignoreCase = true)) {
+            val current = _recentItems.value.toMutableList()
+            val idx = current.indexOfFirst { it.rawPath == remote.rawPath }
+            val updatedItem = RecentMediaItem(
+                id = remote.rawPath,
+                title = remote.title.ifBlank { remote.rawPath.substringAfterLast('/') },
+                subtitle = remote.subtitle,
+                rawPath = remote.rawPath,
+                isVideo = true,
+                isAudio = false,
+                durationMs = remote.durationMs,
+                progressMs = remote.positionMs,
+                artworkUrl = VideoPlaybackMeta.sanitizeArtworkHint(remote.artworkHint).ifBlank { null },
+                size = remote.fileSize,
+                lastPlayedTs = remote.lastWatchedTs
+            )
+            if (idx >= 0) {
+                current[idx] = updatedItem
+            } else {
+                current.add(0, updatedItem)
+            }
+            persistItems(current.sortedByDescending { it.lastPlayedTs })
+        }
     }
 
     fun clearAll() {

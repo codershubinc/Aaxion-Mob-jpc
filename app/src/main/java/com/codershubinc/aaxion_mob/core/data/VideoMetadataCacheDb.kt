@@ -8,7 +8,7 @@ import com.codershubinc.aaxion_mob.ui.designsystem.formatTimeMs
 import java.util.Locale
 
 /**
- * Model representing video playback metadata and streaming statistics.
+ * Model representing video playback metadata, cross-device resume position, and streaming statistics.
  */
 data class VideoPlaybackMeta(
     val rawPath: String,
@@ -22,8 +22,71 @@ data class VideoPlaybackMeta(
     val mimeType: String = "",
     val fileSize: Long = 0L,
     val lastWatchedTs: Long = System.currentTimeMillis(),
-    val source: String = "VLC"
+    val source: String = "VLC",
+    val dirty: Boolean = true,
+    val mediaType: String = "video",
+    val isWatched: Boolean = false,
+    val artworkHint: String = "",
+    val audioDelayUs: Long = 0L,
+    val subtitleDelayUs: Long = 0L,
+    val subtitle: String = "",
+    val musicTrackId: Long = 0L
 ) {
+    companion object {
+        private val TOKEN_PARAM_REGEX = Regex("([?&](?:tkn|token)=)[^&]*", RegexOption.IGNORE_CASE)
+
+        /**
+         * Removes ephemeral auth query parameters (`?tkn=` / `&token=`) and internal Aaxion API URLs
+         * so persisted resume payloads never store expiring access credentials or stale LAN IPs.
+         */
+        fun sanitizeArtworkHint(url: String?): String {
+            val trimmed = url?.trim().orEmpty()
+            if (trimmed.isBlank()) return ""
+            if (trimmed.contains("/api/", ignoreCase = true) ||
+                trimmed.contains("tkn=", ignoreCase = true) ||
+                trimmed.contains("token=", ignoreCase = true)
+            ) {
+                return ""
+            }
+            return trimmed
+        }
+
+        /**
+         * Strips `?tkn=` / `&token=` parameters from a URL string safely.
+         */
+        fun stripTokenQueryParams(url: String?): String {
+            val raw = url?.trim().orEmpty()
+            if (raw.isEmpty()) return ""
+            return raw.replace(TOKEN_PARAM_REGEX, "").trimEnd('?', '&')
+        }
+
+        /**
+         * Determines whether a synced remote resume item should overwrite the local copy using LWW,
+         * enforcing the 0ms guard so an unplayed remote stub never overwrites active progress.
+         */
+        fun shouldAcceptRemoteProgress(
+            localPositionMs: Long,
+            localUpdatedAtMs: Long,
+            remotePositionMs: Long,
+            remoteUpdatedAtMs: Long,
+            remoteIsWatched: Boolean
+        ): Boolean {
+            if (remoteUpdatedAtMs <= localUpdatedAtMs) return false
+            if (remotePositionMs <= 0L && localPositionMs > 0L && !remoteIsWatched) return false
+            return true
+        }
+
+        private fun gcd(a: Int, b: Int): Int {
+            var x = a
+            var y = b
+            while (y != 0) {
+                val temp = y
+                y = x % y
+                x = temp
+            }
+            return if (x == 0) 1 else kotlin.math.abs(x)
+        }
+    }
     val resolutionLabel: String
         get() = when {
             width >= 3840 || height >= 2160 -> "4K UHD"
@@ -64,19 +127,6 @@ data class VideoPlaybackMeta(
 
     val percentWatched: Int
         get() = if (durationMs > 0L) ((positionMs * 100) / durationMs).toInt().coerceIn(0, 100) else 0
-
-    companion object {
-        private fun gcd(a: Int, b: Int): Int {
-            var x = a
-            var y = b
-            while (y != 0) {
-                val temp = y
-                y = x % y
-                x = temp
-            }
-            return if (x == 0) 1 else kotlin.math.abs(x)
-        }
-    }
 }
 
 /**
@@ -100,32 +150,74 @@ class VideoMetadataCacheDb private constructor(context: Context) :
                 mime_type TEXT,
                 file_size INTEGER,
                 last_watched_ts INTEGER,
-                source TEXT
+                source TEXT,
+                dirty INTEGER NOT NULL DEFAULT 1,
+                media_type TEXT DEFAULT 'video',
+                is_watched INTEGER NOT NULL DEFAULT 0,
+                artwork_hint TEXT DEFAULT '',
+                audio_delay_us INTEGER NOT NULL DEFAULT 0,
+                subtitle_delay_us INTEGER NOT NULL DEFAULT 0,
+                subtitle TEXT DEFAULT '',
+                music_track_id INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_NAME")
-        onCreate(db)
+        if (oldVersion < 2) {
+            val alterCols = listOf(
+                "ALTER TABLE $TABLE_NAME ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1",
+                "ALTER TABLE $TABLE_NAME ADD COLUMN media_type TEXT DEFAULT 'video'",
+                "ALTER TABLE $TABLE_NAME ADD COLUMN is_watched INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE $TABLE_NAME ADD COLUMN artwork_hint TEXT DEFAULT ''",
+                "ALTER TABLE $TABLE_NAME ADD COLUMN audio_delay_us INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE $TABLE_NAME ADD COLUMN subtitle_delay_us INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE $TABLE_NAME ADD COLUMN subtitle TEXT DEFAULT ''",
+                "ALTER TABLE $TABLE_NAME ADD COLUMN music_track_id INTEGER NOT NULL DEFAULT 0"
+            )
+            alterCols.forEach { sql -> runCatching { db.execSQL(sql) } }
+        }
     }
 
-    fun upsert(meta: VideoPlaybackMeta) {
+    fun upsert(meta: VideoPlaybackMeta, allowZeroOverwrite: Boolean = false) {
+        val existing = get(meta.rawPath)
+        val preservedPos = if (!allowZeroOverwrite && meta.positionMs <= 0L && (existing?.positionMs ?: 0L) > 0L && !meta.isWatched) {
+            existing!!.positionMs
+        } else {
+            meta.positionMs
+        }
+        val safeDuration = if (meta.durationMs > 0L) meta.durationMs else (existing?.durationMs ?: 0L)
+        val safeWatched = meta.isWatched ||
+            (existing?.isWatched == true) ||
+            (safeDuration > 0L && preservedPos >= (safeDuration * 0.90).toLong())
+        val safeArtHint = VideoPlaybackMeta.sanitizeArtworkHint(meta.artworkHint)
+            .ifBlank { existing?.artworkHint.orEmpty() }
+        val safeFileSize = if (meta.fileSize > 0L) meta.fileSize else (existing?.fileSize ?: 0L)
+        val sanitizedStreamUrl = VideoPlaybackMeta.stripTokenQueryParams(meta.streamUrl)
+
         val db = writableDatabase
         val values = ContentValues().apply {
             put("raw_path", meta.rawPath)
             put("title", meta.title)
-            put("stream_url", meta.streamUrl)
-            put("duration_ms", meta.durationMs)
-            put("position_ms", meta.positionMs)
-            put("width", meta.width)
-            put("height", meta.height)
-            put("bitrate", meta.bitrate)
-            put("mime_type", meta.mimeType)
-            put("file_size", meta.fileSize)
+            put("stream_url", sanitizedStreamUrl)
+            put("duration_ms", safeDuration)
+            put("position_ms", preservedPos)
+            put("width", if (meta.width > 0) meta.width else (existing?.width ?: 0))
+            put("height", if (meta.height > 0) meta.height else (existing?.height ?: 0))
+            put("bitrate", if (meta.bitrate > 0L) meta.bitrate else (existing?.bitrate ?: 0L))
+            put("mime_type", meta.mimeType.ifBlank { existing?.mimeType.orEmpty() })
+            put("file_size", safeFileSize)
             put("last_watched_ts", meta.lastWatchedTs)
             put("source", meta.source)
+            put("dirty", if (meta.dirty) 1 else 0)
+            put("media_type", meta.mediaType.ifBlank { existing?.mediaType ?: "video" })
+            put("is_watched", if (safeWatched) 1 else 0)
+            put("artwork_hint", safeArtHint)
+            put("audio_delay_us", meta.audioDelayUs)
+            put("subtitle_delay_us", meta.subtitleDelayUs)
+            put("subtitle", meta.subtitle.ifBlank { existing?.subtitle.orEmpty() })
+            put("music_track_id", if (meta.musicTrackId > 0L) meta.musicTrackId else (existing?.musicTrackId ?: 0L))
         }
         db.insertWithOnConflict(TABLE_NAME, null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -170,20 +262,86 @@ class VideoMetadataCacheDb private constructor(context: Context) :
         return list
     }
 
+    fun getDirty(): List<VideoPlaybackMeta> {
+        val list = mutableListOf<VideoPlaybackMeta>()
+        val db = readableDatabase
+        val cursor = db.query(
+            TABLE_NAME,
+            null,
+            "dirty = 1",
+            null,
+            null,
+            null,
+            "last_watched_ts DESC"
+        )
+        cursor.use {
+            while (it.moveToNext()) {
+                list.add(cursorToMeta(it))
+            }
+        }
+        return list
+    }
+
+    fun markClean(rawPaths: List<String>) {
+        if (rawPaths.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply { put("dirty", 0) }
+            rawPaths.forEach { path ->
+                db.update(TABLE_NAME, cv, "raw_path = ?", arrayOf(path))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
+     * Fallback lookup by `(fileSize > 0 && filename)` when a media file has been moved across directories.
+     */
+    fun findBySizeAndFilename(fileName: String, fileSize: Long): VideoPlaybackMeta? {
+        if (fileSize <= 0L || fileName.isBlank()) return null
+        val cursor = readableDatabase.query(
+            TABLE_NAME,
+            null,
+            "file_size = ? AND raw_path LIKE ?",
+            arrayOf(fileSize.toString(), "%/$fileName"),
+            null,
+            null,
+            "last_watched_ts DESC",
+            "1"
+        )
+        return cursor.use { if (it.moveToFirst()) cursorToMeta(it) else null }
+    }
+
     fun updatePosition(rawPath: String, positionMs: Long, durationMs: Long = 0L) {
         val existing = get(rawPath)
+        val now = System.currentTimeMillis()
         if (existing != null) {
             val safeDur = if (durationMs > 0L) durationMs else existing.durationMs
-            upsert(existing.copy(positionMs = positionMs, durationMs = safeDur, lastWatchedTs = System.currentTimeMillis()))
+            val isWatchedNow = existing.isWatched || (safeDur > 0L && positionMs >= (safeDur * 0.90).toLong())
+            upsert(
+                existing.copy(
+                    positionMs = positionMs,
+                    durationMs = safeDur,
+                    isWatched = isWatchedNow,
+                    dirty = true,
+                    lastWatchedTs = now
+                )
+            )
         } else {
             val filename = rawPath.substringAfterLast('/')
+            val isWatchedNow = durationMs > 0L && positionMs >= (durationMs * 0.90).toLong()
             upsert(
                 VideoPlaybackMeta(
                     rawPath = rawPath,
                     title = filename,
                     positionMs = positionMs,
                     durationMs = durationMs,
-                    lastWatchedTs = System.currentTimeMillis()
+                    isWatched = isWatchedNow,
+                    dirty = true,
+                    lastWatchedTs = now
                 )
             )
         }
@@ -200,25 +358,45 @@ class VideoMetadataCacheDb private constructor(context: Context) :
     }
 
     private fun cursorToMeta(cursor: android.database.Cursor): VideoPlaybackMeta {
+        fun optIntCol(name: String, default: Int = 0): Int {
+            val idx = cursor.getColumnIndex(name)
+            return if (idx >= 0 && !cursor.isNull(idx)) cursor.getInt(idx) else default
+        }
+        fun optLongCol(name: String, default: Long = 0L): Long {
+            val idx = cursor.getColumnIndex(name)
+            return if (idx >= 0 && !cursor.isNull(idx)) cursor.getLong(idx) else default
+        }
+        fun optStrCol(name: String, default: String = ""): String {
+            val idx = cursor.getColumnIndex(name)
+            return if (idx >= 0 && !cursor.isNull(idx)) cursor.getString(idx) ?: default else default
+        }
         return VideoPlaybackMeta(
-            rawPath = cursor.getString(cursor.getColumnIndexOrThrow("raw_path")),
-            title = cursor.getString(cursor.getColumnIndexOrThrow("title")),
-            streamUrl = cursor.getString(cursor.getColumnIndexOrThrow("stream_url")) ?: "",
-            durationMs = cursor.getLong(cursor.getColumnIndexOrThrow("duration_ms")),
-            positionMs = cursor.getLong(cursor.getColumnIndexOrThrow("position_ms")),
-            width = cursor.getInt(cursor.getColumnIndexOrThrow("width")),
-            height = cursor.getInt(cursor.getColumnIndexOrThrow("height")),
-            bitrate = cursor.getLong(cursor.getColumnIndexOrThrow("bitrate")),
-            mimeType = cursor.getString(cursor.getColumnIndexOrThrow("mime_type")) ?: "",
-            fileSize = cursor.getLong(cursor.getColumnIndexOrThrow("file_size")),
-            lastWatchedTs = cursor.getLong(cursor.getColumnIndexOrThrow("last_watched_ts")),
-            source = cursor.getString(cursor.getColumnIndexOrThrow("source")) ?: "VLC"
+            rawPath = optStrCol("raw_path"),
+            title = optStrCol("title"),
+            streamUrl = optStrCol("stream_url"),
+            durationMs = optLongCol("duration_ms"),
+            positionMs = optLongCol("position_ms"),
+            width = optIntCol("width"),
+            height = optIntCol("height"),
+            bitrate = optLongCol("bitrate"),
+            mimeType = optStrCol("mime_type"),
+            fileSize = optLongCol("file_size"),
+            lastWatchedTs = optLongCol("last_watched_ts"),
+            source = optStrCol("source", "VLC"),
+            dirty = optIntCol("dirty", 1) == 1,
+            mediaType = optStrCol("media_type", "video"),
+            isWatched = optIntCol("is_watched", 0) == 1,
+            artworkHint = optStrCol("artwork_hint"),
+            audioDelayUs = optLongCol("audio_delay_us"),
+            subtitleDelayUs = optLongCol("subtitle_delay_us"),
+            subtitle = optStrCol("subtitle"),
+            musicTrackId = optLongCol("music_track_id")
         )
     }
 
     companion object {
         private const val DB_NAME = "aaxion_video_metadata_cache.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         private const val TABLE_NAME = "video_metadata"
 
         @Volatile

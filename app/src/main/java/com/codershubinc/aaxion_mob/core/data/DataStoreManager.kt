@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_mob.core.data
 
 import android.content.Context
+import android.os.Build
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -8,7 +9,18 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import java.util.UUID
+
+/**
+ * Stable client device identity persisted outside ephemeral auth token wipes.
+ */
+data class StatsDeviceIdentity(
+    val deviceId: String,
+    val deviceName: String,
+    val platform: String = "android"
+)
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "aaxion_settings")
 
@@ -30,6 +42,43 @@ class DataStoreManager(private val context: Context) {
         val TUNNEL_SERVER_URI_KEY = stringPreferencesKey("tunnel_server_uri")
         val HIDE_STATUS_BAR_KEY = androidx.datastore.preferences.core.booleanPreferencesKey("hide_status_bar")
         val HIDE_NAVIGATION_BAR_KEY = androidx.datastore.preferences.core.booleanPreferencesKey("hide_navigation_bar")
+        val STATS_DEVICE_ID_KEY = stringPreferencesKey("stats_device_id")
+
+        private const val STATS_IDENTITY_PREFS = "aaxion_stats_identity"
+        private const val KEY_SYNC_STATS_DEVICE_ID = "stats_device_id"
+        private const val KEY_SYNC_STATS_DEVICE_NAME = "stats_device_name"
+
+        /**
+         * Returns the stable [StatsDeviceIdentity] synchronously, generating a persistent UUID v4
+         * once on first call so telemetry DB, backups, and WebSocket sync share one stable ID across logouts.
+         */
+        fun getOrCreateStatsIdentity(context: Context): StatsDeviceIdentity {
+            val prefs = context.applicationContext.getSharedPreferences(STATS_IDENTITY_PREFS, Context.MODE_PRIVATE)
+            var id = prefs.getString(KEY_SYNC_STATS_DEVICE_ID, null).orEmpty().trim()
+            if (id.isBlank()) {
+                id = UUID.randomUUID().toString()
+                prefs.edit().putString(KEY_SYNC_STATS_DEVICE_ID, id).apply()
+            }
+            val defaultName = buildString {
+                val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+                val model = Build.MODEL?.trim().orEmpty()
+                if (model.startsWith(manufacturer, ignoreCase = true) || manufacturer.isBlank()) {
+                    append(model.ifBlank { "Android Device" })
+                } else {
+                    append("$manufacturer $model")
+                }
+            }
+            var deviceName = prefs.getString(KEY_SYNC_STATS_DEVICE_NAME, null).orEmpty().trim()
+            if (deviceName.isBlank()) {
+                deviceName = defaultName
+                prefs.edit().putString(KEY_SYNC_STATS_DEVICE_NAME, deviceName).apply()
+            }
+            return StatsDeviceIdentity(
+                deviceId = id,
+                deviceName = deviceName,
+                platform = "android"
+            )
+        }
     }
 
     suspend fun setPrioritizedServerUris(uris: List<String>) {
@@ -187,9 +236,35 @@ class DataStoreManager(private val context: Context) {
     val tunnelServerUri: Flow<String?> = context.dataStore.data
         .map { preferences -> preferences[TUNNEL_SERVER_URI_KEY] }
 
-    suspend fun clearAll() {
+    suspend fun getOrCreateStatsDeviceId(): String {
+        val identity = getOrCreateStatsIdentity(context)
+        val existing = context.dataStore.data.map { it[STATS_DEVICE_ID_KEY] }.firstOrNull()
+        if (existing != identity.deviceId) {
+            context.dataStore.edit { preferences ->
+                preferences[STATS_DEVICE_ID_KEY] = identity.deviceId
+            }
+        }
+        return identity.deviceId
+    }
+
+    /**
+     * Clears the user's authentication session.
+     * By default (`wipeLocalHistory = false`), preserves `stats_device_id` and local playback/stats history
+     * so accidental logout recovers cleanly upon signing back in.
+     */
+    suspend fun clearAll(wipeLocalHistory: Boolean = false) {
+        val stableId = getOrCreateStatsIdentity(context).deviceId
         context.dataStore.edit { preferences ->
-            preferences.clear()
+            if (wipeLocalHistory) {
+                preferences.clear()
+                preferences[STATS_DEVICE_ID_KEY] = stableId
+            } else {
+                preferences.remove(MASTER_TOKEN_KEY)
+                preferences.remove(ACCESS_TOKEN_KEY)
+                preferences.remove(TOKEN_TIMESTAMP_KEY)
+                preferences.remove(USERNAME_KEY)
+                preferences[STATS_DEVICE_ID_KEY] = stableId
+            }
         }
     }
 }

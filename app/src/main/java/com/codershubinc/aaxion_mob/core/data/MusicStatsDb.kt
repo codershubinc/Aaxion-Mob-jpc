@@ -1,0 +1,882 @@
+package com.codershubinc.aaxion_mob.core.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.codershubinc.aaxion_mob.core.media.stats.LocalPlaySession
+import com.codershubinc.aaxion_mob.core.media.stats.SongKeyHelper
+import com.google.gson.Gson
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+data class LocalSongStatRow(
+    val songKey: String,
+    val trackId: Long = 0L,
+    val title: String,
+    val artists: List<String> = emptyList(),
+    val album: String = "",
+    val playCount: Long = 0L,
+    val totalListenMs: Long = 0L,
+    val firstPlayedMs: Long = 0L,
+    val lastPlayedMs: Long = 0L,
+    val rawPath: String = "",
+    val imagePath: String = ""
+)
+
+data class LocalDailyStatRow(
+    val dateLocal: String,
+    val playCount: Long = 0L,
+    val totalListenMs: Long = 0L
+)
+
+data class ArtistStatSummary(
+    val artist: String,
+    val playCount: Long,
+    val totalListenMs: Long,
+    val trackCount: Int
+)
+
+data class SourceDeviceStatSummary(
+    val sourceApp: String,
+    val playCount: Long,
+    val totalListenMs: Long
+)
+
+data class PlaybackTombstone(
+    val rawPath: String,
+    val deletedAtMs: Long
+)
+
+data class MusicStatsOverview(
+    val todayListenMs: Long = 0L,
+    val todayPlayCount: Long = 0L,
+    val weekListenMs: Long = 0L,
+    val weekPlayCount: Long = 0L,
+    val totalListenMs: Long = 0L,
+    val totalPlayCount: Long = 0L,
+    val uniqueSongsCount: Int = 0,
+    val streakDays: Int = 0,
+    val pendingDirtyCount: Int = 0,
+    val topSongs: List<LocalSongStatRow> = emptyList(),
+    val topArtists: List<ArtistStatSummary> = emptyList(),
+    val dailyHistory: List<LocalDailyStatRow> = emptyList(),
+    val recentSessions: List<LocalPlaySession> = emptyList(),
+    val sourceBreakdown: List<SourceDeviceStatSummary> = emptyList(),
+    val updatedAtMs: Long = System.currentTimeMillis()
+)
+
+/**
+ * Pure helper computing daily streak ending today or yesterday from YYYY-MM-DD active dates.
+ */
+internal fun computeListeningStreakDays(
+    activeDates: Set<String>,
+    today: LocalDate = LocalDate.now()
+): Int {
+    if (activeDates.isEmpty()) return 0
+    val fmt = DateTimeFormatter.ISO_LOCAL_DATE
+    var cursor = if (today.format(fmt) in activeDates) {
+        today
+    } else if (today.minusDays(1).format(fmt) in activeDates) {
+        today.minusDays(1)
+    } else {
+        return 0
+    }
+    var streak = 0
+    while (cursor.format(fmt) in activeDates) {
+        streak++
+        cursor = cursor.minusDays(1)
+    }
+    return streak
+}
+
+/**
+ * Pure snapshot matcher verifying whether a synced session still matches what was sent over HTTP/WS.
+ */
+internal fun shouldClearDirtyAfterAck(
+    currentListenedMs: Long,
+    currentCountedPlay: Boolean,
+    ackedListenedMs: Long,
+    ackedCountedPlay: Boolean
+): Boolean = currentListenedMs <= ackedListenedMs && currentCountedPlay == ackedCountedPlay
+
+/**
+ * Persistent SQLite store for Aaxion local-first playback telemetry, daily rollups, sync watermarks,
+ * and Continue Playing tombstones. Uses WAL mode for concurrent UI reads and player ticks.
+ */
+class MusicStatsDb private constructor(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
+
+    private val lock = Any()
+    private val _overview = MutableStateFlow(MusicStatsOverview())
+    val overview: StateFlow<MusicStatsOverview> = _overview.asStateFlow()
+
+    init {
+        refreshOverview()
+    }
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.setForeignKeyConstraintsEnabled(true)
+        db.enableWriteAheadLogging()
+        runCatching { db.rawQuery("PRAGMA busy_timeout=5000;", null).use { it.moveToFirst() } }
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TBL_SESSIONS (
+                session_id TEXT PRIMARY KEY,
+                song_key TEXT NOT NULL,
+                track_id INTEGER DEFAULT 0,
+                raw_path TEXT DEFAULT '',
+                title TEXT NOT NULL,
+                artists_json TEXT NOT NULL,
+                album TEXT DEFAULT '',
+                source_app TEXT NOT NULL,
+                started_at_ms INTEGER NOT NULL,
+                date_local TEXT NOT NULL,
+                tz_offset_min INTEGER NOT NULL,
+                listened_ms INTEGER NOT NULL DEFAULT 0,
+                duration_ms INTEGER NOT NULL DEFAULT 0,
+                counted_play INTEGER NOT NULL DEFAULT 0,
+                completed INTEGER NOT NULL DEFAULT 0,
+                dirty INTEGER NOT NULL DEFAULT 1,
+                synced_listened_ms INTEGER NOT NULL DEFAULT 0,
+                synced_counted INTEGER NOT NULL DEFAULT 0,
+                updated_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sessions_dirty ON $TBL_SESSIONS(dirty)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sessions_date ON $TBL_SESSIONS(date_local)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sessions_started ON $TBL_SESSIONS(started_at_ms DESC)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sessions_song ON $TBL_SESSIONS(song_key)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TBL_SONG_STATS (
+                song_key TEXT PRIMARY KEY,
+                track_id INTEGER DEFAULT 0,
+                title TEXT NOT NULL,
+                artists_json TEXT NOT NULL,
+                album TEXT DEFAULT '',
+                play_count INTEGER NOT NULL DEFAULT 0,
+                total_listen_ms INTEGER NOT NULL DEFAULT 0,
+                first_played_ms INTEGER NOT NULL DEFAULT 0,
+                last_played_ms INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TBL_DAILY_STATS (
+                date_local TEXT PRIMARY KEY,
+                play_count INTEGER NOT NULL DEFAULT 0,
+                total_listen_ms INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TBL_SYNC_META (
+                meta_key TEXT PRIMARY KEY,
+                meta_value TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TBL_TOMBSTONES (
+                raw_path TEXT PRIMARY KEY,
+                deleted_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        onCreate(db)
+    }
+
+    /**
+     * Atomically upserts [session] and updates `local_song_stats` + `local_daily_stats` via `(new - old)` deltas
+     * in one SQLite transaction so offline stats always remain exact.
+     */
+    fun upsertPlaySession(session: LocalPlaySession) {
+        synchronized(lock) {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                upsertSessionInTransaction(db, session, markDirtyWhenUpdated = session.dirty)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            refreshOverviewLocked(db)
+        }
+    }
+
+    /**
+     * Merges imported or server-pulled [sessions] without destroying newer local listening progress,
+     * marking sessions with [markImportedDirty] (`dirty = 1` for local backup restore, `0` for server pull).
+     *
+     * @return number of sessions inserted or advancing local listened duration.
+     */
+    fun mergePlaySessions(
+        sessions: List<LocalPlaySession>,
+        markImportedDirty: Boolean
+    ): Int {
+        if (sessions.isEmpty()) return 0
+        var mergedCount = 0
+        synchronized(lock) {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                sessions.forEach { incoming ->
+                    val existing = querySessionByIdLocked(db, incoming.sessionId)
+                    if (existing == null) {
+                        val candidate = incoming.copy(
+                            dirty = markImportedDirty,
+                            syncedListenedMs = if (markImportedDirty) 0L else incoming.listenedMs,
+                            syncedCounted = if (markImportedDirty) false else incoming.countedPlay
+                        )
+                        upsertSessionInTransaction(db, candidate, markDirtyWhenUpdated = markImportedDirty)
+                        mergedCount++
+                    } else {
+                        val mergedListened = maxOf(existing.listenedMs, incoming.listenedMs)
+                        val mergedCounted = existing.countedPlay || incoming.countedPlay
+                        val mergedCompleted = existing.completed || incoming.completed
+                        val advanced = mergedListened > existing.listenedMs ||
+                            (mergedCounted && !existing.countedPlay) ||
+                            (mergedCompleted && !existing.completed)
+                        if (advanced) {
+                            val updated = existing.copy(
+                                listenedMs = mergedListened,
+                                durationMs = maxOf(existing.durationMs, incoming.durationMs),
+                                countedPlay = mergedCounted,
+                                completed = mergedCompleted,
+                                dirty = if (markImportedDirty) true else existing.dirty,
+                                syncedListenedMs = if (!markImportedDirty) maxOf(existing.syncedListenedMs, incoming.listenedMs) else existing.syncedListenedMs,
+                                syncedCounted = if (!markImportedDirty) (existing.syncedCounted || incoming.countedPlay) else existing.syncedCounted,
+                                updatedAtMs = maxOf(existing.updatedAtMs, incoming.updatedAtMs)
+                            )
+                            upsertSessionInTransaction(db, updated, markDirtyWhenUpdated = updated.dirty)
+                            mergedCount++
+                        } else if (!markImportedDirty && existing.dirty) {
+                            // Server pull confirms same or newer remote state
+                            val synced = existing.copy(
+                                dirty = !shouldClearDirtyAfterAck(
+                                    existing.listenedMs,
+                                    existing.countedPlay,
+                                    incoming.listenedMs,
+                                    incoming.countedPlay
+                                ),
+                                syncedListenedMs = maxOf(existing.syncedListenedMs, incoming.listenedMs),
+                                syncedCounted = existing.syncedCounted || incoming.countedPlay
+                            )
+                            upsertSessionInTransaction(db, synced, markDirtyWhenUpdated = synced.dirty)
+                        }
+                    }
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            refreshOverviewLocked(db)
+        }
+        return mergedCount
+    }
+
+    private fun upsertSessionInTransaction(
+        db: SQLiteDatabase,
+        session: LocalPlaySession,
+        markDirtyWhenUpdated: Boolean
+    ) {
+        val existing = querySessionByIdLocked(db, session.sessionId)
+        val oldListened = existing?.listenedMs ?: 0L
+        val oldCounted = if (existing?.countedPlay == true) 1L else 0L
+        val newListened = maxOf(oldListened, session.listenedMs)
+        val newCountedBool = (existing?.countedPlay == true) || session.countedPlay
+        val newCounted = if (newCountedBool) 1L else 0L
+
+        val deltaListen = newListened - oldListened
+        val deltaPlays = newCounted - oldCounted
+
+        val values = ContentValues().apply {
+            put("session_id", session.sessionId)
+            put("song_key", session.songKey)
+            put("track_id", session.trackId)
+            put("raw_path", session.rawPath)
+            put("title", session.title)
+            put("artists_json", session.artistsJson)
+            put("album", session.album)
+            put("source_app", session.sourceApp)
+            put("started_at_ms", session.startedAtMs)
+            put("date_local", session.dateLocal)
+            put("tz_offset_min", session.tzOffsetMin)
+            put("listened_ms", newListened)
+            put("duration_ms", maxOf(existing?.durationMs ?: 0L, session.durationMs))
+            put("counted_play", newCounted.toInt())
+            put("completed", if ((existing?.completed == true) || session.completed) 1 else 0)
+            put("dirty", if (markDirtyWhenUpdated) 1 else 0)
+            put("synced_listened_ms", session.syncedListenedMs)
+            put("synced_counted", if (session.syncedCounted) 1 else 0)
+            put("updated_at_ms", maxOf(existing?.updatedAtMs ?: 0L, session.updatedAtMs))
+        }
+        db.insertWithOnConflict(TBL_SESSIONS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+
+        if (deltaListen != 0L || deltaPlays != 0L || existing == null) {
+            applySongStatDelta(db, session, deltaPlays, deltaListen)
+            applyDailyStatDelta(db, session.dateLocal, deltaPlays, deltaListen)
+        }
+    }
+
+    private fun applySongStatDelta(
+        db: SQLiteDatabase,
+        session: LocalPlaySession,
+        deltaPlays: Long,
+        deltaListen: Long
+    ) {
+        val cursor = db.query(
+            TBL_SONG_STATS,
+            null,
+            "song_key = ?",
+            arrayOf(session.songKey),
+            null,
+            null,
+            null
+        )
+        cursor.use { c ->
+            if (c.moveToFirst()) {
+                val curPlays = c.getLong(c.getColumnIndexOrThrow("play_count"))
+                val curListen = c.getLong(c.getColumnIndexOrThrow("total_listen_ms"))
+                val curFirst = c.getLong(c.getColumnIndexOrThrow("first_played_ms"))
+                val curLast = c.getLong(c.getColumnIndexOrThrow("last_played_ms"))
+                val curTrackId = c.getLong(c.getColumnIndexOrThrow("track_id"))
+                val curAlbum = c.getString(c.getColumnIndexOrThrow("album")).orEmpty()
+
+                val upd = ContentValues().apply {
+                    put("track_id", if (session.trackId > 0L) session.trackId else curTrackId)
+                    put("title", session.title)
+                    if (session.artists.isNotEmpty()) put("artists_json", session.artistsJson)
+                    if (session.album.isNotBlank() && curAlbum.isBlank()) put("album", session.album)
+                    put("play_count", (curPlays + deltaPlays).coerceAtLeast(0L))
+                    put("total_listen_ms", (curListen + deltaListen).coerceAtLeast(0L))
+                    put("first_played_ms", minOf(curFirst.takeIf { it > 0L } ?: session.startedAtMs, session.startedAtMs))
+                    put("last_played_ms", maxOf(curLast, session.startedAtMs))
+                }
+                db.update(TBL_SONG_STATS, upd, "song_key = ?", arrayOf(session.songKey))
+            } else {
+                val ins = ContentValues().apply {
+                    put("song_key", session.songKey)
+                    put("track_id", session.trackId)
+                    put("title", session.title)
+                    put("artists_json", session.artistsJson)
+                    put("album", session.album)
+                    put("play_count", deltaPlays.coerceAtLeast(0L))
+                    put("total_listen_ms", deltaListen.coerceAtLeast(0L))
+                    put("first_played_ms", session.startedAtMs)
+                    put("last_played_ms", session.startedAtMs)
+                }
+                db.insertWithOnConflict(TBL_SONG_STATS, null, ins, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+        }
+    }
+
+    private fun applyDailyStatDelta(
+        db: SQLiteDatabase,
+        dateLocal: String,
+        deltaPlays: Long,
+        deltaListen: Long
+    ) {
+        val cursor = db.query(
+            TBL_DAILY_STATS,
+            null,
+            "date_local = ?",
+            arrayOf(dateLocal),
+            null,
+            null,
+            null
+        )
+        cursor.use { c ->
+            if (c.moveToFirst()) {
+                val curPlays = c.getLong(c.getColumnIndexOrThrow("play_count"))
+                val curListen = c.getLong(c.getColumnIndexOrThrow("total_listen_ms"))
+                val upd = ContentValues().apply {
+                    put("play_count", (curPlays + deltaPlays).coerceAtLeast(0L))
+                    put("total_listen_ms", (curListen + deltaListen).coerceAtLeast(0L))
+                }
+                db.update(TBL_DAILY_STATS, upd, "date_local = ?", arrayOf(dateLocal))
+            } else {
+                val ins = ContentValues().apply {
+                    put("date_local", dateLocal)
+                    put("play_count", deltaPlays.coerceAtLeast(0L))
+                    put("total_listen_ms", deltaListen.coerceAtLeast(0L))
+                }
+                db.insertWithOnConflict(TBL_DAILY_STATS, null, ins, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+        }
+    }
+
+    fun getDirtySessions(limit: Int = 200): List<LocalPlaySession> {
+        synchronized(lock) {
+            val db = readableDatabase
+            val list = mutableListOf<LocalPlaySession>()
+            val cursor = db.query(
+                TBL_SESSIONS,
+                null,
+                "dirty = 1",
+                null,
+                null,
+                null,
+                "started_at_ms ASC",
+                limit.coerceAtLeast(1).toString()
+            )
+            cursor.use { c ->
+                while (c.moveToNext()) {
+                    list.add(cursorToSession(c))
+                }
+            }
+            return list
+        }
+    }
+
+    fun getAllSessions(limit: Int = 5000): List<LocalPlaySession> {
+        synchronized(lock) {
+            val db = readableDatabase
+            val list = mutableListOf<LocalPlaySession>()
+            val cursor = db.query(
+                TBL_SESSIONS,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "started_at_ms DESC",
+                limit.coerceAtLeast(1).toString()
+            )
+            cursor.use { c ->
+                while (c.moveToNext()) {
+                    list.add(cursorToSession(c))
+                }
+            }
+            return list
+        }
+    }
+
+    /**
+     * Clears `dirty = 0` ONLY for [ackedIds] whose local `listened_ms` and `counted_play` still match
+     * the synced snapshot. If playback continued while in-flight, keeps `dirty = 1`.
+     */
+    fun markSessionsAcked(
+        ackedIds: List<String>,
+        syncedSnapshots: Map<String, Pair<Long, Boolean>>
+    ) {
+        if (ackedIds.isEmpty()) return
+        synchronized(lock) {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                ackedIds.forEach { sessionId ->
+                    val current = querySessionByIdLocked(db, sessionId) ?: return@forEach
+                    val sent = syncedSnapshots[sessionId]
+                        ?: Pair(current.listenedMs, current.countedPlay)
+                    val stillMatches = shouldClearDirtyAfterAck(
+                        currentListenedMs = current.listenedMs,
+                        currentCountedPlay = current.countedPlay,
+                        ackedListenedMs = sent.first,
+                        ackedCountedPlay = sent.second
+                    )
+                    val values = ContentValues().apply {
+                        put("synced_listened_ms", maxOf(current.syncedListenedMs, sent.first))
+                        put("synced_counted", if (current.syncedCounted || sent.second) 1 else 0)
+                        put("dirty", if (stillMatches) 0 else 1)
+                    }
+                    db.update(TBL_SESSIONS, values, "session_id = ?", arrayOf(sessionId))
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            refreshOverviewLocked(db)
+        }
+    }
+
+    /**
+     * Recomputes `local_song_stats` and `local_daily_stats` directly from `local_play_sessions`.
+     */
+    fun rebuildDerivedCaches() {
+        synchronized(lock) {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete(TBL_SONG_STATS, null, null)
+                db.delete(TBL_DAILY_STATS, null, null)
+                val all = mutableListOf<LocalPlaySession>()
+                db.query(TBL_SESSIONS, null, null, null, null, null, "started_at_ms ASC").use { c ->
+                    while (c.moveToNext()) all.add(cursorToSession(c))
+                }
+                all.forEach { s ->
+                    applySongStatDelta(
+                        db = db,
+                        session = s,
+                        deltaPlays = if (s.countedPlay) 1L else 0L,
+                        deltaListen = s.listenedMs
+                    )
+                    applyDailyStatDelta(
+                        db = db,
+                        dateLocal = s.dateLocal,
+                        deltaPlays = if (s.countedPlay) 1L else 0L,
+                        deltaListen = s.listenedMs
+                    )
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            refreshOverviewLocked(db)
+        }
+    }
+
+    fun getMeta(key: String): String? {
+        synchronized(lock) {
+            val cursor = readableDatabase.query(
+                TBL_SYNC_META,
+                arrayOf("meta_value"),
+                "meta_key = ?",
+                arrayOf(key),
+                null,
+                null,
+                null
+            )
+            return cursor.use { if (it.moveToFirst()) it.getString(0) else null }
+        }
+    }
+
+    fun setMeta(key: String, value: String) {
+        synchronized(lock) {
+            val cv = ContentValues().apply {
+                put("meta_key", key)
+                put("meta_value", value)
+            }
+            writableDatabase.insertWithOnConflict(TBL_SYNC_META, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+    }
+
+    fun addPlaybackTombstone(rawPath: String, deletedAtMs: Long = System.currentTimeMillis()) {
+        if (rawPath.isBlank()) return
+        synchronized(lock) {
+            val cv = ContentValues().apply {
+                put("raw_path", rawPath)
+                put("deleted_at_ms", deletedAtMs)
+            }
+            writableDatabase.insertWithOnConflict(TBL_TOMBSTONES, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+    }
+
+    fun getPlaybackTombstones(): List<PlaybackTombstone> {
+        synchronized(lock) {
+            val list = mutableListOf<PlaybackTombstone>()
+            readableDatabase.query(TBL_TOMBSTONES, null, null, null, null, null, "deleted_at_ms ASC").use { c ->
+                while (c.moveToNext()) {
+                    list.add(
+                        PlaybackTombstone(
+                            rawPath = c.getString(c.getColumnIndexOrThrow("raw_path")),
+                            deletedAtMs = c.getLong(c.getColumnIndexOrThrow("deleted_at_ms"))
+                        )
+                    )
+                }
+            }
+            return list
+        }
+    }
+
+    fun removePlaybackTombstone(rawPath: String) {
+        synchronized(lock) {
+            writableDatabase.delete(TBL_TOMBSTONES, "raw_path = ?", arrayOf(rawPath))
+        }
+    }
+
+    fun findSampleSessionForSongKey(songKey: String): LocalPlaySession? {
+        synchronized(lock) {
+            readableDatabase.query(
+                TBL_SESSIONS,
+                null,
+                "song_key = ?",
+                arrayOf(songKey),
+                null,
+                null,
+                "updated_at_ms DESC",
+                "1"
+            ).use { c ->
+                return if (c.moveToFirst()) cursorToSession(c) else null
+            }
+        }
+    }
+
+    fun refreshOverview() {
+        synchronized(lock) {
+            refreshOverviewLocked(readableDatabase)
+        }
+    }
+
+    fun clearAll() {
+        synchronized(lock) {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete(TBL_SESSIONS, null, null)
+                db.delete(TBL_SONG_STATS, null, null)
+                db.delete(TBL_DAILY_STATS, null, null)
+                db.delete(TBL_TOMBSTONES, null, null)
+                db.delete(TBL_SYNC_META, null, null)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            refreshOverviewLocked(db)
+        }
+    }
+
+    private fun refreshOverviewLocked(db: SQLiteDatabase) {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val todayKey = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val weekStartKey = today.minusDays(6).format(DateTimeFormatter.ISO_LOCAL_DATE)
+
+        val dailyRows = mutableListOf<LocalDailyStatRow>()
+        val activeDates = HashSet<String>()
+        var totalListen = 0L
+        var totalPlays = 0L
+        var todayListen = 0L
+        var todayPlays = 0L
+        var weekListen = 0L
+        var weekPlays = 0L
+
+        db.query(TBL_DAILY_STATS, null, null, null, null, null, "date_local DESC").use { c ->
+            while (c.moveToNext()) {
+                val date = c.getString(c.getColumnIndexOrThrow("date_local"))
+                val plays = c.getLong(c.getColumnIndexOrThrow("play_count"))
+                val listen = c.getLong(c.getColumnIndexOrThrow("total_listen_ms"))
+                val row = LocalDailyStatRow(dateLocal = date, playCount = plays, totalListenMs = listen)
+                dailyRows += row
+                if (listen > 0L || plays > 0L) activeDates += date
+                totalListen += listen
+                totalPlays += plays
+                if (date == todayKey) {
+                    todayListen += listen
+                    todayPlays += plays
+                }
+                if (date >= weekStartKey) {
+                    weekListen += listen
+                    weekPlays += plays
+                }
+            }
+        }
+
+        // Latest rawPath per song_key so offline UI can map artwork / play on tap
+        val songRawPathMap = HashMap<String, String>()
+        db.rawQuery(
+            "SELECT song_key, raw_path FROM $TBL_SESSIONS WHERE raw_path != '' ORDER BY started_at_ms DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val k = c.getString(0) ?: continue
+                val p = c.getString(1).orEmpty()
+                if (p.isNotBlank() && !songRawPathMap.containsKey(k)) {
+                    songRawPathMap[k] = p
+                }
+            }
+        }
+
+        val songStats = mutableListOf<LocalSongStatRow>()
+        db.query(
+            TBL_SONG_STATS,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "total_listen_ms DESC, play_count DESC"
+        ).use { c ->
+            while (c.moveToNext()) {
+                val songKey = c.getString(c.getColumnIndexOrThrow("song_key"))
+                val trackId = c.getLong(c.getColumnIndexOrThrow("track_id"))
+                val title = c.getString(c.getColumnIndexOrThrow("title"))
+                val artistsJson = c.getString(c.getColumnIndexOrThrow("artists_json")).orEmpty()
+                val album = c.getString(c.getColumnIndexOrThrow("album")).orEmpty()
+                val plays = c.getLong(c.getColumnIndexOrThrow("play_count"))
+                val listen = c.getLong(c.getColumnIndexOrThrow("total_listen_ms"))
+                val firstMs = c.getLong(c.getColumnIndexOrThrow("first_played_ms"))
+                val lastMs = c.getLong(c.getColumnIndexOrThrow("last_played_ms"))
+                songStats += LocalSongStatRow(
+                    songKey = songKey,
+                    trackId = trackId,
+                    title = title,
+                    artists = LocalPlaySession.parseArtistsJson(artistsJson),
+                    album = album,
+                    playCount = plays,
+                    totalListenMs = listen,
+                    firstPlayedMs = firstMs,
+                    lastPlayedMs = lastMs,
+                    rawPath = songRawPathMap[songKey].orEmpty()
+                )
+            }
+        }
+
+        // Artist rollup derived from songStats
+        val artistAgg = LinkedHashMap<String, Triple<Long, Long, MutableSet<String>>>()
+        songStats.forEach { song ->
+            val artistList = song.artists.ifEmpty { listOf("Unknown Artist") }
+            artistList.forEach { rawArtist ->
+                val clean = rawArtist.trim().ifBlank { "Unknown Artist" }
+                val existing = artistAgg[clean]
+                if (existing == null) {
+                    artistAgg[clean] = Triple(song.playCount, song.totalListenMs, hashSetOf(song.songKey))
+                } else {
+                    existing.third.add(song.songKey)
+                    artistAgg[clean] = Triple(
+                        existing.first + song.playCount,
+                        existing.second + song.totalListenMs,
+                        existing.third
+                    )
+                }
+            }
+        }
+        val topArtists = artistAgg.entries
+            .map { (name, triple) ->
+                ArtistStatSummary(
+                    artist = name,
+                    playCount = triple.first,
+                    totalListenMs = triple.second,
+                    trackCount = triple.third.size
+                )
+            }
+            .sortedWith(compareByDescending<ArtistStatSummary> { it.totalListenMs }.thenByDescending { it.playCount })
+            .take(15)
+
+        val recentSessions = mutableListOf<LocalPlaySession>()
+        db.query(TBL_SESSIONS, null, null, null, null, null, "started_at_ms DESC", "30").use { c ->
+            while (c.moveToNext()) {
+                recentSessions += cursorToSession(c)
+            }
+        }
+
+        var pendingDirty = 0
+        db.rawQuery("SELECT COUNT(*) FROM $TBL_SESSIONS WHERE dirty = 1", null).use { c ->
+            if (c.moveToFirst()) pendingDirty = c.getInt(0)
+        }
+
+        val sourceBreakdown = mutableListOf<SourceDeviceStatSummary>()
+        db.rawQuery(
+            "SELECT source_app, COALESCE(SUM(counted_play),0), COALESCE(SUM(listened_ms),0) FROM $TBL_SESSIONS GROUP BY source_app ORDER BY SUM(listened_ms) DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                sourceBreakdown += SourceDeviceStatSummary(
+                    sourceApp = c.getString(0).orEmpty().ifBlank { LocalPlaySession.DEFAULT_SOURCE_APP },
+                    playCount = c.getLong(1),
+                    totalListenMs = c.getLong(2)
+                )
+            }
+        }
+
+        val dailyByDate = dailyRows.associateBy { it.dateLocal }
+        val chartDays = (13 downTo 0).map { daysAgo ->
+            val key = today.minusDays(daysAgo.toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
+            dailyByDate[key] ?: LocalDailyStatRow(dateLocal = key, playCount = 0L, totalListenMs = 0L)
+        }
+
+        _overview.value = MusicStatsOverview(
+            todayListenMs = todayListen,
+            todayPlayCount = todayPlays,
+            weekListenMs = weekListen,
+            weekPlayCount = weekPlays,
+            totalListenMs = totalListen,
+            totalPlayCount = totalPlays,
+            uniqueSongsCount = songStats.size,
+            streakDays = computeListeningStreakDays(activeDates, today),
+            pendingDirtyCount = pendingDirty,
+            topSongs = songStats.take(25),
+            topArtists = topArtists,
+            dailyHistory = chartDays,
+            recentSessions = recentSessions,
+            sourceBreakdown = sourceBreakdown,
+            updatedAtMs = System.currentTimeMillis()
+        )
+    }
+
+    private fun querySessionByIdLocked(db: SQLiteDatabase, sessionId: String): LocalPlaySession? {
+        db.query(
+            TBL_SESSIONS,
+            null,
+            "session_id = ?",
+            arrayOf(sessionId),
+            null,
+            null,
+            null
+        ).use { c ->
+            return if (c.moveToFirst()) cursorToSession(c) else null
+        }
+    }
+
+    private fun cursorToSession(c: android.database.Cursor): LocalPlaySession {
+        return LocalPlaySession(
+            sessionId = c.getString(c.getColumnIndexOrThrow("session_id")),
+            songKey = c.getString(c.getColumnIndexOrThrow("song_key")),
+            trackId = c.getLong(c.getColumnIndexOrThrow("track_id")),
+            rawPath = c.getString(c.getColumnIndexOrThrow("raw_path")).orEmpty(),
+            title = c.getString(c.getColumnIndexOrThrow("title")),
+            artists = LocalPlaySession.parseArtistsJson(
+                c.getString(c.getColumnIndexOrThrow("artists_json")).orEmpty()
+            ),
+            album = c.getString(c.getColumnIndexOrThrow("album")).orEmpty(),
+            sourceApp = c.getString(c.getColumnIndexOrThrow("source_app")),
+            startedAtMs = c.getLong(c.getColumnIndexOrThrow("started_at_ms")),
+            dateLocal = c.getString(c.getColumnIndexOrThrow("date_local")),
+            tzOffsetMin = c.getInt(c.getColumnIndexOrThrow("tz_offset_min")),
+            listenedMs = c.getLong(c.getColumnIndexOrThrow("listened_ms")),
+            durationMs = c.getLong(c.getColumnIndexOrThrow("duration_ms")),
+            countedPlay = c.getInt(c.getColumnIndexOrThrow("counted_play")) == 1,
+            completed = c.getInt(c.getColumnIndexOrThrow("completed")) == 1,
+            dirty = c.getInt(c.getColumnIndexOrThrow("dirty")) == 1,
+            syncedListenedMs = c.getLong(c.getColumnIndexOrThrow("synced_listened_ms")),
+            syncedCounted = c.getInt(c.getColumnIndexOrThrow("synced_counted")) == 1,
+            updatedAtMs = c.getLong(c.getColumnIndexOrThrow("updated_at_ms"))
+        )
+    }
+
+    companion object {
+        private const val DB_NAME = "aaxion_music_stats.db"
+        private const val DB_VERSION = 1
+
+        private const val TBL_SESSIONS = "local_play_sessions"
+        private const val TBL_SONG_STATS = "local_song_stats"
+        private const val TBL_DAILY_STATS = "local_daily_stats"
+        private const val TBL_SYNC_META = "local_sync_meta"
+        private const val TBL_TOMBSTONES = "local_playback_tombstones"
+
+        const val META_LAST_MUSIC_PULL_MS = "last_music_pull_ms"
+        const val META_LAST_PLAYBACK_PULL_MS = "last_playback_pull_ms"
+        const val META_LAST_BACKUP_MS = "last_backup_ms"
+        const val META_SERVER_SYNC_SUPPORTED = "server_sync_supported"
+        const val META_SERVER_SYNC_CHECKED_MS = "server_sync_checked_ms"
+
+        @Volatile
+        private var instance: MusicStatsDb? = null
+
+        fun getInstance(context: Context): MusicStatsDb {
+            return instance ?: synchronized(this) {
+                instance ?: MusicStatsDb(context.applicationContext).also { instance = it }
+            }
+        }
+    }
+}

@@ -211,9 +211,14 @@ class TokenManager private constructor(private val context: Context) {
         return response
     }
 
-    suspend fun clearSession() {
+    suspend fun clearSession(wipeLocalHistory: Boolean = false) {
         periodicJob?.cancel()
-        dataStore.clearAll()
+        dataStore.clearAll(wipeLocalHistory = wipeLocalHistory)
+        if (wipeLocalHistory) {
+            runCatching { MusicStatsDb.getInstance(context).clearAll() }
+            runCatching { VideoMetadataCacheDb.getInstance(context).clear() }
+            runCatching { com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context).clearAll() }
+        }
         _masterTokenState.value = null
         _accessTokenState.value = null
         _lastRefreshTimestamp.value = 0L

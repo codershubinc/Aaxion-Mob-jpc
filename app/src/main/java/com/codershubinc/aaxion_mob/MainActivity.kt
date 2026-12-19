@@ -269,6 +269,13 @@ class MainActivity : ComponentActivity() {
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(applicationContext).onActivityResumed()
     }
 
+    override fun onStop() {
+        super.onStop()
+        com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(applicationContext).flushStatsNow()
+        com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager.getInstance(applicationContext)
+            .pushPlaybackProgressThrottled(force = true)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(applicationContext).setLauncher(null)
@@ -333,8 +340,12 @@ fun AppNavigation(
     val startDestination = if (isLoggedIn) "drive" else "login"
 
     LaunchedEffect(isLoggedIn) {
+        val syncManager = com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager.getInstance(context)
         if (!isLoggedIn) {
+            syncManager.wsClient.disconnect()
             com.codershubinc.aaxion_mob.core.media.globalmedia.MusicLibraryRepository.getInstance().clear()
+        } else {
+            syncManager.scheduleStartupOrLoginSync(forceProbe = false)
         }
     }
 

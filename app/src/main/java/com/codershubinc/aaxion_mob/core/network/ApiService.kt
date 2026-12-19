@@ -122,4 +122,56 @@ interface ApiService {
         @retrofit2.http.Url url: String,
         @Header("Authorization") token: String
     ): Response<okhttp3.ResponseBody>
+
+    // ==========================================
+    // Music Stats & Telemetry Sync Endpoints
+    // ==========================================
+    @POST(ApiEndpoints.MUSIC_STATS.SYNC)
+    suspend fun syncMusicStats(
+        @Body body: com.codershubinc.aaxion_mob.core.media.stats.MusicStatsSyncRequest,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.media.stats.MusicStatsSyncResponse>
+
+    @GET(ApiEndpoints.MUSIC_STATS.PULL)
+    suspend fun pullMusicStats(
+        @Query("sinceMs") sinceMs: Long,
+        @Query("limit") limit: Int = 500,
+        @Query("scope") scope: String = "user",
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.media.stats.MusicStatsPullResponse>
+
+    @GET(ApiEndpoints.MUSIC_STATS.SUMMARY)
+    suspend fun getMusicStatsSummary(
+        @Query("date") date: String? = null,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.media.stats.MusicStatsSummaryResponse>
+
+    @POST
+    suspend fun uploadMusicStatsArtwork(
+        @Url url: String,
+        @Body body: okhttp3.RequestBody,
+        @Header("Authorization") token: String
+    ): Response<okhttp3.ResponseBody>
+
+    // ==========================================
+    // Cross-Device Playback & Resume Restore
+    // ==========================================
+    @POST(ApiEndpoints.PLAYBACK.SYNC)
+    suspend fun syncPlaybackState(
+        @Body body: com.codershubinc.aaxion_mob.core.media.stats.PlaybackSyncRequest,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.media.stats.PlaybackStateResponse>
+
+    @GET(ApiEndpoints.PLAYBACK.STATE)
+    suspend fun getPlaybackState(
+        @Query("sinceMs") sinceMs: Long = 0L,
+        @Query("limit") limit: Int = 50,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.media.stats.PlaybackStateResponse>
+
+    @DELETE(ApiEndpoints.PLAYBACK.DELETE_STATE)
+    suspend fun deletePlaybackState(
+        @Query("rawPath") rawPath: String,
+        @Header("Authorization") token: String
+    ): Response<Void>
 }

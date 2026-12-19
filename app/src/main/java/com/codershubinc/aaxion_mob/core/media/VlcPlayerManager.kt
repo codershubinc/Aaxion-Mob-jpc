@@ -108,6 +108,8 @@ class VlcPlayerManager private constructor(private val context: Context) {
 
     private var inAppController: InAppVideoController? = null
 
+    fun getInAppController(): InAppVideoController? = inAppController
+
     fun registerInAppController(controller: InAppVideoController) {
         this.inAppController = controller
     }
@@ -262,6 +264,8 @@ class VlcPlayerManager private constructor(private val context: Context) {
         _progressUpdates.value = _progressUpdates.value + (rawPath to safePos)
         RecentPlaybackManager.getInstance(context).updateProgress(rawPath, safePos, durationMs)
         cacheDb.updatePosition(rawPath, safePos, durationMs)
+        com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager.getInstance(context)
+            .pushPlaybackProgressThrottled(force = false)
 
         _activeVideoSession.value?.let { current ->
             if (current.rawPath == rawPath) {
@@ -291,6 +295,9 @@ class VlcPlayerManager private constructor(private val context: Context) {
 
         _progressUpdates.value = _progressUpdates.value - rawPath
         cacheDb.delete(rawPath)
+        RecentPlaybackManager.getInstance(context).removeItem(rawPath)
+        com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager.getInstance(context)
+            .pushPlaybackProgressThrottled(force = true)
 
         if (_activeVideoSession.value?.rawPath == rawPath) {
             _activeVideoSession.value = null

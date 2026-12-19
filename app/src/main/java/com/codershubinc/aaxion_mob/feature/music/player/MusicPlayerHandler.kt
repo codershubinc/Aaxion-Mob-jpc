@@ -1,7 +1,9 @@
 package com.codershubinc.aaxion_mob.feature.music.player
 
 import android.content.Context
+import android.util.Log
 import com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb
+import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.media.ArtworkResolver
 import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
@@ -9,11 +11,16 @@ import com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager
 import com.codershubinc.aaxion_mob.core.media.SavedAudioQueueSession
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
 import com.codershubinc.aaxion_mob.core.media.mediasession.AaxionMediaSessionManager
+import com.codershubinc.aaxion_mob.core.media.stats.ActivePlaySessionStopwatch
+import com.codershubinc.aaxion_mob.core.media.stats.LocalPlaySession
+import com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager
+import com.codershubinc.aaxion_mob.core.media.stats.TrackedMusicMetadata
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
 import com.codershubinc.aaxion_mob.core.model.formatAudioSpecLabel
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
+import com.codershubinc.aaxion_mob.core.network.HttpClientFactory
 import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +34,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Request
 
 /**
  * Application-scoped Music playback coordinator managing queues, playback state,
@@ -38,6 +47,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
     private val engine = GlobalAudioEngine(appContext)
     private val queueController = MusicQueueController()
     private val sessionManager = AaxionMediaSessionManager.getInstance(appContext)
+    private val sessionStopwatch = ActivePlaySessionStopwatch()
+    private val statsSyncManager by lazy { StatsSyncManager.getInstance(appContext) }
 
     private var playJob: Job? = null
     private var progressJob: Job? = null
@@ -47,12 +58,15 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
     private var activeSiblingFiles: List<FileItem>? = null
     private var activeQueueLabel: String = "Music Queue"
     private var lastQueueProgressSyncAt: Long = 0L
+    private var lastTrackedPositionMs: Long = 0L
     @Volatile
     private var seekGuardUntilElapsedMs: Long = 0L
     @Volatile
     private var seekGuardTargetMs: Long = -1L
 
-    private val _state = MutableStateFlow(MusicPlayerState())
+    private val _state = MutableStateFlow(
+        MusicPlayerState(isQueueVisible = readQueueVisiblePref())
+    )
     val state: StateFlow<MusicPlayerState> = _state.asStateFlow()
 
     private val _queueItems = MutableStateFlow<List<MusicQueueEntry>>(emptyList())
@@ -70,6 +84,21 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
     }
 
     companion object {
+        private const val TAG = "MusicPlayerHandler"
+        private const val PREFS_NAME = "aaxion_music_player_prefs"
+        private const val KEY_IMMERSIVE_QUEUE_VISIBLE = "immersive_queue_visible"
+
+        internal fun readQueueVisibleFromPrefs(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_IMMERSIVE_QUEUE_VISIBLE, true)
+
+        internal fun writeQueueVisibleToPrefs(context: Context, visible: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_IMMERSIVE_QUEUE_VISIBLE, visible)
+                .apply()
+        }
+
         @Volatile
         private var instance: MusicPlayerHandler? = null
 
@@ -79,6 +108,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
             }
         }
     }
+
+    private fun readQueueVisiblePref(): Boolean = readQueueVisibleFromPrefs(appContext)
 
     fun playMusicTrack(
         track: MusicTrack,
@@ -231,9 +262,11 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         val hasLibraryTracks = session.items.all { it.isLibraryTrack && it.id != null }
 
         if (hasLibraryTracks) {
+            val offlineRecordsMap = MusicOfflineCacheManager.getInstance(appContext).offlineRecords.value
             val musicTracks = session.items.mapNotNull { item ->
                 val trackId = item.id ?: return@mapNotNull null
-                MusicTrack(
+                val offlineTrack = offlineRecordsMap[item.rawPath]?.toMusicTrack()
+                offlineTrack ?: MusicTrack(
                     id = trackId,
                     title = item.title,
                     artist = item.artist,
@@ -494,6 +527,20 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
     fun play() {
         pauseCompetingVideoPlayers()
         if (engine.start()) {
+            val (preMidnight, activeSession) = sessionStopwatch.tick(
+                isPlaying = true,
+                durationMs = _state.value.durationMs
+            )
+            persistStatsAsync(preMidnight, forceSyncNow = true)
+            activeSession?.let {
+                statsSyncManager.wsClient.sendLiveTick(
+                    session = it,
+                    playbackStatus = "Playing",
+                    positionMs = _state.value.currentPositionMs,
+                    artworkUrlOrPath = _state.value.artworkUrl,
+                    forceImmediate = true
+                )
+            }
             _state.update { it.copy(isPlaying = true) }
             publishMediaSession()
             val cur = _state.value
@@ -510,6 +557,15 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
     fun pause() {
         engine.pause()
         stopProgressTracker()
+        val curPos = _state.value.currentPositionMs
+        val curDur = _state.value.durationMs
+        val isCompletedPos = curDur > 0L && curPos >= (curDur * 0.90).toLong()
+        finalizeActiveStatsSession(
+            markCompleted = isCompletedPos,
+            closeSession = false,
+            playbackStatus = "Paused",
+            positionMs = curPos
+        )
         _state.update { it.copy(isPlaying = false) }
         persistQueueProgressNow(force = true)
         publishMediaSession()
@@ -520,6 +576,21 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         val clamped = engine.seekTo(positionMs, _state.value.durationMs)
         seekGuardTargetMs = clamped
         seekGuardUntilElapsedMs = android.os.SystemClock.elapsedRealtime() + 800L
+        lastTrackedPositionMs = clamped
+        val (preMidnight, activeSession) = sessionStopwatch.tick(
+            isPlaying = _state.value.isPlaying,
+            durationMs = _state.value.durationMs
+        )
+        persistStatsAsync(preMidnight, forceSyncNow = true)
+        activeSession?.let {
+            statsSyncManager.wsClient.sendLiveTick(
+                session = it,
+                playbackStatus = if (_state.value.isPlaying) "Playing" else "Paused",
+                positionMs = clamped,
+                artworkUrlOrPath = _state.value.artworkUrl,
+                forceImmediate = true
+            )
+        }
         _state.update { it.copy(currentPositionMs = clamped) }
         persistQueueProgressNow(force = true)
         publishMediaSession()
@@ -556,6 +627,15 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         _state.update { it.copy(isExpanded = !it.isExpanded) }
     }
 
+    fun setImmersiveQueueVisible(visible: Boolean) {
+        writeQueueVisibleToPrefs(appContext, visible)
+        _state.update { it.copy(isQueueVisible = visible) }
+    }
+
+    fun toggleImmersiveQueue() {
+        setImmersiveQueueVisible(!_state.value.isQueueVisible)
+    }
+
     fun syncArtworkIfAvailable(siblingFiles: List<FileItem>, baseUrl: String, token: String) {
         val current = _state.value.currentFile ?: return
         if (_state.value.artworkUrl == null) {
@@ -567,28 +647,49 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         }
     }
 
+    fun flushStatsNow() {
+        finalizeActiveStatsSession(
+            markCompleted = false,
+            closeSession = false,
+            playbackStatus = if (_state.value.isPlaying) "Playing" else "Paused",
+            positionMs = _state.value.currentPositionMs
+        )
+    }
+
     fun close() {
         persistQueueProgressNow(force = true)
+        finalizeActiveStatsSession(
+            markCompleted = false,
+            closeSession = true,
+            playbackStatus = "Stopped",
+            positionMs = _state.value.currentPositionMs
+        )
         playJob?.cancel()
         playJob = null
         stopProgressTracker()
         engine.stopAndReset()
         queueController.clear()
         _queueItems.value = emptyList()
-        _state.update { MusicPlayerState() }
+        _state.update { MusicPlayerState(isQueueVisible = readQueueVisiblePref()) }
         sessionManager.clear()
         MusicPlaybackService.stop(appContext)
     }
 
     fun release() {
         persistQueueProgressNow(force = true)
+        finalizeActiveStatsSession(
+            markCompleted = false,
+            closeSession = true,
+            playbackStatus = "Stopped",
+            positionMs = _state.value.currentPositionMs
+        )
         playJob?.cancel()
         playJob = null
         stopProgressTracker()
         engine.release()
         queueController.clear()
         _queueItems.value = emptyList()
-        _state.update { MusicPlayerState() }
+        _state.update { MusicPlayerState(isQueueVisible = readQueueVisiblePref()) }
         sessionManager.clear()
         MusicPlaybackService.stop(appContext)
     }
@@ -637,29 +738,64 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         // Cancel any previous load & synchronously reset global MediaPlayer so only 1 stream can prepare/play
         playJob?.cancel()
         stopProgressTracker()
+        finalizeActiveStatsSession(
+            markCompleted = false,
+            closeSession = true,
+            playbackStatus = "Stopped",
+            positionMs = _state.value.currentPositionMs
+        )
         val sessionToken = engine.beginNewGenerationAndReset()
         pauseCompetingVideoPlayers()
 
         playJob = scope.launch {
+            val offlineCache = MusicOfflineCacheManager.getInstance(appContext)
+            val localCachedUri = offlineCache.resolvePlayableUriOrRemote(file.rawPath, "")
+            val hasLocalCache = localCachedUri.isNotBlank()
             val effectiveBase = ServerHandler.getServerUri(appContext, fallback = baseUrl ?: extractBaseUrl(streamUrl))
-            val effectiveStreamUrl = ServerHandler.rewriteUrlToActive(streamUrl, effectiveBase)
-            val effectiveToken = token ?: extractToken(streamUrl)
+            val tokenManager = TokenManager.getInstance(appContext)
+            val fallbackToken = token?.takeIf { it.isNotBlank() } ?: extractToken(streamUrl)
+            val effectiveToken = if (hasLocalCache || effectiveBase.isBlank()) {
+                tokenManager.accessTokenState.value?.takeIf { it.isNotBlank() } ?: fallbackToken
+            } else {
+                withContext(Dispatchers.IO) {
+                    tokenManager.getValidAccessToken(effectiveBase)?.takeIf { it.isNotBlank() }
+                } ?: tokenManager.accessTokenState.value?.takeIf { it.isNotBlank() }
+                    ?: fallbackToken
+            }
+            if (effectiveToken.isNotBlank()) {
+                activeToken = effectiveToken
+            }
+            val effectiveStreamUrl = if (hasLocalCache) {
+                localCachedUri
+            } else {
+                rewriteStreamUrlToken(
+                    url = ServerHandler.rewriteUrlToActive(streamUrl, effectiveBase),
+                    token = effectiveToken
+                )
+            }
 
             val omdb = OmdbMetadataCacheDb.getInstance(appContext).get(file.rawPath)
+            val cachedOfflineRecord = offlineCache.offlineRecords.value[file.rawPath]
             val parsed = MediaTitleParser.parse(file.name)
             val cleanTitle = displayTitle
+                ?: cachedOfflineRecord?.title?.takeIf { it.isNotBlank() }
                 ?: parsed.getFormattedTitle(omdb?.title)
                 ?: omdb?.title
                 ?: file.displayName(40)
             val resolvedArt = artworkUrlOverride
+                ?: cachedOfflineRecord?.imagePath?.takeIf { it.isNotBlank() }?.let { img ->
+                    AaxionUrlBuilder.buildMusicArtworkUrl(effectiveBase, img, effectiveToken)
+                }
                 ?: omdb?.posterUrl
                 ?: if (effectiveBase.isNotEmpty()) {
                     ArtworkResolver.findArtworkUrl(file, siblingFiles, effectiveBase, effectiveToken)
                 } else null
             val cleanArtist = displayArtist
+                ?: cachedOfflineRecord?.artist?.takeIf { it.isNotBlank() }
                 ?: omdb?.year?.takeIf { it.isNotBlank() }?.let { "$it • Aaxion Audio" }
                 ?: "Audio • Aaxion Player"
             val cleanAlbum = displayAlbum
+                ?: cachedOfflineRecord?.album?.takeIf { it.isNotBlank() }
                 ?: omdb?.genre?.takeIf { it.isNotBlank() && it != "N/A" }
                 ?: "Aaxion Library"
 
@@ -671,7 +807,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
             _state.update {
                 it.copy(
                     currentFile = file,
-                    streamUrl = streamUrl,
+                    streamUrl = effectiveStreamUrl,
                     artworkUrl = resolvedArt,
                     isPlaying = false,
                     isBuffering = true,
@@ -690,83 +826,313 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                     audioSpecLabel = initialSpec
                 )
             }
+            lastTrackedPositionMs = initialSeekMs
+            val statsArtist = displayArtist?.takeIf { it.isNotBlank() }
+                ?: cachedOfflineRecord?.artist?.takeIf { it.isNotBlank() }
+                ?: ""
+            val newStatsSession = sessionStopwatch.startNewSession(
+                meta = TrackedMusicMetadata(
+                    trackId = musicTrackId ?: cachedOfflineRecord?.id ?: 0L,
+                    rawPath = file.rawPath,
+                    title = cleanTitle,
+                    rawArtist = statsArtist,
+                    album = cleanAlbum,
+                    durationMs = cachedOfflineRecord?.durationSec?.let { (it * 1000.0).toLong().coerceAtLeast(0L) } ?: 0L
+                ),
+                startPlaying = false
+            )
+            statsSyncManager.wsClient.sendLiveTick(
+                session = newStatsSession,
+                playbackStatus = "Buffering",
+                positionMs = initialSeekMs,
+                artworkUrlOrPath = resolvedArt,
+                forceImmediate = true
+            )
             publishMediaSession()
 
             if (!isActive || engine.generation.get() != sessionToken) return@launch
 
-            val effectivePlayableUrl = MusicOfflineCacheManager
-                .getInstance(appContext)
-                .resolvePlayableUriOrRemote(file.rawPath, streamUrl)
+            val effectivePlayableUrl = if (hasLocalCache) localCachedUri else effectiveStreamUrl
 
-            try {
-                engine.prepareAndPlay(
-                    sessionToken = sessionToken,
-                    file = file,
-                    streamUrl = effectivePlayableUrl,
-                    authToken = effectiveToken,
-                    isLooping = _state.value.isLooping,
-                    playbackSpeed = _state.value.playbackSpeed,
-                    initialSeekMs = initialSeekMs,
-                    onPrepared = { durMs, specLabel, autoStarted ->
-                        val effectivePos = if (initialSeekMs > 0L && (durMs <= 0L || initialSeekMs < durMs)) {
-                            initialSeekMs
-                        } else 0L
-                        _state.update {
-                            it.copy(
-                                isBuffering = false,
-                                isPlaying = autoStarted,
-                                currentPositionMs = effectivePos,
-                                durationMs = durMs,
-                                audioSpecLabel = specLabel.ifEmpty { it.audioSpecLabel }
-                            )
-                        }
-                        persistQueueProgressNow(force = true, explicitDurationMs = durMs)
-                        publishMediaSession()
-                        if (autoStarted) {
-                            MusicPlaybackService.startOrUpdate(
-                                context = appContext,
-                                title = cleanTitle,
-                                subtitle = cleanArtist,
-                                isPlaying = true
-                            )
-                            startProgressTracker()
-                        }
-                    },
-                    onCompletion = {
-                        if (!_state.value.isLooping && hasNextTrack()) {
-                            playNext()
-                        } else if (!_state.value.isLooping) {
-                            stopProgressTracker()
-                            _state.update { it.copy(isPlaying = false, currentPositionMs = it.durationMs) }
-                            persistQueueProgressNow(force = true)
-                            publishMediaSession()
-                            MusicPlaybackService.detachOnPause(appContext)
-                        }
-                    },
-                    onError = { what, extra ->
-                        stopProgressTracker()
-                        _state.update {
-                            it.copy(
-                                isBuffering = false,
-                                isPlaying = false,
-                                errorMessage = "Playback error ($what, $extra)"
-                            )
-                        }
-                        publishMediaSession()
+            Log.d(
+                TAG,
+                "Starting audio session gen=$sessionToken trackId=$musicTrackId file=${file.rawPath} " +
+                    "base=$effectiveBase playable=${GlobalAudioEngine.redactUrlForLog(effectivePlayableUrl)}"
+            )
+
+            prepareEngineWithAuthRetry(
+                sessionToken = sessionToken,
+                file = file,
+                playableUrl = effectivePlayableUrl,
+                effectiveBase = effectiveBase,
+                authToken = effectiveToken,
+                cleanTitle = cleanTitle,
+                cleanArtist = cleanArtist,
+                initialSeekMs = initialSeekMs,
+                allowAuthRetry = true
+            )
+        }
+    }
+
+    private fun prepareEngineWithAuthRetry(
+        sessionToken: Long,
+        file: FileItem,
+        playableUrl: String,
+        effectiveBase: String,
+        authToken: String,
+        cleanTitle: String,
+        cleanArtist: String,
+        initialSeekMs: Long,
+        allowAuthRetry: Boolean
+    ) {
+        try {
+            engine.prepareAndPlay(
+                sessionToken = sessionToken,
+                file = file,
+                streamUrl = playableUrl,
+                authToken = authToken,
+                isLooping = _state.value.isLooping,
+                playbackSpeed = _state.value.playbackSpeed,
+                initialSeekMs = initialSeekMs,
+                onPrepared = { durMs, specLabel, autoStarted ->
+                    val effectivePos = if (initialSeekMs > 0L && (durMs <= 0L || initialSeekMs < durMs)) {
+                        initialSeekMs
+                    } else 0L
+                    lastTrackedPositionMs = effectivePos
+                    val (preMidnight, preparedSession) = sessionStopwatch.tick(
+                        isPlaying = autoStarted,
+                        durationMs = durMs
+                    )
+                    persistStatsAsync(preMidnight, forceSyncNow = true)
+                    preparedSession?.let {
+                        statsSyncManager.wsClient.sendLiveTick(
+                            session = it,
+                            playbackStatus = if (autoStarted) "Playing" else "Paused",
+                            positionMs = effectivePos,
+                            artworkUrlOrPath = _state.value.artworkUrl,
+                            forceImmediate = true
+                        )
                     }
-                )
-            } catch (e: Exception) {
-                if (engine.generation.get() == sessionToken) {
                     _state.update {
                         it.copy(
                             isBuffering = false,
-                            isPlaying = false,
-                            errorMessage = e.message ?: "Failed to initialize audio playback"
+                            isPlaying = autoStarted,
+                            currentPositionMs = effectivePos,
+                            durationMs = durMs,
+                            audioSpecLabel = specLabel.ifEmpty { it.audioSpecLabel }
                         )
                     }
+                    persistQueueProgressNow(force = true, explicitDurationMs = durMs)
                     publishMediaSession()
+                    if (autoStarted) {
+                        MusicPlaybackService.startOrUpdate(
+                            context = appContext,
+                            title = cleanTitle,
+                            subtitle = cleanArtist,
+                            isPlaying = true
+                        )
+                        startProgressTracker()
+                    }
+                },
+                onCompletion = {
+                    if (!_state.value.isLooping && hasNextTrack()) {
+                        finalizeActiveStatsSession(
+                            markCompleted = true,
+                            closeSession = true,
+                            playbackStatus = "Stopped",
+                            positionMs = _state.value.durationMs
+                        )
+                        playNext()
+                    } else if (!_state.value.isLooping) {
+                        stopProgressTracker()
+                        finalizeActiveStatsSession(
+                            markCompleted = true,
+                            closeSession = false,
+                            playbackStatus = "Stopped",
+                            positionMs = _state.value.durationMs
+                        )
+                        _state.update { it.copy(isPlaying = false, currentPositionMs = it.durationMs) }
+                        persistQueueProgressNow(force = true)
+                        publishMediaSession()
+                        MusicPlaybackService.detachOnPause(appContext)
+                    }
+                },
+                onError = { what, extra ->
+                    stopProgressTracker()
+                    scope.launch {
+                        handleAudioPlaybackError(
+                            sessionToken = sessionToken,
+                            file = file,
+                            playableUrl = playableUrl,
+                            effectiveBase = effectiveBase,
+                            authToken = authToken,
+                            cleanTitle = cleanTitle,
+                            cleanArtist = cleanArtist,
+                            initialSeekMs = initialSeekMs,
+                            what = what,
+                            extra = extra,
+                            allowAuthRetry = allowAuthRetry
+                        )
+                    }
                 }
+            )
+        } catch (e: Exception) {
+            Log.e(
+                TAG,
+                "Exception starting MediaPlayer gen=$sessionToken url=${GlobalAudioEngine.redactUrlForLog(playableUrl)}: ${e.message}",
+                e
+            )
+            if (engine.generation.get() == sessionToken) {
+                _state.update {
+                    it.copy(
+                        isBuffering = false,
+                        isPlaying = false,
+                        errorMessage = e.message ?: "Failed to initialize audio playback"
+                    )
+                }
+                publishMediaSession()
             }
+        }
+    }
+
+    private suspend fun handleAudioPlaybackError(
+        sessionToken: Long,
+        file: FileItem,
+        playableUrl: String,
+        effectiveBase: String,
+        authToken: String,
+        cleanTitle: String,
+        cleanArtist: String,
+        initialSeekMs: Long,
+        what: Int,
+        extra: Int,
+        allowAuthRetry: Boolean
+    ) {
+        val whatName = GlobalAudioEngine.decodeMediaErrorWhat(what)
+        val extraName = GlobalAudioEngine.decodeMediaErrorExtra(extra)
+        val redactedUrl = GlobalAudioEngine.redactUrlForLog(playableUrl)
+
+        val probe = if (playableUrl.startsWith("http://") || playableUrl.startsWith("https://")) {
+            probeRemoteStream(playableUrl, authToken)
+        } else {
+            val localFile = runCatching {
+                android.net.Uri.parse(playableUrl).path?.let { java.io.File(it) }
+            }.getOrNull()
+            StreamProbeResult(
+                detail = if (localFile != null) {
+                    "localFile exists=${localFile.exists()} len=${localFile.length()}"
+                } else {
+                    "non-http uri=$redactedUrl"
+                }
+            )
+        }
+
+        Log.e(
+            TAG,
+            "Audio playback error gen=$sessionToken what=$whatName($what) extra=$extraName($extra) " +
+                "file=${file.rawPath} url=$redactedUrl probe=[${probe.detail}]"
+        )
+
+        if (probe.httpStatus == 401 && allowAuthRetry && effectiveBase.isNotBlank() &&
+            engine.generation.get() == sessionToken
+        ) {
+            Log.w(TAG, "Stream probe returned HTTP 401; regenerating access token and retrying gen=$sessionToken")
+            val refreshedToken = withContext(Dispatchers.IO) {
+                TokenManager.getInstance(appContext).handleUnauthorizedAndRegenerate(effectiveBase)
+            }
+            if (!refreshedToken.isNullOrBlank() && engine.generation.get() == sessionToken) {
+                activeToken = refreshedToken
+                val retriedUrl = rewriteStreamUrlToken(playableUrl, refreshedToken)
+                _state.update { it.copy(streamUrl = retriedUrl, isBuffering = true, errorMessage = null) }
+                prepareEngineWithAuthRetry(
+                    sessionToken = sessionToken,
+                    file = file,
+                    playableUrl = retriedUrl,
+                    effectiveBase = effectiveBase,
+                    authToken = refreshedToken,
+                    cleanTitle = cleanTitle,
+                    cleanArtist = cleanArtist,
+                    initialSeekMs = initialSeekMs,
+                    allowAuthRetry = false
+                )
+                return
+            }
+        }
+
+        if (engine.generation.get() != sessionToken) return
+        val readableError = when {
+            probe.httpStatus == 401 -> "Session expired (HTTP 401). Please sign in again."
+            probe.httpStatus != null && probe.httpStatus >= 400 ->
+                "Stream failed (HTTP ${probe.httpStatus}${probe.snippet?.let { ": $it" } ?: ""})"
+            !probe.exceptionSummary.isNullOrBlank() -> "Stream error: ${probe.exceptionSummary}"
+            else -> "Playback error ($whatName, $extraName)"
+        }
+        _state.update {
+            it.copy(
+                isBuffering = false,
+                isPlaying = false,
+                errorMessage = readableError
+            )
+        }
+        publishMediaSession()
+    }
+
+    private data class StreamProbeResult(
+        val httpStatus: Int? = null,
+        val snippet: String? = null,
+        val exceptionSummary: String? = null,
+        val detail: String
+    )
+
+    private suspend fun probeRemoteStream(url: String, token: String): StreamProbeResult =
+        withContext(Dispatchers.IO) {
+            try {
+                val reqBuilder = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("Range", "bytes=0-1")
+                if (token.isNotBlank()) {
+                    reqBuilder.header("Authorization", "Bearer $token")
+                }
+                HttpClientFactory.apiClient.newCall(reqBuilder.build()).execute().use { resp ->
+                    val contentType = resp.header("Content-Type").orEmpty()
+                    val contentLen = resp.header("Content-Length").orEmpty()
+                    val contentRange = resp.header("Content-Range").orEmpty()
+                    val acceptRanges = resp.header("Accept-Ranges").orEmpty()
+                    val snippet = if (!resp.isSuccessful) {
+                        runCatching { resp.peekBody(512).string().replace('\n', ' ').trim() }.getOrNull()
+                    } else null
+                    val detail = buildString {
+                        append("http=").append(resp.code).append(" ").append(resp.message)
+                        append(" protocol=").append(resp.protocol)
+                        if (contentType.isNotBlank()) append(" contentType=").append(contentType)
+                        if (contentLen.isNotBlank()) append(" contentLength=").append(contentLen)
+                        if (contentRange.isNotBlank()) append(" contentRange=").append(contentRange)
+                        if (acceptRanges.isNotBlank()) append(" acceptRanges=").append(acceptRanges)
+                        if (!snippet.isNullOrBlank()) append(" body=").append(snippet)
+                    }
+                    StreamProbeResult(
+                        httpStatus = resp.code,
+                        snippet = snippet?.take(90),
+                        detail = detail
+                    )
+                }
+            } catch (e: Exception) {
+                val exName = "${e.javaClass.simpleName}: ${e.message}"
+                StreamProbeResult(
+                    exceptionSummary = e.message ?: e.javaClass.simpleName,
+                    detail = "probeException=$exName"
+                )
+            }
+        }
+
+    private fun rewriteStreamUrlToken(url: String, token: String): String {
+        if (token.isBlank()) return url
+        val encoded = AaxionUrlBuilder.encodePath(token)
+        return when {
+            url.contains("tkn=") -> url.replace(Regex("([?&]tkn=)[^&]*"), "$1$encoded")
+            url.contains('?') -> "$url&tkn=$encoded"
+            else -> "$url?tkn=$encoded"
         }
     }
 
@@ -783,10 +1149,46 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                         kotlin.math.abs(posDur.first - guardTarget) > 1200L
                     if (!waitingOnAsyncSeek) {
                         seekGuardTargetMs = -1L
+                        val durMs = posDur.second
+                        val isLoopedWrap = _state.value.isLooping &&
+                            durMs > 5_000L &&
+                            lastTrackedPositionMs >= (durMs - 4_000L) &&
+                            posDur.first < 3_000L
+                        if (isLoopedWrap) {
+                            val (oldCompleted, newLoop) = sessionStopwatch.restartForLoop(durMs)
+                            persistStatsAsync(oldCompleted, forceSyncNow = true)
+                            newLoop?.let {
+                                statsSyncManager.wsClient.sendLiveTick(
+                                    session = it,
+                                    playbackStatus = "Playing",
+                                    positionMs = posDur.first,
+                                    artworkUrlOrPath = _state.value.artworkUrl,
+                                    forceImmediate = true
+                                )
+                            }
+                        }
+                        lastTrackedPositionMs = posDur.first
+                        val (preMidnight, curSession) = sessionStopwatch.tick(
+                            isPlaying = true,
+                            durationMs = durMs
+                        )
+                        persistStatsAsync(preMidnight, forceSyncNow = true)
+                        if (curSession != null) {
+                            if (sessionStopwatch.isPeriodicFlushDue()) {
+                                sessionStopwatch.markFlushed()
+                                persistStatsAsync(curSession, forceSyncNow = false)
+                            }
+                            statsSyncManager.wsClient.sendLiveTick(
+                                session = curSession,
+                                playbackStatus = "Playing",
+                                positionMs = posDur.first,
+                                artworkUrlOrPath = _state.value.artworkUrl
+                            )
+                        }
                         _state.update {
                             it.copy(
                                 currentPositionMs = posDur.first,
-                                durationMs = posDur.second,
+                                durationMs = durMs,
                                 isPlaying = true
                             )
                         }
@@ -795,6 +1197,33 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                 }
                 delay(250L)
             }
+        }
+    }
+
+    private fun finalizeActiveStatsSession(
+        markCompleted: Boolean,
+        closeSession: Boolean,
+        playbackStatus: String,
+        positionMs: Long
+    ) {
+        val finalized = sessionStopwatch.flushOrFinish(
+            markCompleted = markCompleted,
+            closeSession = closeSession
+        ) ?: return
+        persistStatsAsync(finalized, forceSyncNow = true)
+        statsSyncManager.wsClient.sendLiveTick(
+            session = finalized,
+            playbackStatus = playbackStatus,
+            positionMs = positionMs,
+            artworkUrlOrPath = _state.value.artworkUrl,
+            forceImmediate = true
+        )
+    }
+
+    private fun persistStatsAsync(session: LocalPlaySession?, forceSyncNow: Boolean) {
+        if (session == null || session.listenedMs <= 0L) return
+        scope.launch(Dispatchers.IO) {
+            statsSyncManager.recordAndNotifySession(session, forceSyncNow = forceSyncNow)
         }
     }
 
@@ -864,7 +1293,9 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
             durationMs = current.durationMs,
             artworkUrl = current.artworkUrl,
             isPlaying = current.isPlaying,
-            speed = current.playbackSpeed
+            speed = current.playbackSpeed,
+            canSkipPrevious = true,
+            canSkipNext = true
         )
     }
 

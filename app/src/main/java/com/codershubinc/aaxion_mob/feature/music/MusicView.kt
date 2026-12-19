@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_mob.feature.music
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -41,9 +42,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,12 +81,16 @@ import com.codershubinc.aaxion_mob.feature.home.components.ContinueMusicCard
 import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylistRepository
+import com.codershubinc.aaxion_mob.feature.music.player.OfflineBatchDownloadState
+import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.theme.AaxionBg
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
+import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 import com.codershubinc.aaxion_mob.ui.theme.MusicBorderSubtle
 import com.codershubinc.aaxion_mob.ui.theme.MusicSearchFill
+import com.codershubinc.aaxion_mob.ui.theme.MusicSpotlightDark
 import com.codershubinc.aaxion_mob.ui.theme.MusicTextMuted
 import com.codershubinc.aaxion_mob.ui.theme.MusicTextSecondary
 import com.codershubinc.aaxion_mob.ui.theme.Surface1
@@ -140,9 +149,15 @@ fun MusicView(
     val savedQueue by recentManager.savedAudioQueue.collectAsState()
     val offlineRecords by offlineCacheManager.offlineRecords.collectAsState()
     val downloadingProgress by offlineCacheManager.downloadingProgress.collectAsState()
+    val batchDownloadState by offlineCacheManager.batchDownloadState.collectAsState()
     val savedPlaylists by playlistRepository.playlists.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var showStatsScreen by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showStatsScreen) {
+        showStatsScreen = false
+    }
 
     LaunchedEffect(Unit) {
         musicViewModel.loadFavorites(context)
@@ -155,9 +170,17 @@ fun MusicView(
         )
     }
 
-    LaunchedEffect(serverUri, token) {
-        if (serverUri.isNotBlank() && token.isNotBlank()) {
-            musicViewModel.fetchTracks(serverUri, token, tokenManager, context)
+    LaunchedEffect(serverUri, token, isServerOnline) {
+        if (isServerOnline == false || serverUri.isBlank() || token.isBlank()) {
+            musicViewModel.activateOfflineFallback(context)
+        } else {
+            musicViewModel.fetchTracks(
+                baseUrl = serverUri,
+                token = token,
+                tokenManager = tokenManager,
+                context = context,
+                isServerOnline = isServerOnline
+            )
         }
     }
 
@@ -166,10 +189,15 @@ fun MusicView(
     val libraryStats = musicViewModel.libraryStats
     val ambientMixTracks = musicViewModel.ambientMixTracks
     val accentColor = LocalAccentColor.current
-    val statsSubtitle = if (musicViewModel.isLoading && allTracks.isEmpty()) {
-        "Syncing library..."
-    } else {
-        libraryStats.formattedSummary
+    val cachedCount = remember(allTracks, offlineRecords) {
+        allTracks.count { it.filePath in offlineRecords }
+    }
+    val showOfflineBanner = musicViewModel.isOfflineFallbackMode ||
+        (isServerOnline == false && allTracks.isNotEmpty())
+    val statsSubtitle = when {
+        musicViewModel.isLoading && allTracks.isEmpty() -> "Syncing library..."
+        showOfflineBanner -> "${libraryStats.formattedSummary} • Offline"
+        else -> libraryStats.formattedSummary
     }
 
     BoxWithConstraints(
@@ -185,20 +213,68 @@ fun MusicView(
             if (isCompactLayout) GridCells.Fixed(2) else GridCells.Adaptive(minSize = 180.dp)
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = if (isCompactLayout) 14.dp else 20.dp)
-        ) {
-            MusicTopBar(
-                subtitle = statsSubtitle,
-                accentColor = accentColor,
-                isLoading = musicViewModel.isLoading,
-                isCompactLayout = isCompactLayout,
-                showSidebarToggle = !isCompactLayout && !isSidebarVisible,
-                hasTracks = allTracks.isNotEmpty(),
-                onToggleSidebar = onToggleSidebar,
-                onShuffleAll = {
+        AnimatedContent(
+            targetState = showStatsScreen,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(150))
+            },
+            label = "music_stats_view_transition",
+            modifier = Modifier.fillMaxSize()
+        ) { showingStats ->
+            if (showingStats) {
+                com.codershubinc.aaxion_mob.feature.music.stats.MusicStatsScreen(
+                    serverUri = serverUri,
+                    token = token,
+                    allTracks = allTracks,
+                    offlineRecords = offlineRecords,
+                    isCompactLayout = isCompactLayout,
+                    onBack = { showStatsScreen = false },
+                    onPlaySong = { statRow ->
+                        val matchedIndex = allTracks.indexOfFirst { t ->
+                            (statRow.trackId > 0L && t.id == statRow.trackId) ||
+                                (statRow.rawPath.isNotBlank() && t.filePath == statRow.rawPath)
+                        }
+                        if (matchedIndex >= 0) {
+                            manager.playMusicQueue(
+                                tracks = allTracks,
+                                startIndex = matchedIndex,
+                                shuffle = false,
+                                token = token,
+                                baseUrl = serverUri
+                            )
+                        } else if (statRow.rawPath.isNotBlank()) {
+                            val cached = offlineRecords[statRow.rawPath]?.toMusicTrack()
+                            if (cached != null) {
+                                manager.playMusicTrack(cached, token = token, baseUrl = serverUri)
+                            } else {
+                                AaxionToast.show(context, "Track not currently available in library")
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = if (isCompactLayout) 14.dp else 20.dp)
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = if (isCompactLayout) 14.dp else 20.dp)
+                ) {
+                    MusicTopBar(
+                        subtitle = statsSubtitle,
+                        accentColor = accentColor,
+                        isLoading = musicViewModel.isLoading,
+                        isCompactLayout = isCompactLayout,
+                        showSidebarToggle = !isCompactLayout && !isSidebarVisible,
+                        hasTracks = allTracks.isNotEmpty(),
+                        cachedCount = cachedCount,
+                        totalCount = allTracks.size,
+                        batchDownloadState = batchDownloadState,
+                        isServerOnline = isServerOnline,
+                        onToggleSidebar = onToggleSidebar,
+                        onOpenStats = { showStatsScreen = true },
+                        onShuffleAll = {
                     val queue = displayTracks.ifEmpty { allTracks }
                     if (queue.isNotEmpty()) {
                         manager.playMusicQueue(
@@ -210,11 +286,110 @@ fun MusicView(
                         )
                     }
                 },
+                onDownloadAll = {
+                    if (batchDownloadState.isRunning) {
+                        offlineCacheManager.cancelAllDownloads()
+                        AaxionToast.show(context, "Cancelled offline download")
+                    } else if (allTracks.isNotEmpty()) {
+                        val pending = allTracks.count { it.filePath !in offlineRecords }
+                        if (pending == 0) {
+                            offlineCacheManager.downloadAllOffline(allTracks, serverUri, token)
+                            AaxionToast.show(context, "All ${allTracks.size} tracks saved offline")
+                        } else {
+                            AaxionToast.show(context, "Downloading $pending track(s) & artwork offline")
+                            offlineCacheManager.downloadAllOffline(allTracks, serverUri, token) { completed, failed ->
+                                val msg = if (failed > 0) {
+                                    "Saved $completed track(s) offline ($failed failed)"
+                                } else {
+                                    "Saved $completed track(s) & artwork offline"
+                                }
+                                AaxionToast.show(context, msg)
+                            }
+                        }
+                    }
+                },
                 onAddTrack = { showAddDialog = true },
                 onSyncLibrary = {
-                    musicViewModel.fetchTracks(serverUri, token, tokenManager, context, forceRefresh = true)
+                    musicViewModel.fetchTracks(
+                        baseUrl = serverUri,
+                        token = token,
+                        tokenManager = tokenManager,
+                        context = context,
+                        forceRefresh = true,
+                        isServerOnline = isServerOnline
+                    )
                 }
             )
+
+            AnimatedVisibility(
+                visible = showOfflineBanner,
+                enter = expandVertically(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeIn(animationSpec = tween(200)),
+                exit = shrinkVertically(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeOut(animationSpec = tween(160))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(CornerRadiusChip))
+                        .background(MusicSpotlightDark)
+                        .border(1.dp, accentColor.copy(alpha = 0.30f), RoundedCornerShape(CornerRadiusChip))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudOff,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "No server connection • Showing $cachedCount offline track(s)",
+                            color = TextPrimary,
+                            fontSize = 11.5.sp,
+                            fontFamily = ModernSans,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "Retry",
+                        color = accentColor,
+                        fontSize = 11.5.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(CornerRadiusChip))
+                            .clickable {
+                                musicViewModel.fetchTracks(
+                                    baseUrl = serverUri,
+                                    token = token,
+                                    tokenManager = tokenManager,
+                                    context = context,
+                                    forceRefresh = true,
+                                    isServerOnline = isServerOnline
+                                )
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
 
             AnimatedContent(
                 targetState = when {
@@ -247,7 +422,7 @@ fun MusicView(
                     savedQueue?.items
                         ?.mapNotNull { item ->
                             when {
-                                item.isLibraryTrack && item.imagePath.isNotBlank() && serverUri.isNotBlank() ->
+                                item.isLibraryTrack && item.imagePath.isNotBlank() ->
                                     AaxionUrlBuilder.buildMusicArtworkUrl(serverUri, item.imagePath, token)
                                 else -> item.artworkUrl?.takeIf(String::isNotBlank)
                             }
@@ -553,6 +728,8 @@ fun MusicView(
             }
             }
         }
+            }
+        }
     }
 
     if (showAddDialog) {
@@ -584,8 +761,14 @@ private fun MusicTopBar(
     isCompactLayout: Boolean,
     showSidebarToggle: Boolean,
     hasTracks: Boolean,
+    cachedCount: Int,
+    totalCount: Int,
+    batchDownloadState: OfflineBatchDownloadState,
+    isServerOnline: Boolean?,
     onToggleSidebar: () -> Unit,
+    onOpenStats: () -> Unit,
     onShuffleAll: () -> Unit,
+    onDownloadAll: () -> Unit,
     onAddTrack: () -> Unit,
     onSyncLibrary: () -> Unit
 ) {
@@ -695,6 +878,100 @@ private fun MusicTopBar(
                     )
                     Text(
                         text = "Shuffle",
+                        color = TextPrimary,
+                        fontSize = 12.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = hasTracks && (isServerOnline != false || batchDownloadState.isRunning),
+                enter = expandHorizontally(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeIn(animationSpec = tween(180)),
+                exit = shrinkHorizontally(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeOut(animationSpec = tween(140))
+            ) {
+                val allSaved = totalCount > 0 && cachedCount >= totalCount
+                val isDownloadingBatch = batchDownloadState.isRunning
+                val highlightButton = allSaved || isDownloadingBatch
+                Row(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(CornerRadiusChip))
+                        .background(if (highlightButton) accentColor.copy(alpha = 0.16f) else MusicSearchFill)
+                        .border(
+                            1.dp,
+                            if (highlightButton) accentColor.copy(alpha = 0.45f) else MusicBorderSubtle,
+                            RoundedCornerShape(CornerRadiusChip)
+                        )
+                        .clickable(onClick = onDownloadAll)
+                        .padding(horizontal = if (isCompactLayout && !isDownloadingBatch) 9.dp else 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (isDownloadingBatch) {
+                        CircularProgressIndicator(
+                            color = accentColor,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${batchDownloadState.completedCount}/${batchDownloadState.totalCount}",
+                            color = accentColor,
+                            fontSize = 11.sp,
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (allSaved) Icons.Rounded.DownloadDone else Icons.Rounded.DownloadForOffline,
+                            contentDescription = if (allSaved) "All Saved Offline" else "Download All Music",
+                            tint = if (allSaved) accentColor else MusicTextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        if (!isCompactLayout) {
+                            Text(
+                                text = if (allSaved) "Saved All" else "Save All",
+                                color = if (allSaved) accentColor else TextPrimary,
+                                fontSize = 12.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(CornerRadiusChip))
+                    .background(MusicSearchFill)
+                    .border(1.dp, MusicBorderSubtle, RoundedCornerShape(CornerRadiusChip))
+                    .clickable(onClick = onOpenStats)
+                    .padding(horizontal = if (isCompactLayout) 9.dp else 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BarChart,
+                    contentDescription = "Listening Stats",
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                if (!isCompactLayout) {
+                    Text(
+                        text = "Stats",
                         color = TextPrimary,
                         fontSize = 12.sp,
                         fontFamily = ModernSans,

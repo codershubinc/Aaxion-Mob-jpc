@@ -112,6 +112,8 @@ fun LoginScreen(
             isLoading = false
             if (result.success) {
                 serverHandler.onLoginSucceeded(normalizedTarget)
+                com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager.getInstance(context)
+                    .scheduleStartupOrLoginSync(forceProbe = true)
                 onLoginSuccess()
             } else {
                 errorMessage = result.errorMessage ?: "Authentication failed"
@@ -136,12 +138,12 @@ fun LoginScreen(
             Box(
                 modifier = Modifier
                     .size(68.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(CornerRadiusCard))
                     .background(GlassSurfaceLow)
                     .border(
                         1.dp,
                         GlassBrushes.specularBorder(accentColor),
-                        RoundedCornerShape(20.dp)
+                        RoundedCornerShape(CornerRadiusCard)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -151,7 +153,7 @@ fun LoginScreen(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(CornerRadiusCardCompact))
                 )
             }
 
@@ -229,7 +231,7 @@ fun LoginScreen(
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextSecondary
                     ),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(CornerRadiusPill),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -299,7 +301,7 @@ fun LoginScreen(
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextSecondary
                     ),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(CornerRadiusPill),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -348,7 +350,7 @@ fun LoginScreen(
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextSecondary
                     ),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(CornerRadiusPill),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -357,9 +359,9 @@ fun LoginScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(CornerRadiusChip))
                             .background(AaxionDanger.copy(alpha = 0.12f))
-                            .border(1.dp, AaxionDanger.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                            .border(1.dp, AaxionDanger.copy(alpha = 0.25f), RoundedCornerShape(CornerRadiusChip))
                             .padding(12.dp)
                     ) {
                         Text(
@@ -383,7 +385,7 @@ fun LoginScreen(
                     enabled = !isLoading,
                     icon = Icons.Default.Key,
                     isPrimary = true,
-                    cornerRadius = 12.dp,
+                    cornerRadius = CornerRadiusPill,
                     accentColor = accentColor,
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 )

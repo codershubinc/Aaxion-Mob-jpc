@@ -109,6 +109,31 @@ object ApiEndpoints {
     }
 
     // ==========================================
+    // Music Stats & Cross-Device Telemetry Sync
+    // ==========================================
+    object MUSIC_STATS {
+        const val SYNC = "/api/v1/music/stats/sync"
+        const val PULL = "/api/v1/music/stats/pull"
+        const val SUMMARY = "/api/v1/music/stats/summary"
+        const val TRACKS = "/api/v1/music/stats/tracks"
+        const val PLAYS = "/api/v1/music/stats/plays"
+        const val DAILY = "/api/v1/music/stats/daily"
+        const val ARTWORK = "/api/v1/music/stats/artwork"
+        const val BACKUP = "/api/v1/music/stats/backup"
+        const val RESTORE = "/api/v1/music/stats/restore"
+        const val WS = "/api/v1/music/stats/ws"
+    }
+
+    // ==========================================
+    // Cross-Device Video / Continue Playing Sync
+    // ==========================================
+    object PLAYBACK {
+        const val SYNC = "/api/v1/playback/sync"
+        const val STATE = "/api/v1/playback/state"
+        const val DELETE_STATE = "/api/v1/playback/state"
+    }
+
+    // ==========================================
     // Watch Library (Scrobbler & Watch Tracker)
     // ==========================================
     object WATCH_LIBRARY {

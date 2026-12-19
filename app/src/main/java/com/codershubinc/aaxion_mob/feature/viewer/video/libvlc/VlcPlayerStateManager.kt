@@ -8,6 +8,7 @@ import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_mob.core.data.VideoPlaybackMeta
 import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
+import com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryManager
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaStatus
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryResult
@@ -172,7 +173,7 @@ class VlcPlayerStateManager(
     override fun pause() {
         handler.pause()
         _uiState.update { it.copy(isPlaying = false) }
-        saveProgress(_uiState.value.currentPositionMs)
+        saveProgress(_uiState.value.currentPositionMs, force = true)
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
             isPlaying = false,
             positionMs = _uiState.value.currentPositionMs,
@@ -185,7 +186,7 @@ class VlcPlayerStateManager(
         if (_uiState.value.isLocked) return
         handler.seekTo(positionMs)
         _uiState.update { it.copy(currentPositionMs = positionMs) }
-        saveProgress(positionMs)
+        saveProgress(positionMs, force = true)
         resetControlsTimer()
     }
 
@@ -194,7 +195,7 @@ class VlcPlayerStateManager(
         handler.seekDelta(deltaMs)
         val newPos = (_uiState.value.currentPositionMs + deltaMs).coerceAtLeast(0L)
         _uiState.update { it.copy(currentPositionMs = newPos) }
-        saveProgress(newPos)
+        saveProgress(newPos, force = true)
         resetControlsTimer()
     }
 
@@ -258,12 +259,14 @@ class VlcPlayerStateManager(
         val newDelay = _uiState.value.subtitleDelayUs + deltaUs
         handler.setSubtitleDelay(newDelay)
         _uiState.update { it.copy(subtitleDelayUs = newDelay) }
+        saveProgress(_uiState.value.currentPositionMs, force = true)
     }
 
     fun adjustAudioDelay(deltaUs: Long) {
         val newDelay = _uiState.value.audioDelayUs + deltaUs
         handler.setAudioDelay(newDelay)
         _uiState.update { it.copy(audioDelayUs = newDelay) }
+        saveProgress(_uiState.value.currentPositionMs, force = true)
     }
 
     fun toggleControls() {
@@ -481,7 +484,7 @@ class VlcPlayerStateManager(
 
         scope.launch {
             // 1. Save progress of current media before switching
-            saveProgress(_uiState.value.currentPositionMs)
+            saveProgress(_uiState.value.currentPositionMs, force = true)
             com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context).updateProgress(
                 rawPath = currentFile.rawPath,
                 positionMs = _uiState.value.currentPositionMs,
@@ -707,35 +710,49 @@ class VlcPlayerStateManager(
         }
     }
 
-    private fun saveProgress(currentMs: Long) {
-        if (Math.abs(currentMs - lastRecordedProgressMs) > 1000L) {
+    private fun saveProgress(currentMs: Long, force: Boolean = false, markWatched: Boolean = false) {
+        if (force || Math.abs(currentMs - lastRecordedProgressMs) > 1000L) {
             lastRecordedProgressMs = currentMs
             val activeFile = currentFile
-            val activeStream = currentStreamUrl
-            val duration = _uiState.value.durationMs
+            val snapshot = _uiState.value
+            val duration = snapshot.durationMs
+            val parsed = MediaTitleParser.parse(activeFile.name)
+            val isWatchedNow = markWatched || (duration > 0L && currentMs >= (duration * 0.90).toLong())
+            val sanitizedArtHint = VideoPlaybackMeta.sanitizeArtworkHint(
+                snapshot.curatedPosterUrl ?: currentArtworkUrl.orEmpty()
+            )
 
             // Watch Library milestone auto-scrobble check (start / 50% / 70%)
-            tryAutoScrobbleCurrentMedia(currentMs = currentMs, durationMs = duration, isEnded = false)
+            tryAutoScrobbleCurrentMedia(currentMs = currentMs, durationMs = duration, isEnded = markWatched)
 
             scope.launch(Dispatchers.IO) {
                 val db = VideoMetadataCacheDb.getInstance(context)
                 db.upsert(
-                    VideoPlaybackMeta(
+                    meta = VideoPlaybackMeta(
                         rawPath = activeFile.rawPath,
                         title = activeFile.name,
-                        streamUrl = activeStream,
-                        positionMs = currentMs,
+                        streamUrl = "",
                         durationMs = duration,
+                        positionMs = currentMs,
                         fileSize = activeFile.size,
                         lastWatchedTs = System.currentTimeMillis(),
-                        source = "LIBVLC_INAPP"
-                    )
+                        source = "LIBVLC_INAPP",
+                        dirty = true,
+                        mediaType = if (parsed.isSeries) "series" else "movie",
+                        isWatched = isWatchedNow,
+                        artworkHint = sanitizedArtHint,
+                        audioDelayUs = snapshot.audioDelayUs,
+                        subtitleDelayUs = snapshot.subtitleDelayUs,
+                        subtitle = snapshot.curatedSubtitle.orEmpty()
+                    ),
+                    allowZeroOverwrite = markWatched
                 )
                 com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context).updateProgress(
                     rawPath = activeFile.rawPath,
                     positionMs = currentMs,
                     durationMs = duration
                 )
+                StatsSyncManager.getInstance(context).pushPlaybackProgressThrottled(force = force)
             }
         }
     }
@@ -874,7 +891,7 @@ class VlcPlayerStateManager(
             durationMs = _uiState.value.durationMs,
             isEnded = true
         )
-        saveProgress(0L)
+        saveProgress(0L, force = true, markWatched = true)
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
             isPlaying = false,
             positionMs = 0L,

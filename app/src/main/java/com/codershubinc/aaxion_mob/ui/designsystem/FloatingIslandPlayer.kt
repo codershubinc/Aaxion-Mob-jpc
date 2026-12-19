@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -54,7 +55,10 @@ import com.codershubinc.aaxion_mob.core.media.VlcPlaybackSession
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
 import com.codershubinc.aaxion_mob.core.model.cleanMusicTitle
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
+import com.codershubinc.aaxion_mob.feature.music.immersive.AudioOutputDeviceBadge
 import com.codershubinc.aaxion_mob.feature.music.immersive.ImmersiveAudioScreen
+import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
+import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.ui.theme.*
 import java.util.Locale
@@ -99,7 +103,9 @@ private data class CompactMiniPlayerMeta(
     val codec: String = "",
     val artworkUrl: String? = null,
     val errorMessage: String? = null,
-    val hasQueueNext: Boolean = false
+    val hasQueuePrevious: Boolean = false,
+    val hasQueueNext: Boolean = false,
+    val isQueueVisible: Boolean = true
 )
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -127,7 +133,9 @@ fun FloatingIslandPlayer(
                 codec = s.currentFile?.extension?.uppercase().orEmpty(),
                 artworkUrl = s.artworkUrl,
                 errorMessage = s.errorMessage,
-                hasQueueNext = s.queueSize > 1
+                hasQueuePrevious = s.queueIndex > 0 || s.queueSize > 1 || s.currentPositionMs > 3000L,
+                hasQueueNext = s.queueSize > 1,
+                isQueueVisible = s.isQueueVisible
             )
         }.distinctUntilChanged()
     }.collectAsState(initial = CompactMiniPlayerMeta())
@@ -147,6 +155,7 @@ fun FloatingIslandPlayer(
                 codec = s.currentFile?.extension?.uppercase().orEmpty(),
                 artworkUrl = s.artworkUrl,
                 errorMessage = s.errorMessage,
+                hasQueuePrevious = s.queueIndex > 0 || s.queueSize > 1,
                 hasQueueNext = s.queueSize > 1
             )
         }.distinctUntilChanged()
@@ -198,6 +207,7 @@ fun FloatingIslandPlayer(
                     meta = musicMeta,
                     progressFlow = musicProgressFlow,
                     accentColor = appAccentColor,
+                    onPreviousTrack = { musicHandler.playPrevious() },
                     onTogglePlay = { musicHandler.togglePlayPause() },
                     onNextTrack = { musicHandler.playNext() },
                     onExpand = { musicHandler.setExpanded(true) },
@@ -226,6 +236,7 @@ fun FloatingIslandPlayer(
                     meta = videoMeta,
                     progressFlow = videoProgressFlow,
                     accentColor = mediaAccent,
+                    onPreviousTrack = { videoManager.playPrevious() },
                     onTogglePlay = { videoManager.togglePlayPause() },
                     onNextTrack = { videoManager.playNext() },
                     onExpand = { videoManager.setExpanded(true) },
@@ -268,6 +279,7 @@ fun FloatingIslandPlayer(
 
     // Expanded Music Immersive Stage
     if (hasMusic && musicMeta.isExpanded) {
+        val currentQueueVisible = musicHandler.state.value.isQueueVisible
         Dialog(
             onDismissRequest = { musicHandler.setExpanded(false) },
             properties = DialogProperties(
@@ -280,100 +292,77 @@ fun FloatingIslandPlayer(
             SyncDialogWindow(clearDimBehind = true)
             ImmersiveAudioScreen(
                 manager = musicHandler,
-                onCollapse = { musicHandler.setExpanded(false) },
-                onClose = { musicHandler.close() },
-                onOpenExternal = {
-                    val snapshot = musicHandler.state.value
-                    snapshot.currentFile?.let { file ->
-                        IntentUtils.launchStreamIntent(
-                            context = context,
-                            streamUrl = snapshot.streamUrl,
-                            isVideo = false,
-                            title = file.name
-                        )
-                    }
-                }
+                initialQueueVisible = currentQueueVisible,
+                onCollapse = { musicHandler.setExpanded(false) }
             )
         }
     } else if (hasInternalVideo && videoMeta.isExpanded) {
         val state by videoManager.state.collectAsState()
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        GlassModalBottomSheet(
             onDismissRequest = { videoManager.setExpanded(false) },
             sheetState = sheetState,
-            containerColor = Color(0xFF0C0C10).copy(alpha = 0.98f),
-            scrimColor = Color.Black.copy(alpha = 0.75f),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            dragHandle = null,
-            modifier = Modifier.widthIn(max = 560.dp),
-            content = {
-                SyncDialogWindow(preserveWindowFlags = true)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(bottom = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ExpandedIslandView(
-                        state = state,
-                        manager = videoManager,
-                        accentColor = mediaAccent,
-                        onCollapse = { videoManager.setExpanded(false) },
-                        onClose = { videoManager.close() },
-                        onOpenExternal = {
-                            state.currentFile?.let { file ->
-                                IntentUtils.launchStreamIntent(
-                                    context = context,
-                                    streamUrl = state.streamUrl,
-                                    isVideo = state.isVideo,
-                                    title = file.name
-                                )
-                            }
+            accentHighlight = mediaAccent
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                ExpandedIslandView(
+                    state = state,
+                    manager = videoManager,
+                    accentColor = mediaAccent,
+                    onCollapse = { videoManager.setExpanded(false) },
+                    onClose = { videoManager.close() },
+                    onOpenExternal = {
+                        state.currentFile?.let { file ->
+                            IntentUtils.launchStreamIntent(
+                                context = context,
+                                streamUrl = state.streamUrl,
+                                isVideo = state.isVideo,
+                                title = file.name
+                            )
                         }
-                    )
-                }
+                    }
+                )
             }
-        )
+        }
     }
 
     // Expanded Video Stats & Metadata HUD Sheet
     if (!hasMusic && !hasInternalVideo && hasVlc && isVlcExpanded && vlcSession != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        GlassModalBottomSheet(
             onDismissRequest = { isVlcExpanded = false },
             sheetState = sheetState,
-            containerColor = Color(0xFF0C0C10).copy(alpha = 0.98f),
-            scrimColor = Color.Black.copy(alpha = 0.75f),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            dragHandle = null,
-            modifier = Modifier.widthIn(max = 560.dp),
-            content = {
-                SyncDialogWindow(preserveWindowFlags = true)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(bottom = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ExpandedVideoStatsHud(
-                        session = vlcSession!!,
-                        vlcManager = vlcManager,
-                        accentColor = StreamerOrange,
-                        onDismiss = { isVlcExpanded = false },
-                        onPlayInternal = {
-                            isVlcExpanded = false
-                            vlcManager.dismissSession()
-                            MediaPlayerManager.getInstance(context).play(
-                                file = vlcSession!!.file,
-                                streamUrl = vlcSession!!.streamUrl
-                            )
-                        }
-                    )
-                }
+            accentHighlight = StreamerOrange
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                ExpandedVideoStatsHud(
+                    session = vlcSession!!,
+                    vlcManager = vlcManager,
+                    accentColor = StreamerOrange,
+                    onDismiss = { isVlcExpanded = false },
+                    onPlayInternal = {
+                        isVlcExpanded = false
+                        vlcManager.dismissSession()
+                        MediaPlayerManager.getInstance(context).play(
+                            file = vlcSession!!.file,
+                            streamUrl = vlcSession!!.streamUrl
+                        )
+                    }
+                )
             }
-        )
+        }
     }
 }
 
@@ -382,6 +371,7 @@ private fun CompactIslandView(
     meta: CompactMiniPlayerMeta,
     progressFlow: Flow<Float>,
     accentColor: Color,
+    onPreviousTrack: () -> Unit,
     onTogglePlay: () -> Unit,
     onNextTrack: () -> Unit,
     onExpand: () -> Unit,
@@ -395,22 +385,25 @@ private fun CompactIslandView(
 
     Box(
         modifier = Modifier
-            .widthIn(min = 260.dp, max = 520.dp)
+            .widthIn(min = 260.dp, max = 540.dp)
             .fillMaxWidth()
-            .height(64.dp)
-            .clip(pillShape)
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(
-                        accentColor.copy(alpha = 0.14f),
-                        MiniPlayerBg,
-                        MiniPlayerBg
-                    )
-                )
+            .height(66.dp)
+            .shadow(
+                elevation = 18.dp,
+                shape = pillShape,
+                ambientColor = Color.Black.copy(alpha = 0.90f),
+                spotColor = Color.Black.copy(alpha = 0.95f)
             )
+            .clip(pillShape)
+            .background(MiniPlayerBg.copy(alpha = 0.95f))
             .border(
                 width = 1.dp,
-                color = MiniPlayerBorder,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.18f),
+                        MiniPlayerBorder
+                    )
+                ),
                 shape = pillShape
             )
             .pointerInput(Unit) {
@@ -423,6 +416,22 @@ private fun CompactIslandView(
             }
             .clickable(onClick = onExpand)
     ) {
+        // Frosted internal blurred accent aura layered cleanly over solid dark obsidian core
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .blur(22.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.24f),
+                            MiniPlayerBg.copy(alpha = 0.88f),
+                            MiniPlayerBg.copy(alpha = 0.94f)
+                        )
+                    )
+                )
+        )
+
         // Thin 2dp leaf-only progress indicator (only node recomposing on 250ms ticks)
         MiniPlayerProgressBar(
             progressFlow = progressFlow,
@@ -436,25 +445,43 @@ private fun CompactIslandView(
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: 44dp rounded square cover art
+            // Left: cover art cropped identically to Immersive ratio
             val artShape = RoundedCornerShape(CornerRadiusChip)
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .width(44.dp)
+                    .aspectRatio(MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO)
                     .clip(artShape)
                     .background(Surface2)
                     .border(1.dp, MiniPlayerBorder, artShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (!meta.artworkUrl.isNullOrBlank() && !artFailed) {
+                    val artModel = remember(meta.artworkUrl, meta.isVideo, artPx) {
+                        if (!meta.isVideo) {
+                            MusicArtworkCache.buildImageRequest(
+                                context = context,
+                                artworkUrl = meta.artworkUrl,
+                                sizePx = artPx
+                            )
+                        } else {
+                            ImageRequest.Builder(context)
+                                .data(meta.artworkUrl)
+                                .size(artPx)
+                                .crossfade(false)
+                                .build()
+                        }
+                    }
                     AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(meta.artworkUrl)
-                            .size(artPx)
-                            .crossfade(false)
-                            .build(),
+                        model = artModel,
                         contentDescription = meta.title,
                         contentScale = ContentScale.Crop,
+                        onSuccess = {
+                            if (!meta.isVideo) {
+                                MusicOfflineCacheManager.getInstance(context)
+                                    .persistUsedArtworkAsync(meta.artworkUrl)
+                            }
+                        },
                         onError = { artFailed = true },
                         modifier = Modifier.fillMaxSize()
                     )
@@ -470,7 +497,7 @@ private fun CompactIslandView(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            // Track title + artist / codec metadata
+            // Track title + artist / active output device row
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center
@@ -527,21 +554,37 @@ private fun CompactIslandView(
                                 modifier = Modifier.size(10.dp)
                             )
                         }
+                        AudioOutputDeviceBadge(
+                            primaryAccent = accentColor,
+                            compact = true
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
-            // Right: 38dp Play/Pause circle button, Next button, and Expand chevron
+            // Right: Prev, 36dp Play/Pause circle button, Next, and Expand chevron
             val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(1.dp)
             ) {
+                IconButton(
+                    onClick = onPreviousTrack,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SkipPrevious,
+                        contentDescription = "Previous Track",
+                        tint = if (meta.hasQueuePrevious) TextPrimary else MusicTextSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .background(accentColor)
                         .clickable(onClick = onTogglePlay),
@@ -557,25 +600,25 @@ private fun CompactIslandView(
 
                 IconButton(
                     onClick = onNextTrack,
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(30.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Next Track",
                         tint = if (meta.hasQueueNext) TextPrimary else MusicTextSecondary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
                 IconButton(
                     onClick = onExpand,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(28.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowUp,
                         contentDescription = "Expand Player",
                         tint = MusicTextSecondary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -621,7 +664,7 @@ private fun ExpandedIslandView(
     onClose: () -> Unit,
     onOpenExternal: () -> Unit
 ) {
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShape = RoundedCornerShape(CornerRadiusIsland)
     val fileName = state.displayTitle ?: state.currentFile?.name ?: "Media"
     val isVideo = state.isVideo
 
@@ -668,7 +711,7 @@ private fun ExpandedIslandView(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(Color(0xFF0C0C10).copy(alpha = 0.98f), cardShape)
+                .background(SurfaceModalOled.copy(alpha = 0.98f), cardShape)
         )
         Box(
             modifier = Modifier
@@ -704,7 +747,7 @@ private fun ExpandedIslandView(
                     .align(Alignment.CenterHorizontally)
                     .width(36.dp)
                     .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(RoundedCornerShape(CornerRadiusMicro))
                     .background(Color.White.copy(alpha = 0.35f))
             )
 
@@ -719,7 +762,7 @@ private fun ExpandedIslandView(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(CornerRadiusCompact))
                         .background(accentColor.copy(alpha = 0.16f))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
@@ -737,9 +780,9 @@ private fun ExpandedIslandView(
                 // Playback speed pill chip
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(CornerRadiusCompact))
                         .background(Color.White.copy(alpha = 0.08f))
-                        .border(0.6.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(CornerRadiusCompact))
                         .clickable { manager.cyclePlaybackSpeed() }
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
@@ -808,21 +851,21 @@ private fun ExpandedIslandView(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFFFF5252).copy(alpha = 0.15f))
+                    .clip(RoundedCornerShape(CornerRadiusSmall))
+                    .background(AaxionDanger.copy(alpha = 0.15f))
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.WarningAmber,
                         contentDescription = null,
-                        tint = Color(0xFFFF5252),
+                        tint = AaxionDanger,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Decoder issue. Tap launch icon above to stream in external player (e.g. VLC).",
-                        color = Color(0xFFFF5252),
+                        color = AaxionDanger,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -838,9 +881,9 @@ private fun ExpandedIslandView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(CornerRadiusCardCompact))
                     .background(Color.Black)
-                    .border(0.5.dp, GlassHairline, RoundedCornerShape(14.dp)),
+                    .border(0.5.dp, GlassHairline, RoundedCornerShape(CornerRadiusCardCompact)),
                 contentAlignment = Alignment.Center
             ) {
                 if (state.artworkUrl != null) {
@@ -873,18 +916,28 @@ private fun ExpandedIslandView(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(170.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .width(170.dp)
+                            .aspectRatio(MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO)
+                            .clip(RoundedCornerShape(CornerRadiusHero))
                             .background(Color.Black.copy(alpha = 0.5f))
-                            .border(1.2.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
+                            .border(1.2.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusHero)),
                         contentAlignment = Alignment.Center
                     ) {
+                        val artCtx = LocalContext.current
+                        val artRequest = remember(state.artworkUrl) {
+                            MusicArtworkCache.buildImageRequest(
+                                context = artCtx,
+                                artworkUrl = state.artworkUrl!!,
+                                crossfade = true
+                            )
+                        }
                         AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(state.artworkUrl)
-                                .crossfade(true)
-                                .build(),
+                            model = artRequest,
                             contentDescription = "Track Artwork",
+                            onSuccess = {
+                                MusicOfflineCacheManager.getInstance(artCtx)
+                                    .persistUsedArtworkAsync(state.artworkUrl)
+                            },
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
@@ -897,9 +950,9 @@ private fun ExpandedIslandView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(96.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(CornerRadiusCardCompact))
                         .background(accentColor.copy(alpha = 0.08f))
-                        .border(0.5.dp, accentColor.copy(alpha = 0.2f), RoundedCornerShape(14.dp)),
+                        .border(0.5.dp, accentColor.copy(alpha = 0.2f), RoundedCornerShape(CornerRadiusCardCompact)),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
@@ -912,7 +965,7 @@ private fun ExpandedIslandView(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(52.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(CornerRadiusPill))
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         AnimatedAudioWaveVisualizer(isPlaying = state.isPlaying, color = accentColor)
@@ -1078,7 +1131,7 @@ private fun ExpandedIslandView(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(CornerRadiusCompact))
                         .background(Color.White.copy(alpha = 0.08f))
                         .padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
@@ -1191,7 +1244,7 @@ private fun CompactVideoIslandView(
     onExpand: () -> Unit,
     onClose: () -> Unit
 ) {
-    val islandShape = RoundedCornerShape(27.dp)
+    val islandShape = RoundedCornerShape(CornerRadiusIsland)
     val fileName = session.meta.title.ifEmpty { session.file.name }
     val resolution = session.meta.resolutionLabel
     val isPlaying = session.isPlayingInVlc
@@ -1243,8 +1296,13 @@ private fun CompactVideoIslandView(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .blur(16.dp)
-                .background(accentColor.copy(alpha = 0.22f), islandShape)
+                .background(MiniPlayerBg.copy(alpha = 0.94f), islandShape)
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .blur(20.dp)
+                .background(accentColor.copy(alpha = 0.24f), islandShape)
         )
         Box(
             modifier = Modifier
@@ -1252,8 +1310,8 @@ private fun CompactVideoIslandView(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xFF1E2230).copy(alpha = 0.55f),
-                            Color(0xFF0F121A).copy(alpha = 0.65f)
+                            Surface2.copy(alpha = 0.84f),
+                            MiniPlayerBg.copy(alpha = 0.92f)
                         )
                     ),
                     islandShape
@@ -1286,9 +1344,9 @@ private fun CompactVideoIslandView(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(CornerRadiusBadgeMedium))
                     .background(accentColor.copy(alpha = 0.18f))
-                    .border(0.8.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(9.dp)),
+                    .border(0.8.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusBadgeMedium)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1364,7 +1422,7 @@ private fun CompactVideoIslandView(
                         Spacer(modifier = Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(CornerRadiusTiny))
                                 .background(accentColor.copy(alpha = 0.20f))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
@@ -1489,9 +1547,9 @@ private fun ExpandedVideoStatsHud(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(CornerRadiusChip))
                         .background(accentColor.copy(alpha = 0.18f))
-                        .border(0.8.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+                        .border(0.8.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(CornerRadiusChip)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1568,17 +1626,17 @@ private fun ExpandedVideoStatsHud(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(RoundedCornerShape(CornerRadiusBar))
                         .background(Color.White.copy(alpha = 0.08f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(meta.progressFraction)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(RoundedCornerShape(CornerRadiusBar))
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(accentColor, Color(0xFFFF8A65))
+                                    listOf(accentColor, ToastWarmCoral)
                                 )
                             )
                     )
@@ -1709,28 +1767,23 @@ private fun ExpandedVideoStatsHud(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(
+            GlassButton(
+                text = "Clear Saved Position",
                 onClick = {
                     vlcManager.clearProgress(session.rawPath)
                     onDismiss()
-                }
-            ) {
-                Text(
-                    text = "Clear Saved Position",
-                    color = AaxionDanger,
-                    fontSize = 12.sp
-                )
-            }
+                },
+                isPrimary = false,
+                accentColor = AaxionDanger,
+                cornerRadius = CornerRadiusChip
+            )
 
-            TextButton(
-                onClick = onDismiss
-            ) {
-                Text(
-                    text = "Dismiss Island",
-                    color = TextSecondary,
-                    fontSize = 12.sp
-                )
-            }
+            GlassButton(
+                text = "Dismiss Island",
+                onClick = onDismiss,
+                isPrimary = false,
+                cornerRadius = CornerRadiusChip
+            )
         }
     }
 }

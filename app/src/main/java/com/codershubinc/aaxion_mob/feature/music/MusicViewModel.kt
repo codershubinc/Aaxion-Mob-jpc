@@ -145,6 +145,9 @@ class MusicViewModel(
     val errorMessage: String?
         get() = repository.currentSnapshot.errorMessage
 
+    val isOfflineFallbackMode: Boolean
+        get() = repository.currentSnapshot.isOfflineFallbackMode
+
     var searchQuery by mutableStateOf("")
 
     var selectedFilter by mutableStateOf(MusicFilterTab.ALL)
@@ -223,7 +226,8 @@ class MusicViewModel(
         token: String,
         tokenManager: TokenManager? = null,
         context: Context? = null,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        isServerOnline: Boolean? = null
     ) {
         viewModelScope.launch {
             repository.ensureTracksLoaded(
@@ -231,9 +235,14 @@ class MusicViewModel(
                 token = token,
                 tokenManager = tokenManager,
                 context = context,
-                forceRefresh = forceRefresh
+                forceRefresh = forceRefresh,
+                isServerOnline = isServerOnline
             )
         }
+    }
+
+    fun activateOfflineFallback(context: Context) {
+        repository.activateOfflineFallback(context)
     }
 
     /**

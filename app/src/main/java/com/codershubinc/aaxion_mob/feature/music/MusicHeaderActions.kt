@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,10 +81,13 @@ import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.core.network.buildArtworkUrl
+import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
+import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylist
 import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCardCompact
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCompact
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSearchPill
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
@@ -311,7 +315,7 @@ private fun SpotlightActiveCard(
         BoundedSquareThumb(
             artworkUrl = artworkUrl,
             size = 48.dp,
-            cornerRadius = 10.dp,
+            cornerRadius = CornerRadiusChip,
             accentTint = primaryAccent
         )
 
@@ -373,7 +377,9 @@ private fun RecentlyPlayedQuickCard(
     ) {
         MiniCollageThumb(
             artworkUrls = artworkUrls,
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier
+                .width(48.dp)
+                .aspectRatio(MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO)
         )
 
         Spacer(modifier = Modifier.width(10.dp))
@@ -424,7 +430,7 @@ private fun AmbientMixQuickCard(
         BoundedSquareThumb(
             artworkUrl = artworkUrl,
             size = 48.dp,
-            cornerRadius = 10.dp,
+            cornerRadius = CornerRadiusChip,
             accentTint = LocalAccentColor.current,
             fallbackIcon = Icons.Rounded.AutoAwesome
         )
@@ -491,7 +497,7 @@ private fun MiniCollageThumb(
     artworkUrls: List<String>,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(CornerRadiusChip)
     if (artworkUrls.isEmpty()) {
         Box(
             modifier = modifier
@@ -576,7 +582,11 @@ internal fun BoundedSquareThumb(
 
     Box(
         modifier = modifier
-            .then(if (cornerRadius > 0.dp) Modifier.size(size) else Modifier)
+            .then(
+                if (cornerRadius > 0.dp) {
+                    Modifier.width(size).aspectRatio(MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO)
+                } else Modifier
+            )
             .clip(shape)
             .background(Surface2)
             .then(
@@ -585,14 +595,18 @@ internal fun BoundedSquareThumb(
         contentAlignment = Alignment.Center
     ) {
         if (!artworkUrl.isNullOrBlank() && !failed) {
+            val request = remember(artworkUrl, pxSize) {
+                MusicArtworkCache.buildImageRequest(
+                    context = context,
+                    artworkUrl = artworkUrl,
+                    sizePx = pxSize
+                )
+            }
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(artworkUrl)
-                    .size(pxSize)
-                    .crossfade(false)
-                    .build(),
+                model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                onSuccess = { MusicOfflineCacheManager.getInstance(context).persistUsedArtworkAsync(artworkUrl) },
                 onError = { failed = true },
                 modifier = Modifier.fillMaxSize()
             )
@@ -652,9 +666,9 @@ fun MusicFilterChipRow(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(CornerRadiusCompact))
                         .background(MusicSpotlightDark)
-                        .border(1.dp, MusicCardBorder, RoundedCornerShape(6.dp))
+                        .border(1.dp, MusicCardBorder, RoundedCornerShape(CornerRadiusCompact))
                         .padding(horizontal = 7.dp, vertical = 2.dp)
                 ) {
                     Text(
@@ -796,7 +810,7 @@ fun SavedPlaylistsStrip(
                 val cardShape = RoundedCornerShape(CornerRadiusChip)
                 val coverPath = playlist.items.firstOrNull { it.imagePath.isNotBlank() }?.imagePath
                 val artworkUrl = remember(coverPath, serverUri, token) {
-                    if (!coverPath.isNullOrBlank() && serverUri.isNotBlank()) {
+                    if (!coverPath.isNullOrBlank()) {
                         AaxionUrlBuilder.buildMusicArtworkUrl(serverUri, coverPath, token)
                     } else null
                 }
@@ -823,7 +837,7 @@ fun SavedPlaylistsStrip(
                     BoundedSquareThumb(
                         artworkUrl = artworkUrl,
                         size = 36.dp,
-                        cornerRadius = 8.dp,
+                        cornerRadius = CornerRadiusSmall,
                         accentTint = playlistAccent
                     )
 

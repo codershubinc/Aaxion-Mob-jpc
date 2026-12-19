@@ -183,7 +183,7 @@ class MusicQueueController {
                     album = track.album,
                     codec = track.codecLabel,
                     durationMs = (track.duration * 1000.0).toLong().coerceAtLeast(0L),
-                    artworkUrl = if (baseUrl.isNotBlank() && track.imagePath.isNotBlank()) {
+                    artworkUrl = if (track.imagePath.isNotBlank()) {
                         AaxionUrlBuilder.buildMusicArtworkUrl(baseUrl, track.imagePath, token)
                     } else null,
                     rawPath = track.filePath
@@ -225,7 +225,7 @@ class MusicQueueController {
                     album = track.album,
                     durationMs = (track.duration * 1000.0).toLong().coerceAtLeast(0L),
                     imagePath = track.imagePath,
-                    artworkUrl = if (baseUrl.isNotBlank() && track.imagePath.isNotBlank()) {
+                    artworkUrl = if (track.imagePath.isNotBlank()) {
                         AaxionUrlBuilder.buildMusicArtworkUrl(baseUrl, track.imagePath, token)
                     } else null,
                     rawPath = track.filePath,

@@ -31,6 +31,7 @@ data class MusicLibrarySnapshot(
     val isAddingTrack: Boolean = false,
     val addStatusMessage: String? = null,
     val errorMessage: String? = null,
+    val isOfflineFallbackMode: Boolean = false,
     val lastFetchedAtMs: Long = 0L,
     val lastServerUri: String = ""
 )
@@ -120,12 +121,39 @@ class MusicLibraryRepository(
 
     fun updateOfflinePaths(paths: Set<String>, cachedTracksFallback: List<MusicTrack> = emptyList()) {
         updateSnapshot { cur ->
-            val nextTracks = if (cur.tracks.isEmpty() && cachedTracksFallback.isNotEmpty()) {
-                cachedTracksFallback
-            } else {
-                cur.tracks
+            val nextTracks = when {
+                cur.isOfflineFallbackMode -> cachedTracksFallback
+                cur.tracks.isEmpty() && cachedTracksFallback.isNotEmpty() -> cachedTracksFallback
+                else -> cur.tracks
             }
             cur.copy(offlinePaths = paths, tracks = nextTracks)
+        }
+    }
+
+    /**
+     * Surfaces locally persisted offline tracks immediately when no server connection is active.
+     */
+    fun activateOfflineFallback(context: Context) {
+        val cacheManager = MusicOfflineCacheManager.getInstance(context)
+        val cached = cacheManager.getOfflineMusicTracks()
+        val offlinePathKeys = cacheManager.offlineRecords.value.keys
+        updateSnapshot { cur ->
+            if (cached.isNotEmpty()) {
+                cur.copy(
+                    tracks = cached,
+                    offlinePaths = offlinePathKeys,
+                    isLoading = false,
+                    errorMessage = null,
+                    isOfflineFallbackMode = true,
+                    lastFetchedAtMs = 0L
+                )
+            } else {
+                cur.copy(
+                    offlinePaths = offlinePathKeys,
+                    isLoading = false,
+                    isOfflineFallbackMode = cur.tracks.isEmpty()
+                )
+            }
         }
     }
 
@@ -148,18 +176,30 @@ class MusicLibraryRepository(
         token: String,
         tokenManager: TokenManager? = null,
         context: Context? = null,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        isServerOnline: Boolean? = null
     ) {
         val effectiveBase = if (context != null) {
             ServerHandler.getServerUri(context, fallback = baseUrl)
         } else {
             ServerHandler.resolveForRequest(baseUrl)
         }
-        if (effectiveBase.isBlank()) {
-            if (context != null && currentSnapshot.tracks.isEmpty()) {
-                val cached = MusicOfflineCacheManager.getInstance(context).getOfflineMusicTracks()
-                if (cached.isNotEmpty()) {
-                    updateSnapshot { it.copy(tracks = cached) }
+        val offlineManager = context?.let { MusicOfflineCacheManager.getInstance(it) }
+
+        if (effectiveBase.isBlank() || (isServerOnline == false && !forceRefresh)) {
+            if (offlineManager != null) {
+                val cached = offlineManager.getOfflineMusicTracks()
+                if (cached.isNotEmpty() || currentSnapshot.tracks.isEmpty()) {
+                    updateSnapshot { cur ->
+                        cur.copy(
+                            tracks = cached.ifEmpty { cur.tracks },
+                            offlinePaths = offlineManager.offlineRecords.value.keys,
+                            isLoading = false,
+                            errorMessage = null,
+                            isOfflineFallbackMode = cached.isNotEmpty(),
+                            lastFetchedAtMs = 0L
+                        )
+                    }
                 }
             }
             return
@@ -173,6 +213,19 @@ class MusicLibraryRepository(
             if (!forceRefresh && isCacheFreshFor(effectiveBase)) {
                 return
             }
+            if (currentSnapshot.tracks.isEmpty() && offlineManager != null) {
+                val immediateOffline = offlineManager.getOfflineMusicTracks()
+                if (immediateOffline.isNotEmpty()) {
+                    updateSnapshot { cur ->
+                        cur.copy(
+                            tracks = immediateOffline,
+                            offlinePaths = offlineManager.offlineRecords.value.keys,
+                            isOfflineFallbackMode = true
+                        )
+                    }
+                }
+            }
+
             val showSpinner = currentSnapshot.tracks.isEmpty() || forceRefresh
             updateSnapshot {
                 it.copy(
@@ -192,35 +245,39 @@ class MusicLibraryRepository(
 
                 if (response.isSuccessful) {
                     val fetched = response.body() ?: emptyList()
+                    offlineManager?.syncTrackMetadataIfCached(fetched)
                     updateSnapshot {
                         it.copy(
                             tracks = fetched,
                             errorMessage = null,
+                            isOfflineFallbackMode = false,
                             lastServerUri = effectiveBase,
                             lastFetchedAtMs = System.currentTimeMillis()
                         )
                     }
                 } else {
                     val err = "Failed to load music tracks (HTTP ${response.code()})"
-                    val offlineFallback = if (context != null && currentSnapshot.tracks.isEmpty()) {
-                        MusicOfflineCacheManager.getInstance(context).getOfflineMusicTracks()
-                    } else null
+                    val offlineFallback = offlineManager?.getOfflineMusicTracks().orEmpty()
                     updateSnapshot { cur ->
+                        val useOffline = offlineFallback.isNotEmpty()
                         cur.copy(
-                            errorMessage = err,
-                            tracks = if (cur.tracks.isEmpty() && !offlineFallback.isNullOrEmpty()) offlineFallback else cur.tracks
+                            errorMessage = if (useOffline) null else err,
+                            tracks = if (useOffline && (cur.tracks.isEmpty() || forceRefresh || cur.isOfflineFallbackMode)) offlineFallback else cur.tracks,
+                            isOfflineFallbackMode = useOffline && (cur.tracks.isEmpty() || forceRefresh || cur.isOfflineFallbackMode),
+                            lastFetchedAtMs = if (useOffline) 0L else cur.lastFetchedAtMs
                         )
                     }
                 }
             } catch (e: Exception) {
                 val err = e.message ?: "Connection error loading music"
-                val offlineFallback = if (context != null && currentSnapshot.tracks.isEmpty()) {
-                    MusicOfflineCacheManager.getInstance(context).getOfflineMusicTracks()
-                } else null
+                val offlineFallback = offlineManager?.getOfflineMusicTracks().orEmpty()
                 updateSnapshot { cur ->
+                    val useOffline = offlineFallback.isNotEmpty()
                     cur.copy(
-                        errorMessage = err,
-                        tracks = if (cur.tracks.isEmpty() && !offlineFallback.isNullOrEmpty()) offlineFallback else cur.tracks
+                        errorMessage = if (useOffline) null else err,
+                        tracks = if (useOffline && (cur.tracks.isEmpty() || forceRefresh || cur.isOfflineFallbackMode)) offlineFallback else cur.tracks,
+                        isOfflineFallbackMode = useOffline && (cur.tracks.isEmpty() || forceRefresh || cur.isOfflineFallbackMode),
+                        lastFetchedAtMs = if (useOffline) 0L else cur.lastFetchedAtMs
                     )
                 }
             } finally {

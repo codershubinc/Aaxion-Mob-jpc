@@ -8,51 +8,91 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import coil.size.Scale
 import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
+import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
+import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
- * Axis-aligned 1:1 square crop bounds matching Compose [ContentScale.Crop] center framing.
+ * Axis-aligned crop bounds matching Compose [ContentScale.Crop] center framing.
  */
 data class CenterSquareCropRect(
     val left: Int,
     val top: Int,
-    val size: Int
+    val size: Int,
+    val width: Int = size,
+    val height: Int = size
 )
 
 /**
- * Computes centered square bounds inside an image of [width] x [height] so 16:9 covers
- * have solid side pillarbox strips sliced off identically to UI cover views.
+ * Computes centered crop bounds inside an image of [width] x [height] for [targetAspectRatio]
+ * (defaults to [MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO]), matching UI cover framing.
  */
-fun computeCenterSquareCropRect(width: Int, height: Int): CenterSquareCropRect {
+fun computeCenterCropRect(
+    width: Int,
+    height: Int,
+    targetAspectRatio: Float = MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO
+): CenterSquareCropRect {
     val safeW = width.coerceAtLeast(1)
     val safeH = height.coerceAtLeast(1)
-    val side = minOf(safeW, safeH)
-    val left = (safeW - side) / 2
-    val top = (safeH - side) / 2
-    return CenterSquareCropRect(left = left, top = top, size = side)
+    val safeRatio = targetAspectRatio.takeIf { it > 0.01f } ?: 1.0f
+    val imageRatio = safeW.toFloat() / safeH.toFloat()
+
+    val cropW: Int
+    val cropH: Int
+    if (imageRatio > safeRatio) {
+        cropH = safeH
+        cropW = (safeH * safeRatio).roundToInt().coerceIn(1, safeW)
+    } else {
+        cropW = safeW
+        cropH = (safeW / safeRatio).roundToInt().coerceIn(1, safeH)
+    }
+    val left = (safeW - cropW) / 2
+    val top = (safeH - cropH) / 2
+    return CenterSquareCropRect(
+        left = left,
+        top = top,
+        size = minOf(cropW, cropH),
+        width = cropW,
+        height = cropH
+    )
 }
 
 /**
- * Center-crops [source] into a 1:1 square bitmap scaled at most to [maxSize] pixels,
- * matching the square artwork framing displayed in the Immersive Audio screen.
+ * Computes centered bounds inside an image of [width] x [height] using
+ * [MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO] so 16:9 covers slice side bars identically to UI cover views.
  */
-fun centerCropToSquareBitmap(source: Bitmap, maxSize: Int = 512): Bitmap {
+fun computeCenterSquareCropRect(width: Int, height: Int): CenterSquareCropRect =
+    computeCenterCropRect(width, height, MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO)
+
+/**
+ * Center-crops [source] into [targetAspectRatio] scaled at most to [maxSize] pixels,
+ * matching the artwork framing displayed in the Immersive Audio screen.
+ */
+fun centerCropToSquareBitmap(
+    source: Bitmap,
+    maxSize: Int = 512,
+    targetAspectRatio: Float = MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO
+): Bitmap {
     if (source.isRecycled || source.width <= 0 || source.height <= 0) return source
-    val crop = computeCenterSquareCropRect(source.width, source.height)
-    val square = if (crop.size == source.width && crop.size == source.height) {
+    val crop = computeCenterCropRect(source.width, source.height, targetAspectRatio)
+    val cropped = if (crop.width == source.width && crop.height == source.height) {
         source
     } else {
-        Bitmap.createBitmap(source, crop.left, crop.top, crop.size, crop.size)
+        Bitmap.createBitmap(source, crop.left, crop.top, crop.width, crop.height)
     }
 
-    if (square.width <= maxSize && square.height <= maxSize) {
-        return square
+    if (cropped.width <= maxSize && cropped.height <= maxSize) {
+        return cropped
     }
 
-    val scaled = Bitmap.createScaledBitmap(square, maxSize, maxSize, true)
-    if (square !== source && square !== scaled) {
-        square.recycle()
+    val scaleFactor = maxSize.toFloat() / maxOf(cropped.width, cropped.height).toFloat()
+    val outW = (cropped.width * scaleFactor).roundToInt().coerceAtLeast(1)
+    val outH = (cropped.height * scaleFactor).roundToInt().coerceAtLeast(1)
+    val scaled = Bitmap.createScaledBitmap(cropped, outW, outH, true)
+    if (cropped !== source && cropped !== scaled) {
+        cropped.recycle()
     }
     return scaled
 }
@@ -72,21 +112,41 @@ class MediaArtworkLoader(private val context: Context) {
     suspend fun loadArtworkBitmap(artworkUrl: String?): Bitmap? = withContext(Dispatchers.IO) {
         if (artworkUrl.isNullOrBlank()) return@withContext null
 
-        val cached = PosterCacheManager.getInstance(context).loadCachedBitmap(artworkUrl)
-        if (cached != null) return@withContext centerCropToSquareBitmap(cached)
+        val musicCache = MusicOfflineCacheManager.getInstance(context)
+        val cachedMusic = musicCache.loadCachedArtworkBitmap(artworkUrl)
+        if (cachedMusic != null) return@withContext centerCropToSquareBitmap(cachedMusic)
+
+        val cachedPoster = PosterCacheManager.getInstance(context).loadCachedBitmap(artworkUrl)
+        if (cachedPoster != null) return@withContext centerCropToSquareBitmap(cachedPoster)
+
+        val isMusicArt = artworkUrl.contains("/api/v1/images/view", ignoreCase = true) ||
+            artworkUrl.contains("/api/v1/music/", ignoreCase = true)
 
         try {
-            val request = ImageRequest.Builder(context)
-                .data(artworkUrl)
-                .allowHardware(false)
-                .size(512, 512)
-                .scale(Scale.FILL)
-                .build()
+            val request = if (isMusicArt) {
+                MusicArtworkCache.buildImageRequest(
+                    context = context,
+                    artworkUrl = artworkUrl,
+                    sizePx = 512,
+                    allowHardware = false
+                )
+            } else {
+                ImageRequest.Builder(context)
+                    .data(artworkUrl)
+                    .allowHardware(false)
+                    .size(512, 512)
+                    .scale(Scale.FILL)
+                    .build()
+            }
             val result = Coil.imageLoader(context).execute(request)
             if (result is SuccessResult) {
                 val bitmap = (result.drawable as? BitmapDrawable)?.bitmap
                 if (bitmap != null) {
-                    PosterCacheManager.getInstance(context).cachePoster(artworkUrl)
+                    if (isMusicArt) {
+                        musicCache.persistUsedArtworkAsync(artworkUrl)
+                    } else {
+                        PosterCacheManager.getInstance(context).cachePoster(artworkUrl)
+                    }
                     centerCropToSquareBitmap(bitmap)
                 } else {
                     null

@@ -267,7 +267,7 @@ fun ContinueMusicCard(
     val isActivelyPlaying = isLoadedInHandler && musicMeta.isPlaying
 
     val artworkUrl = remember(activeTrack.imagePath, activeTrack.artworkUrl, serverUri, token) {
-        if (activeTrack.isLibraryTrack && activeTrack.imagePath.isNotBlank() && serverUri.isNotBlank()) {
+        if (activeTrack.isLibraryTrack && activeTrack.imagePath.isNotBlank()) {
             AaxionUrlBuilder.buildMusicArtworkUrl(serverUri, activeTrack.imagePath, token)
         } else {
             activeTrack.artworkUrl
@@ -391,7 +391,7 @@ fun ContinueMusicCard(
                 BoundedSquareThumb(
                     artworkUrl = artworkUrl,
                     size = 58.dp,
-                    cornerRadius = 12.dp,
+                    cornerRadius = CornerRadiusPill,
                     accentTint = accentColor
                 )
 

@@ -37,9 +37,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusBadge
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCardCompact
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCompact
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSearchPill
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusTiny
 import com.codershubinc.aaxion_mob.ui.theme.MusicBorderSubtle
 import com.codershubinc.aaxion_mob.ui.theme.MusicCardBorder
 import com.codershubinc.aaxion_mob.ui.theme.MusicCardContainerBg
@@ -143,16 +148,16 @@ fun MusicLibrarySkeletonGrid(
                         modifier = Modifier
                             .width(92.dp)
                             .height(16.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(CornerRadiusTiny))
                             .background(Surface2.copy(alpha = 0.75f))
                     )
                     Box(
                         modifier = Modifier
                             .width(34.dp)
                             .height(20.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(CornerRadiusCompact))
                             .background(MusicSpotlightDark)
-                            .border(1.dp, MusicCardBorder, RoundedCornerShape(6.dp))
+                            .border(1.dp, MusicCardBorder, RoundedCornerShape(CornerRadiusCompact))
                     )
                 }
 
@@ -224,7 +229,7 @@ private fun SpotlightSkeletonCard(
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(CornerRadiusChip))
                 .background(Surface2.copy(alpha = 0.85f))
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -236,14 +241,14 @@ private fun SpotlightSkeletonCard(
                 modifier = Modifier
                     .fillMaxWidth(0.82f)
                     .height(12.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(CornerRadiusTiny))
                     .background(Color.White.copy(alpha = 0.12f))
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.55f)
                     .height(10.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(CornerRadiusTiny))
                     .background(Color.White.copy(alpha = 0.07f))
             )
         }
@@ -257,7 +262,7 @@ private fun MusicTrackSkeletonCard(
     titleWidthFraction: Float
 ) {
     val cardShape = RoundedCornerShape(CornerRadiusCardCompact)
-    val lineShape = RoundedCornerShape(4.dp)
+    val lineShape = RoundedCornerShape(CornerRadiusTiny)
 
     Column(
         modifier = Modifier
@@ -269,7 +274,7 @@ private fun MusicTrackSkeletonCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.08f)
+                .aspectRatio(MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO)
                 .background(Surface2.copy(alpha = 0.65f))
                 .shimmerOverlay(accentColor, shimmerProgress)
         ) {
@@ -315,7 +320,7 @@ private fun MusicTrackSkeletonCard(
                     modifier = Modifier
                         .width(34.dp)
                         .height(15.dp)
-                        .clip(RoundedCornerShape(5.dp))
+                        .clip(RoundedCornerShape(CornerRadiusBadge))
                         .background(Surface2.copy(alpha = 0.85f))
                 )
                 Box(

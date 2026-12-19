@@ -3,7 +3,9 @@ package com.codershubinc.aaxion_mob.feature.music
 import com.codershubinc.aaxion_mob.core.media.MusicSubtitleParser
 import com.codershubinc.aaxion_mob.core.media.SavedAudioQueueSession
 import com.codershubinc.aaxion_mob.core.media.globalmedia.MusicLibraryRepository
+import com.codershubinc.aaxion_mob.core.media.mediasession.computeCenterCropRect
 import com.codershubinc.aaxion_mob.core.media.mediasession.computeCenterSquareCropRect
+import com.codershubinc.aaxion_mob.feature.music.player.OfflineMusicRecord
 import com.codershubinc.aaxion_mob.core.model.AddTrackResponse
 import com.codershubinc.aaxion_mob.core.model.MusicSubsResponse
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
@@ -17,9 +19,18 @@ import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
 import com.codershubinc.aaxion_mob.core.network.buildArtworkUrl
 import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
+import com.codershubinc.aaxion_mob.feature.music.player.AudioOutputCandidate
+import com.codershubinc.aaxion_mob.feature.music.player.AudioOutputFormFactor
+import com.codershubinc.aaxion_mob.feature.music.player.AudioOutputKind
+import com.codershubinc.aaxion_mob.feature.music.player.GlobalAudioEngine
+import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
+import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerState
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylist
 import com.codershubinc.aaxion_mob.feature.music.player.MusicQueueController
+import com.codershubinc.aaxion_mob.feature.music.player.computeMusicCacheBytes
 import com.codershubinc.aaxion_mob.feature.music.player.musicTracksToSavedItems
+import com.codershubinc.aaxion_mob.feature.music.player.resolveActiveAudioOutputFromCandidates
 import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -672,5 +683,169 @@ class MusicIntegrationTest {
         assertEquals(null, longGap.currentCue)
         assertEquals("Line three", longGap.nextCue?.text)
         assertTrue(longGap.isInstrumentalBreak)
+    }
+
+    @Test
+    fun testAudioOutputDevicePrioritizationAndUrlRedaction() {
+        val speakerOnly = listOf(AudioOutputCandidate(type = 2 /* TYPE_BUILTIN_SPEAKER */, productName = "TB132FU"))
+        val resolvedSpeaker = resolveActiveAudioOutputFromCandidates(speakerOnly, fallbackSpeakerLabel = "Tablet Speaker", deviceModelName = "TB132FU")
+        assertEquals("Tablet Speaker", resolvedSpeaker.name)
+        assertEquals(AudioOutputKind.SPEAKER, resolvedSpeaker.kind)
+        assertFalse(resolvedSpeaker.isExternal)
+
+        val withBluetoothAndWired = listOf(
+            AudioOutputCandidate(type = 2 /* SPEAKER */, productName = "TB132FU"),
+            AudioOutputCandidate(type = 3 /* WIRED_HEADSET */, productName = "TB132FU"),
+            AudioOutputCandidate(type = 8 /* TYPE_BLUETOOTH_A2DP */, productName = "Galaxy Buds FE", address = "AA:BB:CC:DD:EE:FF")
+        )
+        val resolvedBt = resolveActiveAudioOutputFromCandidates(
+            candidates = withBluetoothAndWired,
+            fallbackSpeakerLabel = "Tablet Speaker",
+            isTablet = true,
+            deviceModelName = "TB132FU",
+            batteryLookup = { addr, _ -> if (addr == "AA:BB:CC:DD:EE:FF") 85 else null }
+        )
+        assertEquals("Galaxy Buds FE", resolvedBt.name)
+        assertEquals(AudioOutputKind.BLUETOOTH, resolvedBt.kind)
+        assertEquals(AudioOutputFormFactor.EARBUDS, resolvedBt.formFactor)
+        assertEquals(85, resolvedBt.batteryPercent)
+        assertTrue(resolvedBt.isExternal)
+
+        val wiredFallbackName = listOf(
+            AudioOutputCandidate(type = 2, productName = "TB132FU"),
+            AudioOutputCandidate(type = 4 /* TYPE_WIRED_HEADPHONES */, productName = "TB132FU")
+        )
+        val resolvedWired = resolveActiveAudioOutputFromCandidates(wiredFallbackName, fallbackSpeakerLabel = "Phone Speaker", deviceModelName = "TB132FU")
+        assertEquals("Wired Headphones", resolvedWired.name)
+        assertEquals(AudioOutputKind.WIRED_HEADSET, resolvedWired.kind)
+        assertTrue(resolvedWired.isExternal)
+
+        assertEquals(
+            "http://192.168.1.50:8080/api/v1/music/stream?id=42&tkn=***&fmt=flac",
+            GlobalAudioEngine.redactUrlForLog("http://192.168.1.50:8080/api/v1/music/stream?id=42&tkn=supersecret123&fmt=flac")
+        )
+        assertEquals("MEDIA_ERROR_UNKNOWN", GlobalAudioEngine.decodeMediaErrorWhat(1))
+        assertEquals("UNKNOWN_ERROR", GlobalAudioEngine.decodeMediaErrorExtra(Int.MIN_VALUE))
+    }
+
+    @Test
+    fun testMusicCacheDirectoryConstantAndByteCalculation() {
+        assertEquals("music", MusicOfflineCacheManager.MUSIC_CACHE_DIR_NAME)
+
+        val tempRoot = java.nio.file.Files.createTempDirectory("aaxion_music_cache_test").toFile()
+        try {
+            val song1 = java.io.File(tempRoot, "track_1.flac").apply { writeBytes(ByteArray(1024)) }
+            val song2 = java.io.File(tempRoot, "track_2.mp3").apply { writeBytes(ByteArray(2048)) }
+            // Staging .tmp files must not be counted as committed cache storage
+            java.io.File(tempRoot, "track_3.mp3.tmp").apply { writeBytes(ByteArray(4096)) }
+
+            assertTrue(song1.exists() && song2.exists())
+            assertEquals(3072L, computeMusicCacheBytes(tempRoot))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testMusicPlayerStateQueueVisibilityDefaultAndPreservation() {
+        val defaultState = MusicPlayerState()
+        assertTrue(defaultState.isQueueVisible)
+
+        val hiddenState = defaultState.copy(isQueueVisible = false)
+        assertFalse(hiddenState.isQueueVisible)
+
+        val nextTrackState = hiddenState.copy(displayTitle = "Another Track", queueIndex = 3)
+        assertFalse(nextTrackState.isQueueVisible)
+    }
+
+    @Test
+    fun testMusicArtworkCanonicalIdentifierAcrossHostsTokensAndStorage() {
+        val rawPath = "/home/swap/.aaxion/music/PFUF5mygi1s.png"
+        val lanUrl = AaxionUrlBuilder.buildMusicArtworkUrl("http://192.168.1.150:8080", rawPath, "token_old_111")
+        val tunnelUrl = AaxionUrlBuilder.buildMusicArtworkUrl("https://my-tunnel.trycloudflare.com", rawPath, "token_new_999")
+
+        assertEquals("path:$rawPath", MusicArtworkCache.canonicalIdentifier(rawPath))
+        assertEquals("path:$rawPath", MusicArtworkCache.canonicalIdentifier(lanUrl))
+        assertEquals("path:$rawPath", MusicArtworkCache.canonicalIdentifier(tunnelUrl))
+
+        assertEquals(MusicArtworkCache.diskCacheKey(lanUrl), MusicArtworkCache.diskCacheKey(tunnelUrl))
+        assertEquals(MusicArtworkCache.diskCacheKey(rawPath), MusicArtworkCache.diskCacheKey(lanUrl))
+        assertEquals(MusicArtworkCache.fileNameFor(lanUrl), MusicArtworkCache.fileNameFor(tunnelUrl))
+        assertTrue(MusicArtworkCache.fileNameFor(lanUrl).endsWith(".img"))
+
+        assertEquals(
+            "${MusicArtworkCache.diskCacheKey(lanUrl)}_256",
+            MusicArtworkCache.memoryCacheKey(tunnelUrl, 256)
+        )
+
+        val tempRoot = java.nio.file.Files.createTempDirectory("aaxion_music_artwork_bytes").toFile()
+        try {
+            val artworkSubdir = java.io.File(tempRoot, MusicArtworkCache.ARTWORK_SUBDIR).apply { mkdirs() }
+            java.io.File(tempRoot, "track_42.flac").writeBytes(ByteArray(1000))
+            java.io.File(artworkSubdir, MusicArtworkCache.fileNameFor(lanUrl)).writeBytes(ByteArray(500))
+            java.io.File(artworkSubdir, "pending.img.tmp").writeBytes(ByteArray(2000))
+            assertEquals(1500L, computeMusicCacheBytes(tempRoot))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testCanonicalArtworkCropRatioAndOfflineArtworkKeyParity() {
+        assertEquals(1.0f, MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO, 0.0001f)
+
+        // 16:9 YouTube thumbnail (1280x720) cropped to Immersive ratio -> centered 720x720
+        val wideCrop = computeCenterCropRect(1280, 720)
+        assertEquals(720, wideCrop.width)
+        assertEquals(720, wideCrop.height)
+        assertEquals(280, wideCrop.left)
+        assertEquals(0, wideCrop.top)
+
+        // Offline track URL built with blank serverUri still hashes identically to LAN/Tunnel URLs
+        val rawPath = "/home/swap/.aaxion/music/PFUF5mygi1s.png"
+        val onlineUrl = AaxionUrlBuilder.buildMusicArtworkUrl("http://192.168.1.150:8080", rawPath, "tok_live")
+        val offlineUrl = AaxionUrlBuilder.buildMusicArtworkUrl("", rawPath, "")
+        assertEquals(MusicArtworkCache.fileNameFor(onlineUrl), MusicArtworkCache.fileNameFor(offlineUrl))
+        assertEquals(MusicArtworkCache.diskCacheKey(onlineUrl), MusicArtworkCache.diskCacheKey(offlineUrl))
+    }
+
+    @Test
+    fun testOfflineMusicRecordRoundTripPreservesFullTrackAndArtwork() {
+        val original = sampleTrack(id = 99L).copy(subsPath = "/home/user/.aaxion/music/subs/dQw4w9WgXcQ.en.vtt")
+        val record = OfflineMusicRecord.fromMusicTrack(
+            track = original,
+            localFilePath = "/data/user/0/pkg/files/music/track_99.mp3",
+            size = 4444L,
+            localArtworkPath = "/data/user/0/pkg/files/music/artwork/abc.img",
+            downloadedAtTs = 1700000000000L
+        )
+        val parsed = OfflineMusicRecord.fromJsonString(record.toJsonString())
+        assertTrue(parsed != null)
+        assertEquals(record, parsed)
+
+        val restoredTrack = parsed!!.toMusicTrack()
+        assertEquals(original.id, restoredTrack.id)
+        assertEquals(original.title, restoredTrack.title)
+        assertEquals(original.artist, restoredTrack.artist)
+        assertEquals(original.album, restoredTrack.album)
+        assertEquals(original.duration, restoredTrack.duration, 0.001)
+        assertEquals(original.releaseYear, restoredTrack.releaseYear)
+        assertEquals(original.filePath, restoredTrack.filePath)
+        assertEquals(original.ytUri, restoredTrack.ytUri)
+        assertEquals(original.imagePath, restoredTrack.imagePath)
+        assertEquals(original.subsPath, restoredTrack.subsPath)
+        assertEquals(4444L, restoredTrack.size)
+        assertEquals(original.createdAt, restoredTrack.createdAt)
+
+        // Queue snapshot still provides canonical artwork URL offline when baseUrl is empty
+        val controller = MusicQueueController()
+        controller.setMusicQueue(listOf(restoredTrack), startIndex = 0, shuffle = false)
+        val entries = controller.snapshotEntries(baseUrl = "", token = "", siblingFiles = null)
+        assertEquals(1, entries.size)
+        assertTrue(!entries.first().artworkUrl.isNullOrBlank())
+        assertEquals(
+            MusicArtworkCache.fileNameFor(original.imagePath),
+            MusicArtworkCache.fileNameFor(entries.first().artworkUrl!!)
+        )
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -47,9 +48,13 @@ import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.core.model.ParsedEditorialTitle
 import com.codershubinc.aaxion_mob.feature.music.ArtworkColorExtractor
 import com.codershubinc.aaxion_mob.feature.music.ArtworkPaletteColors
+import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
+import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import com.codershubinc.aaxion_mob.ui.theme.AaxionBg
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusHero
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.MusicCardContainerBg
 import com.codershubinc.aaxion_mob.ui.theme.MusicSpotlightDark
 import com.codershubinc.aaxion_mob.ui.theme.MusicTextMuted
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
@@ -99,7 +104,7 @@ internal fun OrbitalVinylArtwork(
 
             // Vinyl disc base
             drawCircle(
-                color = Color(0xFF0A0C10),
+                color = MusicCardContainerBg,
                 radius = radius,
                 center = center
             )
@@ -139,11 +144,12 @@ internal fun OrbitalVinylArtwork(
             )
         }
 
-        // Foreground Rounded-Square Cover Artwork
-        val coverShape = RoundedCornerShape(18.dp)
+        // Foreground Cover Artwork framed at canonical Immersive ratio
+        val coverShape = RoundedCornerShape(CornerRadiusHero)
         Box(
             modifier = Modifier
-                .size(artSize)
+                .width(artSize)
+                .aspectRatio(MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO)
                 .shadow(
                     elevation = 20.dp,
                     shape = coverShape,
@@ -156,17 +162,21 @@ internal fun OrbitalVinylArtwork(
             contentAlignment = Alignment.Center
         ) {
             if (!artworkUrl.isNullOrBlank() && !imageFailed) {
+                val request = remember(artworkUrl, requestPx) {
+                    MusicArtworkCache.buildImageRequest(
+                        context = context,
+                        artworkUrl = artworkUrl,
+                        sizePx = requestPx,
+                        allowHardware = false
+                    )
+                }
                 AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(artworkUrl)
-                        .size(requestPx)
-                        .allowHardware(false)
-                        .crossfade(false)
-                        .build(),
+                    model = request,
                     contentDescription = contentDescription,
                     contentScale = ContentScale.Crop,
                     onError = { imageFailed = true },
                     onSuccess = { state ->
+                        MusicOfflineCacheManager.getInstance(context).persistUsedArtworkAsync(artworkUrl)
                         val bmp = (state.result.drawable as? BitmapDrawable)?.bitmap
                         if (bmp != null) {
                             onPaletteExtracted(

@@ -69,9 +69,13 @@ import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
 import com.codershubinc.aaxion_mob.core.model.cleanMusicTitle
 import com.codershubinc.aaxion_mob.core.network.buildArtworkUrl
+import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
+import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
 import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusBadge
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCardCompact
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCompact
 import com.codershubinc.aaxion_mob.ui.theme.GlassTonalFill
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
@@ -216,11 +220,11 @@ private fun MusicTrackHybridCardShell(
             .border(width = borderWidth, color = borderColor, shape = cardShape)
             .clickable(onClick = onClick)
     ) {
-        // Upper cover art (square/4:3 zone) blending cleanly via dark bottom scrim
+        // Upper cover art cropped identically to the Immersive screen ratio
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.08f)
+                .aspectRatio(MusicArtworkCache.ARTWORK_CROP_ASPECT_RATIO)
         ) {
             BoundedTrackArtwork(
                 artworkUrl = artworkUrl,
@@ -388,7 +392,7 @@ private fun MusicTrackHybridCardShell(
                     // NOW PLAYING badge replaces codec tag when active
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(RoundedCornerShape(CornerRadiusBadge))
                             .background(accentColor)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -413,7 +417,7 @@ private fun MusicTrackHybridCardShell(
                     val isFlac = codecLabel == "FLAC"
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(RoundedCornerShape(CornerRadiusBadge))
                             .background(
                                 if (isFlac) AccentAmber.copy(alpha = 0.16f)
                                 else GlassTonalFill
@@ -421,7 +425,7 @@ private fun MusicTrackHybridCardShell(
                             .border(
                                 width = 0.5.dp,
                                 color = if (isFlac) AccentAmber.copy(alpha = 0.42f) else MusicCardBorder,
-                                shape = RoundedCornerShape(5.dp)
+                                shape = RoundedCornerShape(CornerRadiusBadge)
                             )
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
@@ -462,9 +466,9 @@ private fun FlankingEqualizerBars(
     val barColor = if (isPlaying) accentColor else accentColor.copy(alpha = 0.65f)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(CornerRadiusCompact))
             .background(Color.Black.copy(alpha = 0.58f))
-            .border(0.8.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+            .border(0.8.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusCompact))
             .padding(horizontal = 6.dp, vertical = 4.dp)
     ) {
         Canvas(
@@ -508,14 +512,18 @@ internal fun BoundedTrackArtwork(
     var imageFailed by remember(artworkUrl) { mutableStateOf(false) }
 
     if (!artworkUrl.isNullOrBlank() && !imageFailed) {
+        val request = remember(artworkUrl, maxPx) {
+            MusicArtworkCache.buildImageRequest(
+                context = context,
+                artworkUrl = artworkUrl,
+                sizePx = maxPx
+            )
+        }
         AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(artworkUrl)
-                .size(maxPx)
-                .crossfade(false)
-                .build(),
+            model = request,
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
+            onSuccess = { MusicOfflineCacheManager.getInstance(context).persistUsedArtworkAsync(artworkUrl) },
             onError = { imageFailed = true },
             modifier = modifier.fillMaxSize()
         )

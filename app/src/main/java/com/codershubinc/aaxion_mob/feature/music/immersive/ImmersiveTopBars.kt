@@ -11,24 +11,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -41,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -49,23 +43,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.media.globalmedia.MusicSubtitlesUiState
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassContextMenu
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassMenuDivider
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
-import com.codershubinc.aaxion_mob.ui.theme.MusicCardBorder
-import com.codershubinc.aaxion_mob.ui.theme.MusicSearchFill
-import com.codershubinc.aaxion_mob.ui.theme.MusicTextSecondary
-import com.codershubinc.aaxion_mob.ui.theme.SurfaceModalOled
+import com.codershubinc.aaxion_mob.ui.theme.Surface2
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
+import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
 
 /**
  * Top action bar for tablet landscape split immersive stage.
  */
 @Composable
 internal fun TabletImmersiveTopBar(
-    playbackSpeed: Float,
     queueCount: Int,
     isQueueOpen: Boolean,
     isLyricsOpen: Boolean,
@@ -75,54 +72,44 @@ internal fun TabletImmersiveTopBar(
     isOfflineCached: Boolean,
     downloadProgress: Float?,
     onToggleOffline: () -> Unit,
-    onCycleSpeed: () -> Unit,
     onToggleQueue: () -> Unit,
     onToggleLyrics: () -> Unit,
     onTryAutoCaptions: () -> Unit,
     onForceRefreshSubtitles: () -> Unit,
-    onOpenQueueSearch: () -> Unit,
-    onOpenExternal: () -> Unit,
-    onCollapse: () -> Unit,
-    onClose: () -> Unit
+    onCollapse: () -> Unit
 ) {
+    val appAccent = LocalAccentColor.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(CornerRadiusSmall))
+                .background(Surface2)
+                .border(1.dp, GlassBrushes.specularBorder(appAccent), RoundedCornerShape(CornerRadiusSmall))
+                .padding(horizontal = 10.dp, vertical = 5.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(CornerRadiusSmall))
-                    .background(primaryAccent.copy(alpha = 0.14f))
-                    .border(1.dp, primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusSmall))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    text = "AAXIONMOB // IMMERSIVE AUDIO",
-                    color = primaryAccent,
-                    fontSize = 10.5.sp,
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
-                )
-            }
-
-            SpeedPillButton(speed = playbackSpeed, accentColor = primaryAccent, onClick = onCycleSpeed)
+            Text(
+                text = "AAXIONMOB // IMMERSIVE AUDIO",
+                color = appAccent,
+                fontSize = 10.5.sp,
+                fontFamily = JetBrainsMono,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp
+            )
         }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             LyricsTopBarButton(
                 isLyricsOpen = isLyricsOpen,
                 compact = false,
                 subsState = subsState,
-                primaryAccent = primaryAccent,
+                primaryAccent = appAccent,
                 onToggleLyrics = onToggleLyrics,
                 onTryAutoCaptions = onTryAutoCaptions,
                 onForceRefreshSubtitles = onForceRefreshSubtitles
@@ -130,27 +117,27 @@ internal fun TabletImmersiveTopBar(
 
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(CornerRadiusChip))
-                    .background(if (isQueueOpen) primaryAccent.copy(alpha = 0.20f) else MusicSearchFill)
+                    .clip(RoundedCornerShape(CornerRadiusPill))
+                    .background(if (isQueueOpen) appAccent.copy(alpha = 0.16f) else Surface2)
                     .border(
                         1.dp,
-                        if (isQueueOpen) primaryAccent.copy(alpha = 0.45f) else MusicCardBorder,
-                        RoundedCornerShape(CornerRadiusChip)
+                        GlassBrushes.specularBorder(if (isQueueOpen) appAccent else null),
+                        RoundedCornerShape(CornerRadiusPill)
                     )
                     .clickable(onClick = onToggleQueue)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                     contentDescription = "Toggle Queue",
-                    tint = if (isQueueOpen) primaryAccent else MusicTextSecondary,
+                    tint = if (isQueueOpen) appAccent else TextSecondary,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = "QUEUE ($queueCount)",
-                    color = if (isQueueOpen) primaryAccent else MusicTextSecondary,
+                    color = if (isQueueOpen) appAccent else TextSecondary,
                     fontSize = 11.sp,
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Bold
@@ -161,14 +148,18 @@ internal fun TabletImmersiveTopBar(
                 TopBarOfflineButton(
                     isOfflineCached = isOfflineCached,
                     downloadProgress = downloadProgress,
-                    primaryAccent = primaryAccent,
+                    primaryAccent = appAccent,
                     onClick = onToggleOffline
                 )
             }
-            TopBarCircleIcon(icon = Icons.Default.Search, description = "Search Queue", onClick = onOpenQueueSearch)
-            TopBarCircleIcon(icon = Icons.AutoMirrored.Filled.Launch, description = "Open External", onClick = onOpenExternal)
-            TopBarCircleIcon(icon = Icons.Default.KeyboardArrowDown, description = "Minimize", onClick = onCollapse)
-            TopBarCircleIcon(icon = Icons.Default.Close, description = "Close Player", onClick = onClose)
+            GlassPillIconButton(
+                onClick = onCollapse,
+                icon = Icons.Default.KeyboardArrowDown,
+                contentDescription = "Minimize",
+                size = 34.dp,
+                iconSize = 18.dp,
+                tint = TextSecondary
+            )
         }
     }
 }
@@ -178,7 +169,6 @@ internal fun TabletImmersiveTopBar(
  */
 @Composable
 internal fun PortraitImmersiveTopBar(
-    playbackSpeed: Float,
     queueCount: Int,
     isLyricsOpen: Boolean,
     subsState: MusicSubtitlesUiState,
@@ -187,15 +177,13 @@ internal fun PortraitImmersiveTopBar(
     isOfflineCached: Boolean,
     downloadProgress: Float?,
     onToggleOffline: () -> Unit,
-    onCycleSpeed: () -> Unit,
     onToggleLyrics: () -> Unit,
     onTryAutoCaptions: () -> Unit,
     onForceRefreshSubtitles: () -> Unit,
     onOpenQueue: () -> Unit,
-    onOpenExternal: () -> Unit,
-    onCollapse: () -> Unit,
-    onClose: () -> Unit
+    onCollapse: () -> Unit
 ) {
+    val appAccent = LocalAccentColor.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -203,19 +191,26 @@ internal fun PortraitImmersiveTopBar(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TopBarCircleIcon(icon = Icons.Default.KeyboardArrowDown, description = "Minimize", onClick = onCollapse)
+            GlassPillIconButton(
+                onClick = onCollapse,
+                icon = Icons.Default.KeyboardArrowDown,
+                contentDescription = "Minimize",
+                size = 34.dp,
+                iconSize = 18.dp,
+                tint = TextSecondary
+            )
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(CornerRadiusSmall))
-                    .background(primaryAccent.copy(alpha = 0.14f))
-                    .border(1.dp, primaryAccent.copy(alpha = 0.32f), RoundedCornerShape(CornerRadiusSmall))
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .background(Surface2)
+                    .border(1.dp, GlassBrushes.specularBorder(appAccent), RoundedCornerShape(CornerRadiusSmall))
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = "NOW PLAYING",
-                    color = primaryAccent,
+                    color = appAccent,
                     fontSize = 10.sp,
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Bold,
@@ -228,13 +223,11 @@ internal fun PortraitImmersiveTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            SpeedPillButton(speed = playbackSpeed, accentColor = primaryAccent, onClick = onCycleSpeed)
-
             LyricsTopBarButton(
                 isLyricsOpen = isLyricsOpen,
                 compact = true,
                 subsState = subsState,
-                primaryAccent = primaryAccent,
+                primaryAccent = appAccent,
                 onToggleLyrics = onToggleLyrics,
                 onTryAutoCaptions = onTryAutoCaptions,
                 onForceRefreshSubtitles = onForceRefreshSubtitles
@@ -242,18 +235,18 @@ internal fun PortraitImmersiveTopBar(
 
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(CornerRadiusChip))
-                    .background(MusicSearchFill)
-                    .border(1.dp, MusicCardBorder, RoundedCornerShape(CornerRadiusChip))
+                    .clip(RoundedCornerShape(CornerRadiusPill))
+                    .background(Surface2)
+                    .border(1.dp, GlassBrushes.specularBorder(), RoundedCornerShape(CornerRadiusPill))
                     .clickable(onClick = onOpenQueue)
-                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                     contentDescription = "Open Queue",
-                    tint = MusicTextSecondary,
+                    tint = TextSecondary,
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
@@ -269,12 +262,10 @@ internal fun PortraitImmersiveTopBar(
                 TopBarOfflineButton(
                     isOfflineCached = isOfflineCached,
                     downloadProgress = downloadProgress,
-                    primaryAccent = primaryAccent,
+                    primaryAccent = appAccent,
                     onClick = onToggleOffline
                 )
             }
-            TopBarCircleIcon(icon = Icons.AutoMirrored.Filled.Launch, description = "Open External", onClick = onOpenExternal)
-            TopBarCircleIcon(icon = Icons.Default.Close, description = "Close Player", onClick = onClose)
         }
     }
 }
@@ -297,15 +288,16 @@ private fun LyricsTopBarButton(
 
     Box {
         if (compact) {
+            val pillShape = RoundedCornerShape(CornerRadiusPill)
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(CircleShape)
-                    .background(if (isLyricsOpen) primaryAccent.copy(alpha = 0.20f) else MusicSearchFill)
+                    .clip(pillShape)
+                    .background(if (isLyricsOpen) primaryAccent.copy(alpha = 0.16f) else Surface2)
                     .border(
                         1.dp,
-                        if (isLyricsOpen) primaryAccent.copy(alpha = 0.50f) else MusicCardBorder,
-                        CircleShape
+                        GlassBrushes.specularBorder(if (isLyricsOpen) primaryAccent else null),
+                        pillShape
                     )
                     .combinedClickable(
                         onClick = onToggleLyrics,
@@ -319,19 +311,20 @@ private fun LyricsTopBarButton(
                 Icon(
                     imageVector = Icons.Default.Lyrics,
                     contentDescription = "Lyrics (Long-press for options)",
-                    tint = if (isLyricsOpen) primaryAccent else MusicTextSecondary,
+                    tint = if (isLyricsOpen) primaryAccent else TextSecondary,
                     modifier = Modifier.size(16.dp)
                 )
             }
         } else {
+            val pillShape = RoundedCornerShape(CornerRadiusPill)
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(CornerRadiusChip))
-                    .background(if (isLyricsOpen) primaryAccent.copy(alpha = 0.20f) else MusicSearchFill)
+                    .clip(pillShape)
+                    .background(if (isLyricsOpen) primaryAccent.copy(alpha = 0.16f) else Surface2)
                     .border(
                         1.dp,
-                        if (isLyricsOpen) primaryAccent.copy(alpha = 0.45f) else MusicCardBorder,
-                        RoundedCornerShape(CornerRadiusChip)
+                        GlassBrushes.specularBorder(if (isLyricsOpen) primaryAccent else null),
+                        pillShape
                     )
                     .combinedClickable(
                         onClick = onToggleLyrics,
@@ -340,19 +333,19 @@ private fun LyricsTopBarButton(
                             showMenu = true
                         }
                     )
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Lyrics,
                     contentDescription = "Lyrics (Long-press for options)",
-                    tint = if (isLyricsOpen) primaryAccent else MusicTextSecondary,
+                    tint = if (isLyricsOpen) primaryAccent else TextSecondary,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = "LYRICS",
-                    color = if (isLyricsOpen) primaryAccent else MusicTextSecondary,
+                    color = if (isLyricsOpen) primaryAccent else TextSecondary,
                     fontSize = 11.sp,
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Bold
@@ -360,10 +353,10 @@ private fun LyricsTopBarButton(
             }
         }
 
-        DropdownMenu(
+        GlassContextMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
-            containerColor = SurfaceModalOled
+            accentHighlight = primaryAccent
         ) {
             if (ready != null) {
                 val badge = buildString {
@@ -390,6 +383,7 @@ private fun LyricsTopBarButton(
                         },
                         onClick = { showMenu = false }
                     )
+                    GlassMenuDivider()
                 }
             }
 
@@ -406,7 +400,7 @@ private fun LyricsTopBarButton(
                     Icon(
                         imageVector = if (isLyricsOpen) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                         contentDescription = null,
-                        tint = MusicTextSecondary
+                        tint = TextSecondary
                     )
                 },
                 onClick = {
@@ -452,7 +446,7 @@ private fun LyricsTopBarButton(
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = null,
-                            tint = MusicTextSecondary
+                            tint = TextSecondary
                         )
                     },
                     onClick = {
@@ -473,15 +467,16 @@ internal fun TopBarOfflineButton(
     primaryAccent: Color,
     onClick: () -> Unit
 ) {
+    val pillShape = RoundedCornerShape(CornerRadiusPill)
     Box(
         modifier = Modifier
             .size(34.dp)
-            .clip(CircleShape)
-            .background(if (isOfflineCached) primaryAccent.copy(alpha = 0.20f) else MusicSearchFill)
+            .clip(pillShape)
+            .background(if (isOfflineCached) primaryAccent.copy(alpha = 0.16f) else Surface2)
             .border(
                 width = 1.dp,
-                color = if (isOfflineCached) primaryAccent.copy(alpha = 0.55f) else MusicCardBorder,
-                shape = CircleShape
+                brush = GlassBrushes.specularBorder(if (isOfflineCached) primaryAccent else null),
+                shape = pillShape
             )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -498,58 +493,10 @@ internal fun TopBarOfflineButton(
             Icon(
                 imageVector = if (isOfflineCached) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                 contentDescription = if (isOfflineCached) "Remove offline track" else "Save offline",
-                tint = if (isOfflineCached) primaryAccent else MusicTextSecondary,
+                tint = if (isOfflineCached) primaryAccent else TextSecondary,
                 modifier = Modifier.size(16.dp)
             )
         }
-    }
-}
-
-@Composable
-internal fun SpeedPillButton(
-    speed: Float,
-    accentColor: Color,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(CornerRadiusSmall))
-            .background(MusicSearchFill)
-            .border(1.dp, MusicCardBorder, RoundedCornerShape(CornerRadiusSmall))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp)
-    ) {
-        Text(
-            text = "${speed}x",
-            color = if (speed != 1.0f) accentColor else MusicTextSecondary,
-            fontSize = 11.sp,
-            fontFamily = JetBrainsMono,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-internal fun TopBarCircleIcon(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .background(MusicSearchFill)
-            .border(1.dp, MusicCardBorder, CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = MusicTextSecondary,
-            modifier = Modifier.size(18.dp)
-        )
     }
 }
 

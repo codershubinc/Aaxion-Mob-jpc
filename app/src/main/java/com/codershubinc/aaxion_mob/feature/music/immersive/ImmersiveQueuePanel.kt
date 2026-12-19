@@ -24,12 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,17 +45,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.feature.music.player.MusicQueueEntry
-import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassDialog
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
-import com.codershubinc.aaxion_mob.ui.theme.MusicCardBorder
-import com.codershubinc.aaxion_mob.ui.theme.MusicSearchFill
 import com.codershubinc.aaxion_mob.ui.theme.MusicTextMuted
 import com.codershubinc.aaxion_mob.ui.theme.MusicTextSecondary
-import com.codershubinc.aaxion_mob.ui.theme.SurfaceModalOled
+import com.codershubinc.aaxion_mob.ui.theme.Surface1
+import com.codershubinc.aaxion_mob.ui.theme.Surface2
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
+import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
 
 /**
  * Searchable, editable, auto-scrolling Playing Queue card shared across tablet sidebar and portrait sheet.
@@ -104,8 +105,8 @@ internal fun PlayingQueuePanel(
     Column(
         modifier = modifier
             .clip(panelShape)
-            .background(SurfaceModalOled.copy(alpha = 0.90f))
-            .border(1.dp, MusicCardBorder, panelShape)
+            .background(Surface1.copy(alpha = 0.94f))
+            .border(1.dp, GlassBrushes.specularBorder(primaryAccent), panelShape)
             .padding(12.dp)
     ) {
         Row(
@@ -140,13 +141,14 @@ internal fun PlayingQueuePanel(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (onSavePlaylist != null) {
+                        val saveShape = RoundedCornerShape(CornerRadiusSmall)
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(CornerRadiusSmall))
-                                .background(MusicSearchFill)
-                                .border(1.dp, MusicCardBorder, RoundedCornerShape(CornerRadiusSmall))
+                                .clip(saveShape)
+                                .background(Surface2)
+                                .border(1.dp, GlassBrushes.specularBorder(), saveShape)
                                 .clickable(onClick = onSavePlaylist)
-                                .padding(horizontal = 7.dp, vertical = 4.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -155,12 +157,12 @@ internal fun PlayingQueuePanel(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                                     contentDescription = "Save as playlist",
-                                    tint = MusicTextSecondary,
+                                    tint = TextSecondary,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
                                     text = "Save",
-                                    color = MusicTextSecondary,
+                                    color = TextSecondary,
                                     fontSize = 10.sp,
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.SemiBold
@@ -170,21 +172,22 @@ internal fun PlayingQueuePanel(
                     }
 
                     if (onMoveItem != null || onRemoveItem != null) {
+                        val editShape = RoundedCornerShape(CornerRadiusSmall)
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(CornerRadiusSmall))
-                                .background(if (isEditMode) primaryAccent.copy(alpha = 0.20f) else MusicSearchFill)
+                                .clip(editShape)
+                                .background(if (isEditMode) primaryAccent.copy(alpha = 0.16f) else Surface2)
                                 .border(
                                     width = 1.dp,
-                                    color = if (isEditMode) primaryAccent.copy(alpha = 0.50f) else MusicCardBorder,
-                                    shape = RoundedCornerShape(CornerRadiusSmall)
+                                    brush = GlassBrushes.specularBorder(if (isEditMode) primaryAccent else null),
+                                    shape = editShape
                                 )
                                 .clickable { isEditMode = !isEditMode }
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = if (isEditMode) "Done" else "Edit",
-                                color = if (isEditMode) primaryAccent else MusicTextSecondary,
+                                color = if (isEditMode) primaryAccent else TextSecondary,
                                 fontSize = 10.sp,
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold
@@ -198,14 +201,14 @@ internal fun PlayingQueuePanel(
         Spacer(modifier = Modifier.height(10.dp))
 
         // Compact Queue Search Field
-        val searchShape = RoundedCornerShape(CornerRadiusChip)
+        val searchShape = RoundedCornerShape(CornerRadiusPill)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(36.dp)
                 .clip(searchShape)
-                .background(MusicSearchFill)
-                .border(1.dp, MusicCardBorder, searchShape)
+                .background(Surface2)
+                .border(1.dp, GlassBrushes.specularBorder(), searchShape)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -309,68 +312,57 @@ internal fun SavePlaylistDialog(
 ) {
     var playlistName by rememberSaveable(suggestedName) { mutableStateOf(suggestedName) }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = SurfaceModalOled,
-        title = {
-            Text(
-                text = "Save Queue as Playlist",
-                color = TextPrimary,
-                fontFamily = ModernSans,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Save $trackCount queued track${if (trackCount == 1) "" else "s"} for one-tap playback.",
-                    color = MusicTextSecondary,
-                    fontFamily = ModernSans,
-                    fontSize = 12.5.sp
-                )
-                OutlinedTextField(
-                    value = playlistName,
-                    onValueChange = { playlistName = it },
-                    singleLine = true,
-                    placeholder = {
-                        Text("Playlist name", color = MusicTextMuted, fontSize = 13.sp)
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        focusedBorderColor = accentColor,
-                        unfocusedBorderColor = MusicCardBorder,
-                        cursorColor = accentColor
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
+        title = "Save Queue as Playlist",
+        accentHighlight = accentColor,
         confirmButton = {
-            TextButton(
+            GlassButton(
+                text = "Save",
+                isPrimary = true,
+                enabled = playlistName.trim().isNotEmpty(),
+                accentColor = accentColor,
                 onClick = {
                     val trimmed = playlistName.trim()
                     if (trimmed.isNotEmpty()) onSave(trimmed)
-                },
-                enabled = playlistName.trim().isNotEmpty()
-            ) {
-                Text(
-                    text = "Save",
-                    color = accentColor,
-                    fontFamily = ModernSans,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                }
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = "Cancel",
-                    color = MusicTextSecondary,
-                    fontFamily = ModernSans
-                )
-            }
+            GlassButton(
+                text = "Cancel",
+                isPrimary = false,
+                accentColor = accentColor,
+                onClick = onDismiss
+            )
         }
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Save $trackCount queued track${if (trackCount == 1) "" else "s"} for one-tap playback.",
+                color = TextSecondary,
+                fontFamily = ModernSans,
+                fontSize = 12.5.sp
+            )
+            OutlinedTextField(
+                value = playlistName,
+                onValueChange = { playlistName = it },
+                singleLine = true,
+                shape = RoundedCornerShape(CornerRadiusPill),
+                placeholder = {
+                    Text("Playlist name", color = MusicTextMuted, fontSize = 13.sp)
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    focusedContainerColor = Surface2,
+                    unfocusedContainerColor = Surface2,
+                    focusedBorderColor = accentColor,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                    cursorColor = accentColor
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 }

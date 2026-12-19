@@ -41,6 +41,7 @@ import com.codershubinc.aaxion_mob.core.model.ParsedEditorialTitle
 import com.codershubinc.aaxion_mob.feature.music.ArtworkPaletteColors
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.feature.music.player.MusicQueueEntry
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMicro
 
 /**
  * Tablet landscape split immersive stage with animated right-side Playing Queue drawer.
@@ -52,13 +53,13 @@ internal fun TabletImmersiveStage(
     meta: ImmersiveAudioMeta,
     editorial: ParsedEditorialTitle,
     palette: ArtworkPaletteColors,
+    uiAccent: Color,
     onPaletteExtracted: (ArtworkPaletteColors) -> Unit,
     queueItems: List<MusicQueueEntry>,
     showLandscapeQueue: Boolean,
     showLyrics: Boolean,
     onToggleLandscapeQueue: () -> Unit,
     onToggleLyrics: () -> Unit,
-    onOpenLandscapeQueue: () -> Unit,
     subsState: MusicSubtitlesUiState,
     onRetrySubtitles: () -> Unit,
     onForceRefreshSubtitles: () -> Unit,
@@ -74,10 +75,9 @@ internal fun TabletImmersiveStage(
     onDismissDragEnd: () -> Unit,
     onDismissDragCancel: () -> Unit,
     onShowSavePlaylistDialog: () -> Unit,
+    onOpenExternal: () -> Unit,
     manager: MusicPlayerHandler,
-    onCollapse: () -> Unit,
-    onClose: () -> Unit,
-    onOpenExternal: () -> Unit
+    onCollapse: () -> Unit
 ) {
     // Never shrink artwork when lyrics are active — preserve full hero art scale
     val heroArtTarget = if (showLandscapeQueue) {
@@ -128,29 +128,24 @@ internal fun TabletImmersiveStage(
                     .padding(bottom = 4.dp)
                     .width(38.dp)
                     .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(RoundedCornerShape(CornerRadiusMicro))
                     .background(Color.White.copy(alpha = 0.24f))
             )
             TabletImmersiveTopBar(
-                playbackSpeed = meta.playbackSpeed,
                 queueCount = queueItems.size,
                 isQueueOpen = showLandscapeQueue,
                 isLyricsOpen = showLyrics,
                 subsState = subsState,
-                primaryAccent = palette.primary,
+                primaryAccent = uiAccent,
                 canToggleOffline = meta.musicTrackId != null,
                 isOfflineCached = isOfflineCached,
                 downloadProgress = downloadProgress,
                 onToggleOffline = { manager.toggleCurrentTrackOffline() },
-                onCycleSpeed = { manager.cyclePlaybackSpeed() },
                 onToggleQueue = onToggleLandscapeQueue,
                 onToggleLyrics = onToggleLyrics,
                 onTryAutoCaptions = onTryAutoCaptions,
                 onForceRefreshSubtitles = onForceRefreshSubtitles,
-                onOpenQueueSearch = onOpenLandscapeQueue,
-                onOpenExternal = onOpenExternal,
-                onCollapse = onCollapse,
-                onClose = onClose
+                onCollapse = onCollapse
             )
 
             meta.errorMessage?.let { error ->
@@ -226,7 +221,7 @@ internal fun TabletImmersiveStage(
                     seedKey = "${meta.rawPath}_${meta.title}",
                     durationMs = meta.durationMs,
                     manager = manager,
-                    primaryAccent = palette.primary
+                    primaryAccent = uiAccent
                 )
 
                 if (stageContentWidth >= 680.dp) {
@@ -234,11 +229,16 @@ internal fun TabletImmersiveStage(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
+                        AudioOutputDeviceBadge(
+                            primaryAccent = uiAccent,
+                            modifier = Modifier.align(Alignment.CenterStart)
+                        )
+
                         ImmersiveTransportCluster(
                             isPlaying = meta.isPlaying,
                             isShuffle = meta.isShuffle,
                             isLooping = meta.isLooping,
-                            primaryAccent = palette.primary,
+                            primaryAccent = uiAccent,
                             fabSize = 54.dp,
                             onToggleShuffle = { manager.toggleShuffle() },
                             onPrevious = { manager.playPrevious() },
@@ -250,12 +250,25 @@ internal fun TabletImmersiveStage(
                             modifier = Modifier.align(Alignment.Center)
                         )
 
-                        DeviceVolumeControl(
-                            primaryAccent = palette.primary,
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .width(175.dp)
-                        )
+                        Row(
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            DeviceVolumeControl(
+                                primaryAccent = uiAccent,
+                                modifier = Modifier.width(156.dp)
+                            )
+                            ImmersiveGearMenuButton(
+                                playbackSpeed = meta.playbackSpeed,
+                                hasQueueItems = queueItems.isNotEmpty(),
+                                primaryAccent = uiAccent,
+                                onSelectSpeed = { manager.setPlaybackSpeed(it) },
+                                onSavePlaylist = onShowSavePlaylistDialog,
+                                onOpenExternal = onOpenExternal,
+                                onClosePlayer = { manager.close() }
+                            )
+                        }
                     }
                 } else {
                     Column(
@@ -267,7 +280,7 @@ internal fun TabletImmersiveStage(
                             isPlaying = meta.isPlaying,
                             isShuffle = meta.isShuffle,
                             isLooping = meta.isLooping,
-                            primaryAccent = palette.primary,
+                            primaryAccent = uiAccent,
                             fabSize = 54.dp,
                             onToggleShuffle = { manager.toggleShuffle() },
                             onPrevious = { manager.playPrevious() },
@@ -279,10 +292,25 @@ internal fun TabletImmersiveStage(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        DeviceVolumeControl(
-                            primaryAccent = palette.primary,
-                            modifier = Modifier.width(240.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                        ) {
+                            AudioOutputDeviceBadge(primaryAccent = uiAccent)
+                            DeviceVolumeControl(
+                                primaryAccent = uiAccent,
+                                modifier = Modifier.width(185.dp)
+                            )
+                            ImmersiveGearMenuButton(
+                                playbackSpeed = meta.playbackSpeed,
+                                hasQueueItems = queueItems.isNotEmpty(),
+                                primaryAccent = uiAccent,
+                                onSelectSpeed = { manager.setPlaybackSpeed(it) },
+                                onSavePlaylist = onShowSavePlaylistDialog,
+                                onOpenExternal = onOpenExternal,
+                                onClosePlayer = { manager.close() }
+                            )
+                        }
                     }
                 }
             }
@@ -309,7 +337,7 @@ internal fun TabletImmersiveStage(
             PlayingQueuePanel(
                 queueItems = queueItems,
                 currentQueueIndex = meta.queueIndex,
-                primaryAccent = palette.primary,
+                primaryAccent = uiAccent,
                 searchQuery = queueSearchQuery,
                 offlinePaths = offlinePaths,
                 onSearchQueryChange = onQueueSearchQueryChange,

@@ -39,14 +39,17 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.codershubinc.aaxion_mob.core.media.globalmedia.MusicSubtitlesRepository
 import com.codershubinc.aaxion_mob.core.model.parseEditorialMusicTitle
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.feature.music.ArtworkColorExtractor
 import com.codershubinc.aaxion_mob.feature.music.ArtworkPaletteColors
 import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerState
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylistRepository
 import com.codershubinc.aaxion_mob.ui.theme.AaxionBg
 import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.AccentViolet
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -58,36 +61,18 @@ import kotlinx.coroutines.launch
 @Composable
 fun ImmersiveAudioScreen(
     manager: MusicPlayerHandler,
-    onCollapse: () -> Unit,
-    onClose: () -> Unit,
-    onOpenExternal: () -> Unit
+    initialQueueVisible: Boolean = manager.state.value.isQueueVisible,
+    onCollapse: () -> Unit
 ) {
     BackHandler(onBack = onCollapse)
 
+    val initialMeta = remember(manager, initialQueueVisible) {
+        manager.state.value.toImmersiveMeta(queueVisibleOverride = initialQueueVisible)
+    }
     val meta by remember(manager) {
-        manager.state.map { s ->
-            ImmersiveAudioMeta(
-                musicTrackId = s.musicTrackId,
-                title = s.displayTitle ?: s.currentFile?.nameWithoutExtension ?: s.currentFile?.name ?: "Untitled Track",
-                artist = s.displayArtist,
-                album = s.displayAlbum,
-                rawPath = s.currentFile?.rawPath.orEmpty(),
-                subsPath = s.subsPath,
-                ytUri = s.ytUri,
-                artworkUrl = s.artworkUrl,
-                isPlaying = s.isPlaying,
-                isBuffering = s.isBuffering,
-                isShuffle = s.isShuffle,
-                isLooping = s.isLooping,
-                playbackSpeed = s.playbackSpeed,
-                durationMs = s.durationMs,
-                queueSize = s.queueSize,
-                queueIndex = s.queueIndex,
-                audioSpecLabel = s.audioSpecLabel,
-                errorMessage = s.errorMessage
-            )
-        }.distinctUntilChanged()
-    }.collectAsState(initial = ImmersiveAudioMeta())
+        manager.state.map { s -> s.toImmersiveMeta() }.distinctUntilChanged()
+    }.collectAsState(initial = initialMeta)
+    val uiAccent = LocalAccentColor.current
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -122,7 +107,6 @@ fun ImmersiveAudioScreen(
     }
 
     var queueSearchQuery by rememberSaveable { mutableStateOf("") }
-    var showLandscapeQueue by rememberSaveable { mutableStateOf(true) }
     var showLyrics by rememberSaveable { mutableStateOf(true) }
     var showPortraitQueueSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -187,10 +171,22 @@ fun ImmersiveAudioScreen(
     }
 
     val auraHorizontalShift by animateFloatAsState(
-        targetValue = if (showLandscapeQueue) -0.06f else 0.0f,
+        targetValue = if (meta.isQueueVisible) -0.06f else 0.0f,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "aura_center_shift"
     )
+
+    val openExternalPlayer: () -> Unit = {
+        val snapshot = manager.state.value
+        snapshot.currentFile?.let { file ->
+            IntentUtils.launchStreamIntent(
+                context = context,
+                streamUrl = snapshot.streamUrl,
+                isVideo = false,
+                title = file.name
+            )
+        }
+    }
 
     val triggerSubtitlesFetch: (Boolean, Boolean) -> Unit = { tryAuto, force ->
         scope.launch {
@@ -302,13 +298,13 @@ fun ImmersiveAudioScreen(
                 meta = meta,
                 editorial = editorial,
                 palette = palette,
+                uiAccent = uiAccent,
                 onPaletteExtracted = { extracted -> palette = extracted },
                 queueItems = queueItems,
-                showLandscapeQueue = showLandscapeQueue,
+                showLandscapeQueue = meta.isQueueVisible,
                 showLyrics = showLyrics,
-                onToggleLandscapeQueue = { showLandscapeQueue = !showLandscapeQueue },
+                onToggleLandscapeQueue = { manager.toggleImmersiveQueue() },
                 onToggleLyrics = { showLyrics = !showLyrics },
-                onOpenLandscapeQueue = { showLandscapeQueue = true },
                 subsState = subsState,
                 onRetrySubtitles = { triggerSubtitlesFetch(false, true) },
                 onForceRefreshSubtitles = { triggerSubtitlesFetch(false, true) },
@@ -324,10 +320,9 @@ fun ImmersiveAudioScreen(
                 onDismissDragEnd = handleDragEnd,
                 onDismissDragCancel = handleDragCancel,
                 onShowSavePlaylistDialog = { showSavePlaylistDialog = true },
+                onOpenExternal = openExternalPlayer,
                 manager = manager,
-                onCollapse = onCollapse,
-                onClose = onClose,
-                onOpenExternal = onOpenExternal
+                onCollapse = onCollapse
             )
         } else {
             PortraitImmersiveStage(
@@ -336,6 +331,7 @@ fun ImmersiveAudioScreen(
                 meta = meta,
                 editorial = editorial,
                 palette = palette,
+                uiAccent = uiAccent,
                 onPaletteExtracted = { extracted -> palette = extracted },
                 queueItems = queueItems,
                 showPortraitLyrics = showLyrics,
@@ -360,21 +356,20 @@ fun ImmersiveAudioScreen(
                 onDismissDragEnd = handleDragEnd,
                 onDismissDragCancel = handleDragCancel,
                 onShowSavePlaylistDialog = { showSavePlaylistDialog = true },
+                onOpenExternal = openExternalPlayer,
                 manager = manager,
-                onCollapse = onCollapse,
-                onClose = onClose,
-                onOpenExternal = onOpenExternal
+                onCollapse = onCollapse
             )
         }
     }
 
-    if (showSavePlaylistDialog) {
+        if (showSavePlaylistDialog) {
         SavePlaylistDialog(
             suggestedName = editorial.headline.takeIf { it.isNotBlank() && it != "Untitled Track" }
                 ?.let { "$it Mix" }
                 ?: "My Mix (${queueItems.size})",
             trackCount = queueItems.size,
-            accentColor = palette.primary,
+            accentColor = uiAccent,
             onDismiss = { showSavePlaylistDialog = false },
             onSave = { name ->
                 val items = manager.currentQueueForPlaylist()
@@ -384,3 +379,26 @@ fun ImmersiveAudioScreen(
         )
     }
 }
+
+private fun MusicPlayerState.toImmersiveMeta(queueVisibleOverride: Boolean? = null): ImmersiveAudioMeta =
+    ImmersiveAudioMeta(
+        musicTrackId = musicTrackId,
+        title = displayTitle ?: currentFile?.nameWithoutExtension ?: currentFile?.name ?: "Untitled Track",
+        artist = displayArtist,
+        album = displayAlbum,
+        rawPath = currentFile?.rawPath.orEmpty(),
+        subsPath = subsPath,
+        ytUri = ytUri,
+        artworkUrl = artworkUrl,
+        isPlaying = isPlaying,
+        isBuffering = isBuffering,
+        isShuffle = isShuffle,
+        isLooping = isLooping,
+        playbackSpeed = playbackSpeed,
+        isQueueVisible = queueVisibleOverride ?: isQueueVisible,
+        durationMs = durationMs,
+        queueSize = queueSize,
+        queueIndex = queueIndex,
+        audioSpecLabel = audioSpecLabel,
+        errorMessage = errorMessage
+    )

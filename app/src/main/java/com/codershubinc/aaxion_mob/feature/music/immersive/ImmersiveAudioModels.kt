@@ -18,6 +18,7 @@ internal data class ImmersiveAudioMeta(
     val isShuffle: Boolean = false,
     val isLooping: Boolean = false,
     val playbackSpeed: Float = 1.0f,
+    val isQueueVisible: Boolean = true,
     val durationMs: Long = 0L,
     val queueSize: Int = 0,
     val queueIndex: Int = -1,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +43,7 @@ import com.codershubinc.aaxion_mob.core.model.ParsedEditorialTitle
 import com.codershubinc.aaxion_mob.feature.music.ArtworkPaletteColors
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.feature.music.player.MusicQueueEntry
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMicro
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.MusicCardBorder
@@ -58,6 +60,7 @@ internal fun PortraitImmersiveStage(
     meta: ImmersiveAudioMeta,
     editorial: ParsedEditorialTitle,
     palette: ArtworkPaletteColors,
+    uiAccent: Color,
     onPaletteExtracted: (ArtworkPaletteColors) -> Unit,
     queueItems: List<MusicQueueEntry>,
     showPortraitLyrics: Boolean,
@@ -82,10 +85,9 @@ internal fun PortraitImmersiveStage(
     onDismissDragEnd: () -> Unit,
     onDismissDragCancel: () -> Unit,
     onShowSavePlaylistDialog: () -> Unit,
+    onOpenExternal: () -> Unit,
     manager: MusicPlayerHandler,
-    onCollapse: () -> Unit,
-    onClose: () -> Unit,
-    onOpenExternal: () -> Unit
+    onCollapse: () -> Unit
 ) {
     val artSize = (stageMaxWidth * 0.58f).coerceIn(200.dp, 244.dp)
 
@@ -117,27 +119,23 @@ internal fun PortraitImmersiveStage(
                     .padding(bottom = 6.dp)
                     .width(38.dp)
                     .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(RoundedCornerShape(CornerRadiusMicro))
                     .background(Color.White.copy(alpha = 0.24f))
             )
             PortraitImmersiveTopBar(
-                playbackSpeed = meta.playbackSpeed,
                 queueCount = queueItems.size,
                 isLyricsOpen = showPortraitLyrics,
                 subsState = subsState,
-                primaryAccent = palette.primary,
+                primaryAccent = uiAccent,
                 canToggleOffline = meta.musicTrackId != null,
                 isOfflineCached = isOfflineCached,
                 downloadProgress = downloadProgress,
                 onToggleOffline = { manager.toggleCurrentTrackOffline() },
-                onCycleSpeed = { manager.cyclePlaybackSpeed() },
                 onToggleLyrics = onTogglePortraitLyrics,
                 onTryAutoCaptions = onTryAutoCaptions,
                 onForceRefreshSubtitles = onForceRefreshSubtitles,
                 onOpenQueue = { onSetPortraitQueueSheet(true) },
-                onOpenExternal = onOpenExternal,
-                onCollapse = onCollapse,
-                onClose = onClose
+                onCollapse = onCollapse
             )
 
             meta.errorMessage?.let { error ->
@@ -213,7 +211,7 @@ internal fun PortraitImmersiveStage(
                 seedKey = "${meta.rawPath}_${meta.title}",
                 durationMs = meta.durationMs,
                 manager = manager,
-                primaryAccent = palette.primary
+                primaryAccent = uiAccent
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -222,7 +220,7 @@ internal fun PortraitImmersiveStage(
                 isPlaying = meta.isPlaying,
                 isShuffle = meta.isShuffle,
                 isLooping = meta.isLooping,
-                primaryAccent = palette.primary,
+                primaryAccent = uiAccent,
                 fabSize = 58.dp,
                 onToggleShuffle = { manager.toggleShuffle() },
                 onPrevious = { manager.playPrevious() },
@@ -236,12 +234,28 @@ internal fun PortraitImmersiveStage(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            DeviceVolumeControl(
-                primaryAccent = palette.primary,
-                modifier = Modifier
-                    .widthIn(max = 280.dp)
-                    .fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+            ) {
+                AudioOutputDeviceBadge(primaryAccent = uiAccent)
+                DeviceVolumeControl(
+                    primaryAccent = uiAccent,
+                    modifier = Modifier
+                        .widthIn(max = 190.dp)
+                        .weight(1f, fill = false)
+                )
+                ImmersiveGearMenuButton(
+                    playbackSpeed = meta.playbackSpeed,
+                    hasQueueItems = queueItems.isNotEmpty(),
+                    primaryAccent = uiAccent,
+                    onSelectSpeed = { manager.setPlaybackSpeed(it) },
+                    onSavePlaylist = onShowSavePlaylistDialog,
+                    onOpenExternal = onOpenExternal,
+                    onClosePlayer = { manager.close() }
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
         }
@@ -265,7 +279,7 @@ internal fun PortraitImmersiveStage(
             PlayingQueuePanel(
                 queueItems = queueItems,
                 currentQueueIndex = meta.queueIndex,
-                primaryAccent = palette.primary,
+                primaryAccent = uiAccent,
                 searchQuery = queueSearchQuery,
                 offlinePaths = offlinePaths,
                 onSearchQueryChange = onQueueSearchQueryChange,

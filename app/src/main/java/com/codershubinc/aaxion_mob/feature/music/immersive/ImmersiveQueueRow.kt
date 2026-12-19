@@ -49,6 +49,9 @@ import com.codershubinc.aaxion_mob.ui.designsystem.GlassContextMenu
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassMenuDivider
 import com.codershubinc.aaxion_mob.ui.designsystem.formatTimeMs
 import com.codershubinc.aaxion_mob.ui.theme.AaxionDanger
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMicro
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 import com.codershubinc.aaxion_mob.ui.theme.MusicTextMuted
@@ -80,7 +83,7 @@ internal fun PlayingQueueRow(
 ) {
     val haptics = LocalHapticFeedback.current
     var showOptionsMenu by remember(item.index, item.rawPath) { mutableStateOf(false) }
-    val itemShape = RoundedCornerShape(10.dp)
+    val itemShape = RoundedCornerShape(CornerRadiusChip)
 
     Box(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -103,7 +106,7 @@ internal fun PlayingQueueRow(
                 modifier = Modifier
                     .width(3.dp)
                     .height(26.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(RoundedCornerShape(CornerRadiusMicro))
                     .background(if (isCurrent) primaryAccent else Color.Transparent)
             )
 
@@ -112,7 +115,7 @@ internal fun PlayingQueueRow(
             BoundedSquareThumb(
                 artworkUrl = item.artworkUrl,
                 size = 38.dp,
-                cornerRadius = 8.dp,
+                cornerRadius = CornerRadiusSmall,
                 accentTint = if (isCurrent) primaryAccent else MusicTextMuted
             )
 

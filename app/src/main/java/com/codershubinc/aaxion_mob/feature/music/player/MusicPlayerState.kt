@@ -18,6 +18,7 @@ data class MusicPlayerState(
     val durationMs: Long = 0L,
     val isExpanded: Boolean = false,
     val isVisible: Boolean = false,
+    val isQueueVisible: Boolean = true,
     val errorMessage: String? = null,
     val queueSize: Int = 0,
     val queueIndex: Int = -1,

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
 import com.codershubinc.aaxion_mob.ui.theme.AccentViolet
 import com.codershubinc.aaxion_mob.ui.theme.StreamerGreen
 import kotlin.math.abs
@@ -29,9 +30,15 @@ object ArtworkColorExtractor {
         return getCachedPalette(url)?.primary
     }
 
+    private fun normalizeKey(key: String): String {
+        val canonical = MusicArtworkCache.diskCacheKey(key)
+        return canonical.ifBlank { key }
+    }
+
     fun getCachedPalette(url: String?): ArtworkPaletteColors? {
         if (url.isNullOrBlank()) return null
-        return synchronized(cache) { cache.get(url) }
+        val normalized = normalizeKey(url)
+        return synchronized(cache) { cache.get(normalized) }
     }
 
     /**
@@ -62,9 +69,10 @@ object ArtworkColorExtractor {
         val fallbackPalette = ArtworkPaletteColors(primaryFallback, secondaryFallback)
         if (bitmap == null || bitmap.isRecycled) return fallbackPalette
 
-        if (!cacheKey.isNullOrBlank()) {
+        val normalizedKey = cacheKey?.takeIf { it.isNotBlank() }?.let(::normalizeKey)
+        if (normalizedKey != null) {
             synchronized(cache) {
-                cache.get(cacheKey)?.let { return it }
+                cache.get(normalizedKey)?.let { return it }
             }
         }
 
@@ -147,8 +155,8 @@ object ArtworkColorExtractor {
                 primary = Color(bestPrimaryArgb),
                 secondary = Color(bestSecondaryArgb)
             )
-            if (!cacheKey.isNullOrBlank()) {
-                synchronized(cache) { cache.put(cacheKey, palette) }
+            if (normalizedKey != null) {
+                synchronized(cache) { cache.put(normalizedKey, palette) }
             }
             palette
         } catch (_: Exception) {

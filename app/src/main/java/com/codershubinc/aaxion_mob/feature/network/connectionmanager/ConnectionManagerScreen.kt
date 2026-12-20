@@ -56,6 +56,7 @@ import com.codershubinc.aaxion_mob.core.server.ServerEndpointNormalizer
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.AmoledGlassBackground
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
 import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
@@ -365,21 +366,15 @@ private fun NetworkManagerHeader(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                IconButton(
+                GlassPillIconButton(
                     onClick = onBackClick,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Surface2)
-                        .border(1.dp, GlassHairline, CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    size = 38.dp,
+                    iconSize = 18.dp,
+                    tint = TextPrimary,
+                    accentHighlight = accent
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "Network Manager",

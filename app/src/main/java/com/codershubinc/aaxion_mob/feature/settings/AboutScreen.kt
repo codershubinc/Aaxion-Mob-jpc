@@ -38,6 +38,7 @@ import com.codershubinc.aaxion_mob.core.update.AppReleaseInfo
 import com.codershubinc.aaxion_mob.core.update.AppUpdateManager
 import com.codershubinc.aaxion_mob.core.update.UpdateCheckResult
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
 import com.codershubinc.aaxion_mob.ui.theme.*
@@ -85,21 +86,15 @@ fun AboutScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            IconButton(
+            GlassPillIconButton(
                 onClick = onBackClick,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Surface2)
-                    .border(0.8.dp, GlassHairline, CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = TextPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                size = 36.dp,
+                iconSize = 18.dp,
+                tint = TextPrimary,
+                accentHighlight = accentColor
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -294,8 +289,10 @@ fun AboutScreen(
                             AppUpdateManager.setAutoCheckEnabled(context, enabled)
                         },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.Black,
-                            checkedTrackColor = AccentEmerald
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = accentColor,
+                            uncheckedThumbColor = TextTertiary,
+                            uncheckedTrackColor = Surface2
                         )
                     )
                 }

@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_mob.core.media.stats
 
 import android.content.Context
+import android.util.Log
 import com.codershubinc.aaxion_mob.core.data.DataStoreManager
 import com.codershubinc.aaxion_mob.core.data.MusicStatsDb
 import com.codershubinc.aaxion_mob.core.data.TokenManager
@@ -72,6 +73,7 @@ class LiveStatsWsClient(
     private var lastLiveTickSentAtMs = 0L
     private var lastLiveStatusSent = ""
     private var lastLiveSessionId = ""
+    private var lastQueueCursorSentAtMs = 0L
 
     fun isConnected(): Boolean = connected.get()
 
@@ -159,7 +161,74 @@ class LiveStatsWsClient(
             put("listenedMs", session.listenedMs)
             put("durationMs", session.durationMs)
             put("countedPlay", session.countedPlay)
+            put("playCountWeight", session.playCountWeight)
             put("completed", session.completed)
+        }
+        ws.send(payload.toString())
+    }
+
+    /**
+     * Streams lightweight cross-device video/series resume progress over WS (`< 1 KB`, zero tokens).
+     */
+    fun sendPlaybackProgress(item: PlaybackSyncItemDto) {
+        val ws = webSocket ?: return
+        if (!connected.get()) return
+        val sanitized = item.copy(
+            artworkHint = VideoPlaybackMeta.sanitizeArtworkHint(item.artworkHint)
+        )
+        val payload = JSONObject().apply {
+            put("type", "PLAYBACK_PROGRESS")
+            put("item", JSONObject(gson.toJson(sanitized)))
+        }
+        ws.send(payload.toString())
+    }
+
+    /**
+     * Dispatches a remote transport command to another connected Aaxion device (full `access` scope).
+     */
+    fun sendRemoteCommand(targetDeviceId: String, action: String, positionMs: Long = 0L) {
+        val ws = webSocket ?: return
+        if (!connected.get() || targetDeviceId.isBlank() || action.isBlank()) return
+        val payload = JSONObject().apply {
+            put("type", "COMMAND")
+            put("targetDeviceId", targetDeviceId)
+            put("action", action)
+            if (positionMs > 0L) put("positionMs", positionMs)
+        }
+        ws.send(payload.toString())
+    }
+
+    fun sendQueueReplace(queue: SyncedAudioQueueDto) {
+        val ws = webSocket ?: return
+        if (!connected.get()) return
+        val payload = JSONObject().apply {
+            put("type", "QUEUE_REPLACE")
+            put("queue", JSONObject(gson.toJson(queue)))
+        }
+        ws.send(payload.toString())
+    }
+
+    fun sendQueueCursor(
+        revision: Long,
+        currentIndex: Int,
+        positionMs: Long,
+        durationMs: Long,
+        isShuffled: Boolean,
+        forceImmediate: Boolean = false
+    ) {
+        val ws = webSocket ?: return
+        if (!connected.get()) return
+        val now = System.currentTimeMillis()
+        if (!forceImmediate && (now - lastQueueCursorSentAtMs) < 10_000L) return
+        lastQueueCursorSentAtMs = now
+        val payload = JSONObject().apply {
+            put("type", "QUEUE_CURSOR")
+            put("revision", revision)
+            put("currentIndex", currentIndex)
+            put("positionMs", positionMs.coerceAtLeast(0L))
+            put("durationMs", durationMs.coerceAtLeast(0L))
+            put("isShuffled", isShuffled)
+            put("updatedAtMs", now)
         }
         ws.send(payload.toString())
     }
@@ -260,7 +329,49 @@ class LiveStatsWsClient(
             when (json.optString("type").uppercase()) {
                 "HELLO_SNAPSHOT" -> {
                     val serverTime = json.optLong("serverTimeMs", System.currentTimeMillis())
-                    syncManager.onWsHelloSnapshot(serverTime)
+                    val summary = json.optJSONObject("summary")?.let { s ->
+                        runCatching {
+                            gson.fromJson(s.toString(), MusicStatsSummaryResponse::class.java)
+                        }.getOrNull()
+                    }
+                    val activeNowPlaying = json.optJSONObject("activeNowPlaying")?.let { np ->
+                        runCatching {
+                            gson.fromJson(np.toString(), NowPlayingStateDto::class.java)
+                        }.getOrNull()
+                    }
+                    val states = parseDeviceStates(json.optJSONArray("deviceStates"))
+                    val queueMeta = json.optJSONObject("queueMeta")?.let { qm ->
+                        runCatching {
+                            gson.fromJson(qm.toString(), SyncedQueueMetaDto::class.java)
+                        }.getOrNull()
+                    }
+                    syncManager.onWsHelloSnapshot(
+                        serverTimeMs = serverTime,
+                        inlineSummary = summary,
+                        activeNowPlaying = activeNowPlaying,
+                        deviceStates = states,
+                        queueMeta = queueMeta
+                    )
+                }
+                "QUEUE_ACK" -> {
+                    val rev = json.optLong("revision", 0L)
+                    syncManager.onWsQueueAck(rev)
+                }
+                "QUEUE_UPDATED" -> {
+                    val metaJson = json.optJSONObject("queueMeta") ?: json.optJSONObject("meta")
+                    val meta = metaJson?.let {
+                        runCatching { gson.fromJson(it.toString(), SyncedQueueMetaDto::class.java) }.getOrNull()
+                    }
+                    syncManager.onWsQueueUpdated(meta)
+                }
+                "NOW_PLAYING" -> {
+                    val activeNowPlaying = json.optJSONObject("activeNowPlaying")?.let { np ->
+                        runCatching {
+                            gson.fromJson(np.toString(), NowPlayingStateDto::class.java)
+                        }.getOrNull()
+                    }
+                    val states = parseDeviceStates(json.optJSONArray("deviceStates"))
+                    syncManager.onWsNowPlaying(activeNowPlaying, states)
                 }
                 "SESSION_ACK" -> {
                     val ackArr = json.optJSONArray("ackedIds") ?: JSONArray()
@@ -294,6 +405,10 @@ class LiveStatsWsClient(
                     val dto = runCatching {
                         gson.fromJson(itemJson.toString(), PlaybackSyncItemDto::class.java)
                     }.getOrNull() ?: return
+                    val activeVideoPath = VlcPlayerManager.getInstance(appContext).activeSession.value?.rawPath
+                    if (!shouldApplyRemoteResumeItem(dto.rawPath, activeVideoPath)) {
+                        return
+                    }
                     RecentPlaybackManager.getInstance(appContext).applyRemotePlaybackItem(
                         VideoPlaybackMeta(
                             rawPath = dto.rawPath,
@@ -315,6 +430,11 @@ class LiveStatsWsClient(
                         )
                     )
                 }
+                "ERROR" -> {
+                    val code = json.optString("code")
+                    val message = json.optString("message")
+                    Log.w("LiveStatsWsClient", "WS server error code=$code message=$message")
+                }
                 "ARTWORK_NEEDED" -> {
                     val songId = json.optString("songId").ifBlank { json.optString("songKey") }
                     if (songId.isNotBlank()) {
@@ -326,6 +446,18 @@ class LiveStatsWsClient(
                     val seekMs = json.optLong("positionMs", -1L)
                     dispatchRemoteCommand(action, seekMs)
                 }
+            }
+        }
+    }
+
+    private fun parseDeviceStates(arr: JSONArray?): List<NowPlayingStateDto> {
+        if (arr == null || arr.length() == 0) return emptyList()
+        return buildList(arr.length()) {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                runCatching {
+                    gson.fromJson(obj.toString(), NowPlayingStateDto::class.java)
+                }.getOrNull()?.let { add(it) }
             }
         }
     }

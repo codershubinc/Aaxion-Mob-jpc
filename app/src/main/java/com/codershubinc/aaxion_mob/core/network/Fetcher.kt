@@ -48,9 +48,28 @@ class Fetcher private constructor() {
     }
 }
 
+internal fun shouldSkipHttpBodyLogging(path: String, contentType: String): Boolean {
+    val p = path.lowercase()
+    val ct = contentType.lowercase()
+    val isFileUpload = p.contains("/upload") ||
+        p.contains("/chunk") ||
+        p.contains("/artwork") ||
+        p.contains("/restore") ||
+        p.contains("/import/synker") ||
+        ct.contains("multipart") ||
+        ct.contains("octet-stream") ||
+        ct.contains("image/")
+    val isBinaryDownload = p.contains("/download") ||
+        p.contains("/stream") ||
+        p.contains("/thumb") ||
+        p.contains("/images/") ||
+        p.contains("/backup")
+    return isFileUpload || isBinaryDownload
+}
+
 /**
  * Selective HTTP logging interceptor that logs full bodies for JSON API requests/responses,
- * but omits file binary bodies for uploads, chunk streaming, and file downloads.
+ * but omits file binary bodies for uploads, chunk streaming, artwork, backups, imports, and downloads.
  */
 class SelectiveHttpLoggingInterceptor : Interceptor {
     private val bodyLogger = HttpLoggingInterceptor().apply {
@@ -62,20 +81,10 @@ class SelectiveHttpLoggingInterceptor : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val path = request.url.encodedPath.lowercase()
-        val contentType = request.body?.contentType()?.toString()?.lowercase() ?: ""
+        val path = request.url.encodedPath
+        val contentType = request.body?.contentType()?.toString().orEmpty()
 
-        val isFileUpload = path.contains("/upload") ||
-                path.contains("/chunk") ||
-                contentType.contains("multipart") ||
-                contentType.contains("octet-stream")
-
-        val isBinaryDownload = path.contains("/download") ||
-                path.contains("/stream") ||
-                path.contains("/thumb") ||
-                path.contains("/images/")
-
-        val logger = if (isFileUpload || isBinaryDownload) {
+        val logger = if (shouldSkipHttpBodyLogging(path, contentType)) {
             headersLogger
         } else {
             bodyLogger

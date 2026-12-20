@@ -225,6 +225,7 @@ class VlcPlayerStateManager(
             ?: handler.getAudioTracks().firstOrNull { it.id == trackId }
         if (selectedTrack != null) {
             TrackPreferenceManager.setPreferredAudio(context, selectedTrack.name)
+            StatsSyncManager.getInstance(context).markPlaybackPrefsDirty()
         }
         _uiState.update {
             it.copy(
@@ -240,11 +241,13 @@ class VlcPlayerStateManager(
         handler.setSubtitleTrack(trackId)
         if (trackId == -1) {
             TrackPreferenceManager.disableSubtitles(context)
+            StatsSyncManager.getInstance(context).markPlaybackPrefsDirty()
         } else {
             val selectedTrack = _uiState.value.subtitleTracks.firstOrNull { it.id == trackId }
                 ?: handler.getSubtitleTracks().firstOrNull { it.id == trackId }
             if (selectedTrack != null) {
                 TrackPreferenceManager.setPreferredSubtitle(context, selectedTrack.name)
+                StatsSyncManager.getInstance(context).markPlaybackPrefsDirty()
             }
         }
         _uiState.update {
@@ -727,6 +730,9 @@ class VlcPlayerStateManager(
 
             scope.launch(Dispatchers.IO) {
                 val db = VideoMetadataCacheDb.getInstance(context)
+                val nowMs = System.currentTimeMillis()
+                val mediaType = if (parsed.isSeries) "series" else "movie"
+                val syncManager = StatsSyncManager.getInstance(context)
                 db.upsert(
                     meta = VideoPlaybackMeta(
                         rawPath = activeFile.rawPath,
@@ -735,10 +741,10 @@ class VlcPlayerStateManager(
                         durationMs = duration,
                         positionMs = currentMs,
                         fileSize = activeFile.size,
-                        lastWatchedTs = System.currentTimeMillis(),
+                        lastWatchedTs = nowMs,
                         source = "LIBVLC_INAPP",
                         dirty = true,
-                        mediaType = if (parsed.isSeries) "series" else "movie",
+                        mediaType = mediaType,
                         isWatched = isWatchedNow,
                         artworkHint = sanitizedArtHint,
                         audioDelayUs = snapshot.audioDelayUs,
@@ -752,7 +758,25 @@ class VlcPlayerStateManager(
                     positionMs = currentMs,
                     durationMs = duration
                 )
-                StatsSyncManager.getInstance(context).pushPlaybackProgressThrottled(force = force)
+                syncManager.pushPlaybackProgressThrottled(force = force)
+                if (force && syncManager.wsClient.isConnected()) {
+                    syncManager.wsClient.sendPlaybackProgress(
+                        com.codershubinc.aaxion_mob.core.media.stats.PlaybackSyncItemDto(
+                            rawPath = activeFile.rawPath,
+                            mediaType = mediaType,
+                            title = activeFile.name,
+                            subtitle = snapshot.curatedSubtitle.orEmpty(),
+                            artworkHint = sanitizedArtHint,
+                            positionMs = currentMs,
+                            durationMs = duration,
+                            isWatched = isWatchedNow,
+                            audioDelayUs = snapshot.audioDelayUs,
+                            subtitleDelayUs = snapshot.subtitleDelayUs,
+                            fileSize = activeFile.size,
+                            updatedAtMs = nowMs
+                        )
+                    )
+                }
             }
         }
     }

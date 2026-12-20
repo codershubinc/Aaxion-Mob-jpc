@@ -118,9 +118,11 @@ object ApiEndpoints {
         const val TRACKS = "/api/v1/music/stats/tracks"
         const val PLAYS = "/api/v1/music/stats/plays"
         const val DAILY = "/api/v1/music/stats/daily"
+        const val LIVE = "/api/v1/music/stats/live"
         const val ARTWORK = "/api/v1/music/stats/artwork"
         const val BACKUP = "/api/v1/music/stats/backup"
         const val RESTORE = "/api/v1/music/stats/restore"
+        const val IMPORT_SYNKER = "/api/v1/music/stats/import/synker"
         const val WS = "/api/v1/music/stats/ws"
     }
 
@@ -131,6 +133,7 @@ object ApiEndpoints {
         const val SYNC = "/api/v1/playback/sync"
         const val STATE = "/api/v1/playback/state"
         const val DELETE_STATE = "/api/v1/playback/state"
+        const val QUEUE = "/api/v1/playback/queue"
     }
 
     // ==========================================

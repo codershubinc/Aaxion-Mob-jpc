@@ -135,7 +135,7 @@ interface ApiService {
     @GET(ApiEndpoints.MUSIC_STATS.PULL)
     suspend fun pullMusicStats(
         @Query("sinceMs") sinceMs: Long,
-        @Query("limit") limit: Int = 500,
+        @Query("limit") limit: Int = 200,
         @Query("scope") scope: String = "user",
         @Header("Authorization") token: String
     ): Response<com.codershubinc.aaxion_mob.core.media.stats.MusicStatsPullResponse>
@@ -143,8 +143,43 @@ interface ApiService {
     @GET(ApiEndpoints.MUSIC_STATS.SUMMARY)
     suspend fun getMusicStatsSummary(
         @Query("date") date: String? = null,
+        @Query("deviceId") deviceId: String? = null,
         @Header("Authorization") token: String
     ): Response<com.codershubinc.aaxion_mob.core.media.stats.MusicStatsSummaryResponse>
+
+    @GET(ApiEndpoints.MUSIC_STATS.TRACKS)
+    suspend fun getMusicStatsTracks(
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0,
+        @Query("sort") sort: String = "listen_ms",
+        @Query("deviceId") deviceId: String? = null,
+        @Query("q") q: String? = null,
+        @Header("Authorization") token: String
+    ): Response<List<com.codershubinc.aaxion_mob.core.media.stats.ServerSongStatDto>>
+
+    @GET(ApiEndpoints.MUSIC_STATS.PLAYS)
+    suspend fun getMusicStatsPlays(
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0,
+        @Query("fromMs") fromMs: Long? = null,
+        @Query("toMs") toMs: Long? = null,
+        @Query("deviceId") deviceId: String? = null,
+        @Query("songId") songId: String? = null,
+        @Header("Authorization") token: String
+    ): Response<List<com.codershubinc.aaxion_mob.core.media.stats.StatsSyncEventDto>>
+
+    @GET(ApiEndpoints.MUSIC_STATS.DAILY)
+    suspend fun getMusicStatsDaily(
+        @Query("from") from: String,
+        @Query("to") to: String,
+        @Query("deviceId") deviceId: String? = null,
+        @Header("Authorization") token: String
+    ): Response<List<com.codershubinc.aaxion_mob.core.media.stats.ServerDailyStatDto>>
+
+    @GET(ApiEndpoints.MUSIC_STATS.LIVE)
+    suspend fun getMusicStatsLive(
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.media.stats.MusicStatsLiveResponse>
 
     @POST
     suspend fun uploadMusicStatsArtwork(
@@ -152,6 +187,30 @@ interface ApiService {
         @Body body: okhttp3.RequestBody,
         @Header("Authorization") token: String
     ): Response<okhttp3.ResponseBody>
+
+    @retrofit2.http.Streaming
+    @GET(ApiEndpoints.MUSIC_STATS.BACKUP)
+    suspend fun downloadMusicStatsBackup(
+        @Header("Authorization") token: String
+    ): Response<okhttp3.ResponseBody>
+
+    @Multipart
+    @POST(ApiEndpoints.MUSIC_STATS.RESTORE)
+    suspend fun restoreMusicStats(
+        @Part file: okhttp3.MultipartBody.Part,
+        @Query("dryRun") dryRun: Boolean = false,
+        @Query("tzOffsetMin") tzOffsetMin: Int = 0,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.media.stats.ImportReportDto>
+
+    @Multipart
+    @POST(ApiEndpoints.MUSIC_STATS.IMPORT_SYNKER)
+    suspend fun importSynkerMusicStats(
+        @Part file: okhttp3.MultipartBody.Part,
+        @Query("dryRun") dryRun: Boolean = false,
+        @Query("tzOffsetMin") tzOffsetMin: Int = 0,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.media.stats.ImportReportDto>
 
     // ==========================================
     // Cross-Device Playback & Resume Restore
@@ -172,6 +231,23 @@ interface ApiService {
     @DELETE(ApiEndpoints.PLAYBACK.DELETE_STATE)
     suspend fun deletePlaybackState(
         @Query("rawPath") rawPath: String,
+        @Header("Authorization") token: String
+    ): Response<Void>
+
+    @GET(ApiEndpoints.PLAYBACK.QUEUE)
+    suspend fun getPlaybackQueue(
+        @Query("sinceRevision") sinceRevision: Long = 0L,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.media.stats.PlaybackQueueResponse>
+
+    @POST(ApiEndpoints.PLAYBACK.QUEUE)
+    suspend fun replacePlaybackQueue(
+        @Body body: com.codershubinc.aaxion_mob.core.media.stats.PlaybackQueueReplaceRequest,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.media.stats.PlaybackQueueResponse>
+
+    @DELETE(ApiEndpoints.PLAYBACK.QUEUE)
+    suspend fun deletePlaybackQueue(
         @Header("Authorization") token: String
     ): Response<Void>
 }

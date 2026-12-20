@@ -3,6 +3,8 @@ package com.codershubinc.aaxion_mob.core.media.stats
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
 import coil.Coil
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -13,6 +15,8 @@ import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_mob.core.data.VideoPlaybackMeta
 import com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager
+import com.codershubinc.aaxion_mob.core.media.SavedAudioQueueSession
+import com.codershubinc.aaxion_mob.core.media.SavedAudioQueueTrack
 import com.codershubinc.aaxion_mob.core.media.globalmedia.MusicLibraryRepository
 import com.codershubinc.aaxion_mob.core.media.mediasession.centerCropToSquareBitmap
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
@@ -21,6 +25,7 @@ import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
 import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.TrackPreferenceManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,9 +39,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import okio.source
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 
@@ -52,8 +65,40 @@ data class StatsSyncUiStatus(
     val isSyncing: Boolean = false,
     val lastSyncedAtMs: Long = 0L,
     val wsConnected: Boolean = false,
-    val serverSummary: MusicStatsSummaryResponse? = null
+    val serverSummary: MusicStatsSummaryResponse? = null,
+    val activeNowPlaying: NowPlayingStateDto? = null,
+    val deviceStates: List<NowPlayingStateDto> = emptyList(),
+    val remoteQueuePrompt: SyncedQueueMetaDto? = null
 )
+
+internal const val SYNC_EVENT_BATCH_SIZE = 75
+internal const val PLAYBACK_SYNC_BATCH_SIZE = 50
+internal const val PULL_PAGE_SIZE = 200
+
+internal fun <T> chunkForSync(items: List<T>, maxBatch: Int = SYNC_EVENT_BATCH_SIZE): List<List<T>> {
+    if (items.isEmpty()) return emptyList()
+    return items.chunked(maxBatch.coerceAtLeast(1))
+}
+
+internal fun shouldSyncPlaybackPayload(dirtyItemsCount: Int, prefsDirty: Boolean): Boolean =
+    dirtyItemsCount > 0 || prefsDirty
+
+internal fun shouldFetchSummaryAfterHello(hasInlineSummary: Boolean): Boolean = !hasInlineSummary
+
+internal fun shouldApplyRemoteResumeItem(rawPath: String, activeLocalVideoPath: String?): Boolean {
+    if (rawPath.isBlank()) return false
+    return activeLocalVideoPath.isNullOrBlank() || activeLocalVideoPath != rawPath
+}
+
+internal fun shouldPromptRemoteQueueResume(
+    meta: SyncedQueueMetaDto?,
+    localRevision: Long,
+    localDeviceId: String
+): Boolean {
+    if (meta == null || meta.revision <= 0L || meta.itemCount <= 0) return false
+    if (meta.revision == localRevision) return false
+    return meta.lastDeviceId.isNotBlank() && meta.lastDeviceId != localDeviceId
+}
 
 /**
  * Pure helper mapping HTTP status codes from `/api/v1/music/stats` and `/api/v1/playback` endpoints
@@ -97,7 +142,27 @@ class StatsSyncManager private constructor(private val appContext: Context) {
         if (persistedSupport == "false") {
             _syncStatus.update { it.copy(serverSyncState = ServerSyncSupportState.UNKNOWN) }
         }
+        statsDb.getMeta(MusicStatsDb.META_UPLOADED_ARTWORK_KEYS)
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.let { uploadedArtworkKeys.addAll(it) }
     }
+
+    private fun persistUploadedArtworkKeys() {
+        val joined = uploadedArtworkKeys.take(2000).joinToString(",")
+        statsDb.setMeta(MusicStatsDb.META_UPLOADED_ARTWORK_KEYS, joined)
+    }
+
+    fun markPlaybackPrefsDirty(triggerSync: Boolean = true) {
+        statsDb.setMeta(MusicStatsDb.META_PREFS_DIRTY, "true")
+        if (triggerSync) {
+            pushPlaybackProgressThrottled(force = true)
+        }
+    }
+
+    fun isPlaybackPrefsDirty(): Boolean =
+        statsDb.getMeta(MusicStatsDb.META_PREFS_DIRTY) == "true"
 
     fun onServerEndpointMissing() {
         statsDb.setMeta(MusicStatsDb.META_SERVER_SYNC_SUPPORTED, "false")
@@ -134,13 +199,87 @@ class StatsSyncManager private constructor(private val appContext: Context) {
         }
     }
 
-    fun onWsHelloSnapshot(serverTimeMs: Long) {
+    fun onWsNowPlaying(
+        active: NowPlayingStateDto?,
+        deviceStates: List<NowPlayingStateDto>
+    ) {
+        _syncStatus.update {
+            it.copy(
+                activeNowPlaying = active,
+                deviceStates = deviceStates
+            )
+        }
+    }
+
+    fun getLocalQueueRevision(): Long =
+        statsDb.getMeta(MusicStatsDb.META_QUEUE_REVISION)?.toLongOrNull() ?: 0L
+
+    fun setLocalQueueRevision(revision: Long) {
+        statsDb.setMeta(MusicStatsDb.META_QUEUE_REVISION, revision.coerceAtLeast(0L).toString())
+    }
+
+    fun dismissRemoteQueuePrompt() {
+        _syncStatus.update { it.copy(remoteQueuePrompt = null) }
+    }
+
+    fun onWsQueueAck(revision: Long) {
+        if (revision > 0L) {
+            setLocalQueueRevision(revision)
+        }
+    }
+
+    fun onWsQueueUpdated(meta: SyncedQueueMetaDto?) {
+        if (meta == null || meta.revision <= 0L) return
+        val localDevId = DataStoreManager.getOrCreateStatsIdentity(appContext).deviceId
+        val localRev = getLocalQueueRevision()
+        val isLocalPlaying = runCatching { MusicPlayerHandler.getInstance(appContext).state.value.isPlaying }.getOrDefault(false)
+        if (shouldPromptRemoteQueueResume(meta, localRev, localDevId)) {
+            if (isLocalPlaying) {
+                // Never hijack active local playback mid-song; surface resume prompt instead
+                _syncStatus.update { it.copy(remoteQueuePrompt = meta) }
+            } else {
+                val hasSavedLocal = RecentPlaybackManager.getInstance(appContext).savedAudioQueue.value != null
+                if (hasSavedLocal) {
+                    _syncStatus.update { it.copy(remoteQueuePrompt = meta) }
+                } else {
+                    scope.launch { pullRemoteQueueInternal(applyToLocal = true) }
+                }
+            }
+        } else if (meta.revision > localRev && meta.lastDeviceId == localDevId) {
+            setLocalQueueRevision(meta.revision)
+        }
+    }
+
+    fun onWsHelloSnapshot(
+        serverTimeMs: Long,
+        inlineSummary: MusicStatsSummaryResponse? = null,
+        activeNowPlaying: NowPlayingStateDto? = null,
+        deviceStates: List<NowPlayingStateDto> = emptyList(),
+        queueMeta: SyncedQueueMetaDto? = null
+    ) {
         onServerEndpointSupported()
+        if (inlineSummary != null || activeNowPlaying != null || deviceStates.isNotEmpty()) {
+            _syncStatus.update { cur ->
+                cur.copy(
+                    serverSummary = inlineSummary ?: cur.serverSummary,
+                    activeNowPlaying = activeNowPlaying ?: cur.activeNowPlaying,
+                    deviceStates = if (deviceStates.isNotEmpty()) deviceStates else cur.deviceStates,
+                    lastSyncedAtMs = System.currentTimeMillis()
+                )
+            }
+        }
+        queueMeta?.let { onWsQueueUpdated(it) }
         scope.launch {
-            syncDirtyMusicSessions(forceProbe = true)
+            if (statsDb.getDirtySessions(limit = 1).isNotEmpty()) {
+                syncDirtyMusicSessions(forceProbe = true)
+            }
             pullRemoteMusicStats(forceProbe = true)
-            syncDirtyPlaybackItems(force = true)
-            refreshSummaryOnly(forceProbe = true)
+            if (videoDb.getDirty().isNotEmpty() || isPlaybackPrefsDirty()) {
+                syncDirtyPlaybackItems(force = true)
+            }
+            if (shouldFetchSummaryAfterHello(hasInlineSummary = inlineSummary != null)) {
+                refreshSummaryOnly(forceProbe = true)
+            }
         }
     }
 
@@ -278,6 +417,167 @@ class StatsSyncManager private constructor(private val appContext: Context) {
         }
     }
 
+    fun pushQueueReplace(session: SavedAudioQueueSession) {
+        if (session.items.isEmpty()) return
+        if (_syncStatus.value.serverSyncState == ServerSyncSupportState.UNAVAILABLE_PRE_UPGRADE) return
+        val dto = SyncedAudioQueueDto(
+            revision = getLocalQueueRevision(),
+            queueLabel = session.queueLabel,
+            currentIndex = session.currentIndex.coerceIn(0, (session.items.size - 1).coerceAtLeast(0)),
+            positionMs = session.positionMs.coerceAtLeast(0L),
+            durationMs = session.durationMs.coerceAtLeast(0L),
+            isShuffled = session.isShuffled,
+            items = session.items.take(250).map { t ->
+                SyncedQueueTrackDto(
+                    id = t.id,
+                    title = t.title,
+                    artist = t.artist,
+                    album = t.album,
+                    durationMs = t.durationMs,
+                    imagePath = t.imagePath,
+                    rawPath = t.rawPath,
+                    size = t.size,
+                    isLibraryTrack = t.isLibraryTrack
+                )
+            },
+            updatedAtMs = session.updatedAtTs
+        )
+        if (wsClient.isConnected()) {
+            wsClient.sendQueueReplace(dto)
+            return
+        }
+        scope.launch {
+            val base = ServerHandler.getServerUri(appContext)
+            val tokenManager = TokenManager.getInstance(appContext)
+            val token = tokenManager.accessTokenState.value.orEmpty()
+            if (base.isBlank() || token.isBlank()) return@launch
+            val identity = DataStoreManager.getOrCreateStatsIdentity(appContext)
+            val api = Fetcher.getInstance().getService(base)
+            val resp = runCatching {
+                tokenManager.withAuthRetry(base, token) { auth ->
+                    api.replacePlaybackQueue(
+                        PlaybackQueueReplaceRequest(deviceId = identity.deviceId, queue = dto),
+                        "Bearer $auth"
+                    )
+                }
+            }.getOrNull() ?: return@launch
+            when (classifySyncHttpResponse(resp.code())) {
+                ServerSyncSupportState.UNAVAILABLE_PRE_UPGRADE -> onServerEndpointMissing()
+                ServerSyncSupportState.SUPPORTED -> {
+                    onServerEndpointSupported()
+                    resp.body()?.meta?.revision?.takeIf { it > 0L }?.let { setLocalQueueRevision(it) }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun pushQueueCursor(
+        currentIndex: Int,
+        positionMs: Long,
+        durationMs: Long,
+        isShuffled: Boolean,
+        forceImmediate: Boolean = false
+    ) {
+        if (!wsClient.isConnected()) return
+        val rev = getLocalQueueRevision()
+        wsClient.sendQueueCursor(
+            revision = rev,
+            currentIndex = currentIndex,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            isShuffled = isShuffled,
+            forceImmediate = forceImmediate
+        )
+    }
+
+    fun resumeRemoteQueuePrompt() {
+        val promptMeta = _syncStatus.value.remoteQueuePrompt ?: return
+        scope.launch {
+            val pulled = pullRemoteQueueInternal(applyToLocal = true, forceFull = true)
+            if (pulled != null) {
+                val base = ServerHandler.getServerUri(appContext)
+                val token = TokenManager.getInstance(appContext).accessTokenState.value.orEmpty()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    MusicPlayerHandler.getInstance(appContext).resumeSavedQueue(pulled, token, base)
+                }
+            }
+            _syncStatus.update {
+                if (it.remoteQueuePrompt?.revision == promptMeta.revision) it.copy(remoteQueuePrompt = null) else it
+            }
+        }
+    }
+
+    fun deleteRemoteQueue() {
+        setLocalQueueRevision(0L)
+        dismissRemoteQueuePrompt()
+        if (_syncStatus.value.serverSyncState == ServerSyncSupportState.UNAVAILABLE_PRE_UPGRADE) return
+        scope.launch {
+            val base = ServerHandler.getServerUri(appContext)
+            val tokenManager = TokenManager.getInstance(appContext)
+            val token = tokenManager.accessTokenState.value.orEmpty()
+            if (base.isBlank() || token.isBlank()) return@launch
+            val api = Fetcher.getInstance().getService(base)
+            runCatching {
+                tokenManager.withAuthRetry(base, token) { auth ->
+                    api.deletePlaybackQueue("Bearer $auth")
+                }
+            }
+        }
+    }
+
+    private suspend fun pullRemoteQueueInternal(
+        applyToLocal: Boolean,
+        forceFull: Boolean = false
+    ): SavedAudioQueueSession? {
+        val base = ServerHandler.getServerUri(appContext)
+        val tokenManager = TokenManager.getInstance(appContext)
+        val token = tokenManager.accessTokenState.value.orEmpty()
+        if (base.isBlank() || token.isBlank()) return null
+        val sinceRev = if (forceFull) 0L else getLocalQueueRevision()
+        val api = Fetcher.getInstance().getService(base)
+        val resp = runCatching {
+            tokenManager.withAuthRetry(base, token) { auth ->
+                api.getPlaybackQueue(sinceRevision = sinceRev, token = "Bearer $auth")
+            }
+        }.getOrNull() ?: return null
+        if (classifySyncHttpResponse(resp.code()) == ServerSyncSupportState.UNAVAILABLE_PRE_UPGRADE) {
+            onServerEndpointMissing()
+            return null
+        }
+        val body = resp.body() ?: return null
+        if (body.unchanged || body.queue == null) return null
+        val q = body.queue
+        if (q.items.isEmpty()) return null
+        val session = SavedAudioQueueSession(
+            queueLabel = q.queueLabel.ifBlank { "Music Queue" },
+            currentIndex = q.currentIndex.coerceIn(0, q.items.size - 1),
+            positionMs = q.positionMs.coerceAtLeast(0L),
+            durationMs = q.durationMs.coerceAtLeast(0L),
+            isShuffled = q.isShuffled,
+            items = q.items.map { t ->
+                SavedAudioQueueTrack(
+                    id = t.id,
+                    title = t.title,
+                    artist = t.artist,
+                    album = t.album,
+                    durationMs = t.durationMs,
+                    imagePath = t.imagePath,
+                    artworkUrl = null,
+                    rawPath = t.rawPath,
+                    size = t.size,
+                    isLibraryTrack = t.isLibraryTrack
+                )
+            },
+            updatedAtTs = q.updatedAtMs
+        )
+        if (applyToLocal) {
+            RecentPlaybackManager.getInstance(appContext).saveAudioQueueSession(session)
+            if (q.revision > 0L) setLocalQueueRevision(q.revision)
+        }
+        return session
+    }
+
     fun uploadArtworkForSongKey(songKey: String) {
         if (songKey.isBlank() || !uploadedArtworkKeys.add(songKey)) return
         scope.launch {
@@ -297,9 +597,8 @@ class StatsSyncManager private constructor(private val appContext: Context) {
         val identity = DataStoreManager.getOrCreateStatsIdentity(appContext)
         val api = Fetcher.getInstance().getService(base)
         while (true) {
-            val batch = statsDb.getDirtySessions(limit = 200)
+            val batch = statsDb.getDirtySessions(limit = SYNC_EVENT_BATCH_SIZE)
             if (batch.isEmpty()) {
-                // Even if nothing is dirty yet and sync support is UNKNOWN during forced probe, let summary probe
                 return true
             }
             val snapshots = batch.associate { it.sessionId to Pair(it.listenedMs, it.countedPlay) }
@@ -319,6 +618,7 @@ class StatsSyncManager private constructor(private val appContext: Context) {
                     listenedMs = s.listenedMs,
                     durationMs = s.durationMs,
                     countedPlay = s.countedPlay,
+                    playCountWeight = s.playCountWeight,
                     completed = s.completed,
                     hasArtwork = hasLocalOrLibraryArtwork(s)
                 )
@@ -353,7 +653,7 @@ class StatsSyncManager private constructor(private val appContext: Context) {
                             return true
                         }
                     }
-                    if (batch.size < 200) return true
+                    if (batch.size < SYNC_EVENT_BATCH_SIZE) return true
                 }
                 else -> return false
             }
@@ -365,49 +665,56 @@ class StatsSyncManager private constructor(private val appContext: Context) {
         token: String,
         tokenManager: TokenManager
     ) {
-        val sinceMs = statsDb.getMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS)?.toLongOrNull() ?: 0L
         val api = Fetcher.getInstance().getService(base)
-        val resp = runCatching {
-            tokenManager.withAuthRetry(base, token) { auth ->
-                api.pullMusicStats(sinceMs = sinceMs, limit = 500, scope = "user", token = "Bearer $auth")
-            }
-        }.getOrNull() ?: return
+        while (true) {
+            val sinceMs = statsDb.getMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS)?.toLongOrNull() ?: 0L
+            val resp = runCatching {
+                tokenManager.withAuthRetry(base, token) { auth ->
+                    api.pullMusicStats(sinceMs = sinceMs, limit = PULL_PAGE_SIZE, scope = "user", token = "Bearer $auth")
+                }
+            }.getOrNull() ?: return
 
-        when (classifySyncHttpResponse(resp.code())) {
-            ServerSyncSupportState.UNAVAILABLE_PRE_UPGRADE -> onServerEndpointMissing()
-            ServerSyncSupportState.SUPPORTED -> {
-                onServerEndpointSupported()
-                val body = resp.body() ?: return
-                val sessions = body.events.map { e ->
-                    LocalPlaySession(
-                        sessionId = e.eventId,
-                        songKey = e.songKey.ifBlank { SongKeyHelper.buildSongKey(e.title, e.artists) },
-                        trackId = e.trackId,
-                        rawPath = e.rawPath,
-                        title = e.title,
-                        artists = e.artists,
-                        album = e.album,
-                        sourceApp = e.sourceApp.ifBlank { LocalPlaySession.DEFAULT_SOURCE_APP },
-                        startedAtMs = e.playedAtMs,
-                        dateLocal = e.dateLocal,
-                        tzOffsetMin = e.tzOffsetMin,
-                        listenedMs = e.listenedMs.coerceAtLeast(0L),
-                        durationMs = e.durationMs.coerceAtLeast(0L),
-                        countedPlay = e.countedPlay,
-                        completed = e.completed,
-                        dirty = false,
-                        syncedListenedMs = e.listenedMs,
-                        syncedCounted = e.countedPlay,
-                        updatedAtMs = body.serverTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
-                    )
+            when (classifySyncHttpResponse(resp.code())) {
+                ServerSyncSupportState.UNAVAILABLE_PRE_UPGRADE -> {
+                    onServerEndpointMissing()
+                    return
                 }
-                if (sessions.isNotEmpty()) {
-                    statsDb.mergePlaySessions(sessions, markImportedDirty = false)
+                ServerSyncSupportState.SUPPORTED -> {
+                    onServerEndpointSupported()
+                    val body = resp.body() ?: return
+                    val sessions = body.events.map { e ->
+                        LocalPlaySession(
+                            sessionId = e.eventId,
+                            songKey = e.songKey.ifBlank { SongKeyHelper.buildSongKey(e.title, e.artists) },
+                            trackId = e.trackId,
+                            rawPath = e.rawPath,
+                            title = e.title,
+                            artists = e.artists,
+                            album = e.album,
+                            sourceApp = e.sourceApp.ifBlank { LocalPlaySession.DEFAULT_SOURCE_APP },
+                            startedAtMs = e.playedAtMs,
+                            dateLocal = e.dateLocal,
+                            tzOffsetMin = e.tzOffsetMin,
+                            listenedMs = e.listenedMs.coerceAtLeast(0L),
+                            durationMs = e.durationMs.coerceAtLeast(0L),
+                            countedPlay = e.countedPlay,
+                            playCountWeight = e.playCountWeight.coerceAtLeast(1),
+                            completed = e.completed,
+                            dirty = false,
+                            syncedListenedMs = e.listenedMs,
+                            syncedCounted = e.countedPlay,
+                            updatedAtMs = body.serverTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+                        )
+                    }
+                    if (sessions.isNotEmpty()) {
+                        statsDb.mergePlaySessions(sessions, markImportedDirty = false)
+                    }
+                    val nextWatermark = body.serverTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+                    statsDb.setMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS, nextWatermark.toString())
+                    if (body.events.size < PULL_PAGE_SIZE) return
                 }
-                val nextWatermark = body.serverTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
-                statsDb.setMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS, nextWatermark.toString())
+                else -> return
             }
-            else -> Unit
         }
     }
 
@@ -437,10 +744,11 @@ class StatsSyncManager private constructor(private val appContext: Context) {
         }
 
         val dirtyMetas = videoDb.getDirty()
-        if (dirtyMetas.isEmpty() && !force) return
+        val prefsDirty = isPlaybackPrefsDirty()
+        if (!shouldSyncPlaybackPayload(dirtyMetas.size, prefsDirty)) return
 
         val identity = DataStoreManager.getOrCreateStatsIdentity(appContext)
-        val itemsDto = dirtyMetas.take(100).map { m ->
+        val itemsDto = dirtyMetas.take(PLAYBACK_SYNC_BATCH_SIZE).map { m ->
             PlaybackSyncItemDto(
                 rawPath = m.rawPath,
                 mediaType = m.mediaType.ifBlank { "video" },
@@ -457,13 +765,14 @@ class StatsSyncManager private constructor(private val appContext: Context) {
                 updatedAtMs = m.lastWatchedTs
             )
         }
-        val prefsDto = PlaybackPrefsDto(
-            preferredAudioLang = TrackPreferenceManager.getPreferredAudioLanguage(appContext).orEmpty(),
-            preferredSubtitleLang = TrackPreferenceManager.getPreferredSubtitleLanguage(appContext).orEmpty(),
-            subtitlesEnabled = TrackPreferenceManager.areSubtitlesEnabled(appContext),
-            updatedAtMs = System.currentTimeMillis()
-        )
-        if (itemsDto.isEmpty()) return
+        val prefsDto = if (prefsDirty || itemsDto.isNotEmpty()) {
+            PlaybackPrefsDto(
+                preferredAudioLang = TrackPreferenceManager.getPreferredAudioLanguage(appContext).orEmpty(),
+                preferredSubtitleLang = TrackPreferenceManager.getPreferredSubtitleLanguage(appContext).orEmpty(),
+                subtitlesEnabled = TrackPreferenceManager.areSubtitlesEnabled(appContext),
+                updatedAtMs = System.currentTimeMillis()
+            )
+        } else null
 
         val resp = runCatching {
             tokenManager.withAuthRetry(base, token) { auth ->
@@ -478,7 +787,12 @@ class StatsSyncManager private constructor(private val appContext: Context) {
             ServerSyncSupportState.UNAVAILABLE_PRE_UPGRADE -> onServerEndpointMissing()
             ServerSyncSupportState.SUPPORTED -> {
                 onServerEndpointSupported()
-                videoDb.markClean(itemsDto.map { it.rawPath })
+                if (itemsDto.isNotEmpty()) {
+                    videoDb.markClean(itemsDto.map { it.rawPath })
+                }
+                if (prefsDirty) {
+                    statsDb.setMeta(MusicStatsDb.META_PREFS_DIRTY, "false")
+                }
             }
             else -> Unit
         }
@@ -574,7 +888,235 @@ class StatsSyncManager private constructor(private val appContext: Context) {
         }
     }
 
+    suspend fun fetchServerTracks(
+        limit: Int = 50,
+        offset: Int = 0,
+        sort: String = "listen_ms",
+        deviceId: String? = null,
+        query: String? = null
+    ): List<ServerSongStatDto> {
+        val base = ServerHandler.getServerUri(appContext)
+        val tokenManager = TokenManager.getInstance(appContext)
+        val token = tokenManager.accessTokenState.value.orEmpty()
+        if (base.isBlank() || token.isBlank()) return emptyList()
+        val api = Fetcher.getInstance().getService(base)
+        val resp = runCatching {
+            tokenManager.withAuthRetry(base, token) { auth ->
+                api.getMusicStatsTracks(
+                    limit = limit.coerceIn(1, 100),
+                    offset = offset.coerceAtLeast(0),
+                    sort = sort,
+                    deviceId = deviceId?.takeIf { it.isNotBlank() },
+                    q = query?.takeIf { it.isNotBlank() },
+                    token = "Bearer $auth"
+                )
+            }
+        }.getOrNull() ?: return emptyList()
+        return if (resp.isSuccessful) resp.body().orEmpty() else emptyList()
+    }
+
+    suspend fun fetchServerPlays(
+        limit: Int = 50,
+        offset: Int = 0,
+        deviceId: String? = null,
+        songId: String? = null
+    ): List<StatsSyncEventDto> {
+        val base = ServerHandler.getServerUri(appContext)
+        val tokenManager = TokenManager.getInstance(appContext)
+        val token = tokenManager.accessTokenState.value.orEmpty()
+        if (base.isBlank() || token.isBlank()) return emptyList()
+        val api = Fetcher.getInstance().getService(base)
+        val resp = runCatching {
+            tokenManager.withAuthRetry(base, token) { auth ->
+                api.getMusicStatsPlays(
+                    limit = limit.coerceIn(1, 100),
+                    offset = offset.coerceAtLeast(0),
+                    deviceId = deviceId?.takeIf { it.isNotBlank() },
+                    songId = songId?.takeIf { it.isNotBlank() },
+                    token = "Bearer $auth"
+                )
+            }
+        }.getOrNull() ?: return emptyList()
+        return if (resp.isSuccessful) resp.body().orEmpty() else emptyList()
+    }
+
+    suspend fun fetchServerDaily(
+        fromDate: String,
+        toDate: String,
+        deviceId: String? = null
+    ): List<ServerDailyStatDto> {
+        val base = ServerHandler.getServerUri(appContext)
+        val tokenManager = TokenManager.getInstance(appContext)
+        val token = tokenManager.accessTokenState.value.orEmpty()
+        if (base.isBlank() || token.isBlank()) return emptyList()
+        val api = Fetcher.getInstance().getService(base)
+        val resp = runCatching {
+            tokenManager.withAuthRetry(base, token) { auth ->
+                api.getMusicStatsDaily(
+                    from = fromDate,
+                    to = toDate,
+                    deviceId = deviceId?.takeIf { it.isNotBlank() },
+                    token = "Bearer $auth"
+                )
+            }
+        }.getOrNull() ?: return emptyList()
+        return if (resp.isSuccessful) resp.body().orEmpty() else emptyList()
+    }
+
+    /**
+     * Streams a server-generated `.json.gz` backup straight to SAF [destUri] without loading into heap.
+     */
+    suspend fun exportServerBackupToUri(destUri: Uri): Boolean {
+        val base = ServerHandler.getServerUri(appContext)
+        val tokenManager = TokenManager.getInstance(appContext)
+        val token = tokenManager.accessTokenState.value.orEmpty()
+        if (base.isBlank() || token.isBlank()) return false
+        val api = Fetcher.getInstance().getService(base)
+        val resp = runCatching {
+            tokenManager.withAuthRetry(base, token) { auth ->
+                api.downloadMusicStatsBackup("Bearer $auth")
+            }
+        }.getOrNull() ?: return false
+        if (classifySyncHttpResponse(resp.code()) == ServerSyncSupportState.UNAVAILABLE_PRE_UPGRADE) {
+            onServerEndpointMissing()
+            return false
+        }
+        val body = resp.body() ?: return false
+        if (!resp.isSuccessful) return false
+        return runCatching {
+            appContext.contentResolver.openOutputStream(destUri)?.use { out ->
+                body.byteStream().use { input -> input.copyTo(out) }
+                out.flush()
+                true
+            } ?: false
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Streams a backup file (`.json` / `.json.gz`, including large 10-40 MB Synker base64 exports)
+     * directly from `ContentResolver` to `/api/v1/music/stats/import/synker` via OkHttp MultipartBody
+     * without buffering the whole file in heap memory.
+     */
+    suspend fun uploadSynkerImportFile(
+        uri: Uri,
+        dryRun: Boolean,
+        tzOffsetMin: Int = ActivePlaySessionStopwatch.tzOffsetMinutes(
+            System.currentTimeMillis(),
+            ZoneId.systemDefault()
+        )
+    ): ImportReportDto? {
+        val base = ServerHandler.getServerUri(appContext)
+        val tokenManager = TokenManager.getInstance(appContext)
+        val token = tokenManager.accessTokenState.value.orEmpty()
+        if (base.isBlank() || token.isBlank()) return null
+
+        val filename = resolveDisplayName(uri) ?: "backup.json"
+        val declaredSize = resolveFileSize(uri)
+        val mediaType = if (filename.endsWith(".gz", ignoreCase = true)) {
+            "application/gzip".toMediaType()
+        } else {
+            "application/json".toMediaType()
+        }
+
+        val streamingBody = object : RequestBody() {
+            override fun contentType() = mediaType
+            override fun contentLength(): Long = declaredSize
+            override fun writeTo(sink: BufferedSink) {
+                val stream: InputStream = appContext.contentResolver.openInputStream(uri)
+                    ?: throw java.io.IOException("Unable to open backup stream")
+                stream.use { input -> sink.writeAll(input.source()) }
+            }
+        }
+        val part = MultipartBody.Part.createFormData("file", filename, streamingBody)
+        val api = Fetcher.getInstance().getService(base)
+        val resp = runCatching {
+            tokenManager.withAuthRetry(base, token) { auth ->
+                api.importSynkerMusicStats(
+                    file = part,
+                    dryRun = dryRun,
+                    tzOffsetMin = tzOffsetMin,
+                    token = "Bearer $auth"
+                )
+            }
+        }.getOrNull() ?: return null
+
+        return when (classifySyncHttpResponse(resp.code())) {
+            ServerSyncSupportState.UNAVAILABLE_PRE_UPGRADE -> {
+                onServerEndpointMissing()
+                null
+            }
+            ServerSyncSupportState.SUPPORTED -> {
+                onServerEndpointSupported()
+                val report = resp.body()
+                if (!dryRun && report != null) {
+                    syncMutex.withLock {
+                        pullRemoteMusicStatsInternal(base, token, tokenManager)
+                        refreshSummaryInternal(base, token, tokenManager)
+                    }
+                }
+                report
+            }
+            else -> null
+        }
+    }
+
+    suspend fun forwardLegacySynkerJson(rawJsonBytes: ByteArray): Boolean {
+        val base = ServerHandler.getServerUri(appContext)
+        val tokenManager = TokenManager.getInstance(appContext)
+        val token = tokenManager.accessTokenState.value.orEmpty()
+        if (base.isBlank() || token.isBlank() || rawJsonBytes.isEmpty()) return false
+        val part = MultipartBody.Part.createFormData(
+            "file",
+            "synker_backup.json",
+            rawJsonBytes.toRequestBody("application/json".toMediaType())
+        )
+        val api = Fetcher.getInstance().getService(base)
+        val resp = runCatching {
+            tokenManager.withAuthRetry(base, token) { auth ->
+                api.importSynkerMusicStats(
+                    file = part,
+                    dryRun = false,
+                    tzOffsetMin = ActivePlaySessionStopwatch.tzOffsetMinutes(
+                        System.currentTimeMillis(),
+                        ZoneId.systemDefault()
+                    ),
+                    token = "Bearer $auth"
+                )
+            }
+        }.getOrNull() ?: return false
+        return when (classifySyncHttpResponse(resp.code())) {
+            ServerSyncSupportState.SUPPORTED -> {
+                onServerEndpointSupported()
+                syncMutex.withLock {
+                    pullRemoteMusicStatsInternal(base, token, tokenManager)
+                    refreshSummaryInternal(base, token, tokenManager)
+                }
+                true
+            }
+            ServerSyncSupportState.UNAVAILABLE_PRE_UPGRADE -> {
+                onServerEndpointMissing()
+                false
+            }
+            else -> false
+        }
+    }
+
+    private fun resolveDisplayName(uri: Uri): String? {
+        return runCatching {
+            appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull()
+    }
+
+    private fun resolveFileSize(uri: Uri): Long {
+        return runCatching {
+            appContext.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L } ?: -1L
+        }.getOrDefault(-1L)
+    }
+
     private fun hasLocalOrLibraryArtwork(session: LocalPlaySession): Boolean {
+        if (backupManager.getArtworkFileForSongKey(session.songKey).exists()) return true
         val cacheMgr = MusicOfflineCacheManager.getInstance(appContext)
         val offlineRec = cacheMgr.offlineRecords.value[session.rawPath]
         if (offlineRec != null && offlineRec.imagePath.isNotBlank()) return true
@@ -598,23 +1140,27 @@ class StatsSyncManager private constructor(private val appContext: Context) {
         }
         val imagePath = libTrack?.imagePath?.takeIf { it.isNotBlank() }
             ?: session?.rawPath?.let { cacheMgr.offlineRecords.value[it]?.imagePath }.orEmpty()
-        if (imagePath.isBlank()) return false
-
-        val artUrl = AaxionUrlBuilder.buildMusicArtworkUrl(base, imagePath, token)
-        val localBitmap = cacheMgr.loadCachedArtworkBitmap(artUrl, 512, 512) ?: run {
-            val req = MusicArtworkCache.buildImageRequest(
-                context = appContext,
-                artworkUrl = artUrl,
-                sizePx = 512,
-                allowHardware = false
-            )
-            val res = runCatching { Coil.imageLoader(appContext).execute(req) }.getOrNull()
-            ((res as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
+        val diskStatsArt = backupManager.getArtworkFileForSongKey(songKey)
+        val localBitmap = if (imagePath.isBlank() && diskStatsArt.exists()) {
+            BitmapFactory.decodeFile(diskStatsArt.absolutePath)
+        } else {
+            if (imagePath.isBlank()) return false
+            val artUrl = AaxionUrlBuilder.buildMusicArtworkUrl(base, imagePath, token)
+            cacheMgr.loadCachedArtworkBitmap(artUrl, 512, 512) ?: run {
+                val req = MusicArtworkCache.buildImageRequest(
+                    context = appContext,
+                    artworkUrl = artUrl,
+                    sizePx = 512,
+                    allowHardware = false
+                )
+                val res = runCatching { Coil.imageLoader(appContext).execute(req) }.getOrNull()
+                ((res as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
+            }
         } ?: return false
 
         val cropped = centerCropToSquareBitmap(localBitmap, maxSize = 512)
         val bos = ByteArrayOutputStream()
-        cropped.compress(Bitmap.CompressFormat.JPEG, 85, bos)
+        cropped.compress(Bitmap.CompressFormat.JPEG, 80, bos)
         val jpegBytes = bos.toByteArray()
         if (jpegBytes.isEmpty()) return false
 
@@ -626,6 +1172,10 @@ class StatsSyncManager private constructor(private val appContext: Context) {
                 api.uploadMusicStatsArtwork(uploadUrl, body, "Bearer $auth")
             }
         }.getOrNull() ?: return false
+        if (resp.isSuccessful) {
+            uploadedArtworkKeys.add(songKey)
+            persistUploadedArtworkKeys()
+        }
         return resp.isSuccessful
     }
 

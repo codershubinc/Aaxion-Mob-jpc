@@ -47,7 +47,8 @@ import kotlinx.coroutines.flow.map
 @Composable
 internal fun ImmersiveInlineLyricsStrip(
     subsState: MusicSubtitlesUiState,
-    manager: MusicPlayerHandler,
+    manager: MusicPlayerHandler? = null,
+    positionMsOverride: Long? = null,
     isCentered: Boolean,
     onRetry: () -> Unit,
     onTryAutoCaptions: () -> Unit,
@@ -130,6 +131,7 @@ internal fun ImmersiveInlineLyricsStrip(
                 AppleMusicThreeLineLyricsText(
                     cues = subsState.cues,
                     manager = manager,
+                    positionMsOverride = positionMsOverride,
                     horizontalAlign = horizontalAlign,
                     textAlign = textAlign
                 )
@@ -141,16 +143,25 @@ internal fun ImmersiveInlineLyricsStrip(
 @Composable
 private fun AppleMusicThreeLineLyricsText(
     cues: List<SubtitleCue>,
-    manager: MusicPlayerHandler,
+    manager: MusicPlayerHandler?,
+    positionMsOverride: Long? = null,
     horizontalAlign: Alignment.Horizontal,
     textAlign: TextAlign
 ) {
     // Leaf-only subscription projecting only the 3 visible lines (prev, current, next).
-    val window by remember(manager, cues) {
-        manager.state
-            .map { state -> MusicSubtitleParser.computeLyricsWindow(cues, state.currentPositionMs) }
-            .distinctUntilChanged()
-    }.collectAsState(initial = LyricsWindow())
+    val window = if (manager != null) {
+        val collected by remember(manager, cues) {
+            manager.state
+                .map { state -> MusicSubtitleParser.computeLyricsWindow(cues, state.currentPositionMs) }
+                .distinctUntilChanged()
+        }.collectAsState(initial = LyricsWindow())
+        collected
+    } else {
+        val posMs = positionMsOverride ?: 0L
+        remember(cues, posMs) {
+            MusicSubtitleParser.computeLyricsWindow(cues, posMs)
+        }
+    }
 
     AnimatedContent(
         targetState = window,
@@ -193,7 +204,7 @@ private fun AppleMusicThreeLineLyricsText(
                             Modifier.clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { manager.seekTo(prevCue.startMs) }
+                            ) { manager?.seekTo(prevCue.startMs) }
                         } else Modifier
                     )
             )
@@ -235,7 +246,7 @@ private fun AppleMusicThreeLineLyricsText(
                             Modifier.clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { manager.seekTo(nextCue.startMs) }
+                            ) { manager?.seekTo(nextCue.startMs) }
                         } else Modifier
                     )
             )

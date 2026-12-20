@@ -1243,16 +1243,16 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         )
         if (savedTracks.isEmpty()) return
         lastQueueProgressSyncAt = System.currentTimeMillis()
-        RecentPlaybackManager.getInstance(appContext).saveAudioQueueSession(
-            SavedAudioQueueSession(
-                queueLabel = activeQueueLabel,
-                currentIndex = queueController.currentIndex.coerceIn(0, savedTracks.size - 1),
-                positionMs = positionMs.coerceAtLeast(0L),
-                durationMs = _state.value.durationMs.coerceAtLeast(0L),
-                isShuffled = queueController.isShuffled,
-                items = savedTracks
-            )
+        val session = SavedAudioQueueSession(
+            queueLabel = activeQueueLabel,
+            currentIndex = queueController.currentIndex.coerceIn(0, savedTracks.size - 1),
+            positionMs = positionMs.coerceAtLeast(0L),
+            durationMs = _state.value.durationMs.coerceAtLeast(0L),
+            isShuffled = queueController.isShuffled,
+            items = savedTracks
         )
+        RecentPlaybackManager.getInstance(appContext).saveAudioQueueSession(session)
+        statsSyncManager.pushQueueReplace(session)
     }
 
     private fun persistQueueProgressNow(force: Boolean, explicitDurationMs: Long = 0L) {
@@ -1262,10 +1262,18 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         lastQueueProgressSyncAt = now
         val snap = _state.value
         val dur = if (explicitDurationMs > 0L) explicitDurationMs else snap.durationMs
+        val curIdx = queueController.currentIndex
         RecentPlaybackManager.getInstance(appContext).updateAudioQueueProgress(
-            index = queueController.currentIndex,
+            index = curIdx,
             positionMs = snap.currentPositionMs,
             durationMs = dur
+        )
+        statsSyncManager.pushQueueCursor(
+            currentIndex = curIdx,
+            positionMs = snap.currentPositionMs,
+            durationMs = dur,
+            isShuffled = queueController.isShuffled,
+            forceImmediate = force
         )
     }
 

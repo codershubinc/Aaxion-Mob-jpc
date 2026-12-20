@@ -52,6 +52,20 @@ data class PlaybackTombstone(
     val deletedAtMs: Long
 )
 
+data class LegacyDailyWatermarkInput(
+    val watermarkKey: String,
+    val dateLocal: String,
+    val importedPlays: Long,
+    val importedMs: Long
+)
+
+data class LegacyImportDbResult(
+    val importedPlaysCount: Int,
+    val skippedDuplicatePlays: Int,
+    val upsertedSeedsCount: Int,
+    val updatedDailyCount: Int
+)
+
 data class MusicStatsOverview(
     val todayListenMs: Long = 0L,
     val todayPlayCount: Long = 0L,
@@ -144,6 +158,7 @@ class MusicStatsDb private constructor(context: Context) :
                 listened_ms INTEGER NOT NULL DEFAULT 0,
                 duration_ms INTEGER NOT NULL DEFAULT 0,
                 counted_play INTEGER NOT NULL DEFAULT 0,
+                play_count_weight INTEGER NOT NULL DEFAULT 1,
                 completed INTEGER NOT NULL DEFAULT 0,
                 dirty INTEGER NOT NULL DEFAULT 1,
                 synced_listened_ms INTEGER NOT NULL DEFAULT 0,
@@ -200,10 +215,26 @@ class MusicStatsDb private constructor(context: Context) :
             )
             """.trimIndent()
         )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TBL_LEGACY_DAILY_WATERMARKS (
+                watermark_key TEXT PRIMARY KEY,
+                date_local TEXT NOT NULL,
+                imported_plays INTEGER NOT NULL DEFAULT 0,
+                imported_ms INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         onCreate(db)
+        if (oldVersion < 2) {
+            runCatching {
+                db.execSQL("ALTER TABLE $TBL_SESSIONS ADD COLUMN play_count_weight INTEGER NOT NULL DEFAULT 1")
+            }
+        }
     }
 
     /**
@@ -248,27 +279,44 @@ class MusicStatsDb private constructor(context: Context) :
                             syncedListenedMs = if (markImportedDirty) 0L else incoming.listenedMs,
                             syncedCounted = if (markImportedDirty) false else incoming.countedPlay
                         )
-                        upsertSessionInTransaction(db, candidate, markDirtyWhenUpdated = markImportedDirty)
+                        val isLegacySeed = candidate.sessionId.startsWith(PREFIX_KLIENT_SEED) ||
+                            candidate.sessionId.startsWith(PREFIX_SYNKERD_SEED)
+                        upsertSessionInTransaction(
+                            db = db,
+                            session = candidate,
+                            markDirtyWhenUpdated = markImportedDirty,
+                            applyToDailyStats = !isLegacySeed
+                        )
                         mergedCount++
                     } else {
                         val mergedListened = maxOf(existing.listenedMs, incoming.listenedMs)
                         val mergedCounted = existing.countedPlay || incoming.countedPlay
+                        val mergedWeight = maxOf(existing.playCountWeight, incoming.playCountWeight)
                         val mergedCompleted = existing.completed || incoming.completed
                         val advanced = mergedListened > existing.listenedMs ||
                             (mergedCounted && !existing.countedPlay) ||
+                            (mergedWeight > existing.playCountWeight) ||
                             (mergedCompleted && !existing.completed)
                         if (advanced) {
                             val updated = existing.copy(
                                 listenedMs = mergedListened,
                                 durationMs = maxOf(existing.durationMs, incoming.durationMs),
                                 countedPlay = mergedCounted,
+                                playCountWeight = mergedWeight,
                                 completed = mergedCompleted,
                                 dirty = if (markImportedDirty) true else existing.dirty,
                                 syncedListenedMs = if (!markImportedDirty) maxOf(existing.syncedListenedMs, incoming.listenedMs) else existing.syncedListenedMs,
                                 syncedCounted = if (!markImportedDirty) (existing.syncedCounted || incoming.countedPlay) else existing.syncedCounted,
                                 updatedAtMs = maxOf(existing.updatedAtMs, incoming.updatedAtMs)
                             )
-                            upsertSessionInTransaction(db, updated, markDirtyWhenUpdated = updated.dirty)
+                            val isLegacySeed = updated.sessionId.startsWith(PREFIX_KLIENT_SEED) ||
+                                updated.sessionId.startsWith(PREFIX_SYNKERD_SEED)
+                            upsertSessionInTransaction(
+                                db = db,
+                                session = updated,
+                                markDirtyWhenUpdated = updated.dirty,
+                                applyToDailyStats = !isLegacySeed
+                            )
                             mergedCount++
                         } else if (!markImportedDirty && existing.dirty) {
                             // Server pull confirms same or newer remote state
@@ -295,17 +343,193 @@ class MusicStatsDb private constructor(context: Context) :
         return mergedCount
     }
 
+    /**
+     * Non-destructive transaction for legacy Synker (`klient` / `synkerd`) imports:
+     * - Takes a `VACUUM INTO` snapshot before writing if existing stats exist.
+     * - Zero DELETE statements.
+     * - Deduplicates timestamped plays by `session_id` and `±15s` proximity on `(song_key, started_at_ms)`.
+     * - Updates `local_song_stats` monotonically from plays + residual seeds.
+     * - Applies `dailyStats` via `local_legacy_daily_watermarks` positive-only deltas so same-day
+     *   Aaxion plays are never overwritten or shrunk, and backfills play counts for older non-watermarked dates.
+     */
+    fun importLegacySynkerBatch(
+        timestampedPlays: List<LocalPlaySession>,
+        residualSeeds: List<LocalPlaySession>,
+        dailyWatermarks: List<LegacyDailyWatermarkInput>,
+        preImportBackupDir: java.io.File? = null
+    ): LegacyImportDbResult {
+        synchronized(lock) {
+            val db = writableDatabase
+            if (preImportBackupDir != null && hasAnyStatsLocked(db)) {
+                runCatching {
+                    preImportBackupDir.mkdirs()
+                    val snap = java.io.File(preImportBackupDir, "pre_import_${System.currentTimeMillis()}.db")
+                    if (!snap.exists()) {
+                        db.execSQL("VACUUM INTO ?", arrayOf(snap.absolutePath))
+                    }
+                }
+            }
+
+            val watermarkedDates = dailyWatermarks.map { it.dateLocal }.toHashSet()
+            var importedPlays = 0
+            var skippedDuplicates = 0
+            var upsertedSeeds = 0
+            var updatedDaily = 0
+
+            db.beginTransaction()
+            try {
+                // 1. Insert timestamped plays with exact-id and ±15s proximity dedup
+                timestampedPlays.forEach { play ->
+                    val existingById = querySessionByIdLocked(db, play.sessionId)
+                    if (existingById != null) {
+                        skippedDuplicates++
+                        return@forEach
+                    }
+                    if (hasProximityPlayLocked(db, play.songKey, play.startedAtMs, PROXIMITY_DEDUP_MS)) {
+                        skippedDuplicates++
+                        return@forEach
+                    }
+                    val updateDailyForPlay = play.dateLocal !in watermarkedDates
+                    upsertSessionInTransaction(
+                        db = db,
+                        session = play,
+                        markDirtyWhenUpdated = true,
+                        applyToDailyStats = updateDailyForPlay
+                    )
+                    importedPlays++
+                }
+
+                // 2. Apply monotonic residual track seeds (never pollute local_daily_stats with lifetime ms)
+                residualSeeds.forEach { seed ->
+                    val existing = querySessionByIdLocked(db, seed.sessionId)
+                    if (existing == null) {
+                        upsertSessionInTransaction(
+                            db = db,
+                            session = seed,
+                            markDirtyWhenUpdated = true,
+                            applyToDailyStats = false
+                        )
+                        upsertedSeeds++
+                    } else {
+                        val mergedListen = maxOf(existing.listenedMs, seed.listenedMs)
+                        val mergedCounted = existing.countedPlay || seed.countedPlay
+                        val mergedWeight = maxOf(existing.playCountWeight, seed.playCountWeight)
+                        if (mergedListen > existing.listenedMs ||
+                            (mergedCounted && !existing.countedPlay) ||
+                            mergedWeight > existing.playCountWeight
+                        ) {
+                            val updated = existing.copy(
+                                listenedMs = mergedListen,
+                                countedPlay = mergedCounted,
+                                playCountWeight = mergedWeight,
+                                dirty = true,
+                                updatedAtMs = maxOf(existing.updatedAtMs, seed.updatedAtMs)
+                            )
+                            upsertSessionInTransaction(
+                                db = db,
+                                session = updated,
+                                markDirtyWhenUpdated = true,
+                                applyToDailyStats = false
+                            )
+                            upsertedSeeds++
+                        }
+                    }
+                }
+
+                // 3. Apply positive-only daily watermark deltas onto local_daily_stats
+                dailyWatermarks.forEach { entry ->
+                    var prevPlays = 0L
+                    var prevMs = 0L
+                    db.query(
+                        TBL_LEGACY_DAILY_WATERMARKS,
+                        arrayOf("imported_plays", "imported_ms"),
+                        "watermark_key = ?",
+                        arrayOf(entry.watermarkKey),
+                        null,
+                        null,
+                        null
+                    ).use { c ->
+                        if (c.moveToFirst()) {
+                            prevPlays = c.getLong(0)
+                            prevMs = c.getLong(1)
+                        }
+                    }
+
+                    val nextPlays = maxOf(prevPlays, entry.importedPlays)
+                    val nextMs = maxOf(prevMs, entry.importedMs)
+                    val deltaPlays = (nextPlays - prevPlays).coerceAtLeast(0L)
+                    val deltaMs = (nextMs - prevMs).coerceAtLeast(0L)
+                    if (deltaPlays > 0L || deltaMs > 0L) {
+                        applyDailyStatDelta(db, entry.dateLocal, deltaPlays, deltaMs)
+                        val cv = ContentValues().apply {
+                            put("watermark_key", entry.watermarkKey)
+                            put("date_local", entry.dateLocal)
+                            put("imported_plays", nextPlays)
+                            put("imported_ms", nextMs)
+                        }
+                        db.insertWithOnConflict(
+                            TBL_LEGACY_DAILY_WATERMARKS,
+                            null,
+                            cv,
+                            SQLiteDatabase.CONFLICT_REPLACE
+                        )
+                        updatedDaily++
+                    }
+                }
+
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            refreshOverviewLocked(db)
+            return LegacyImportDbResult(
+                importedPlaysCount = importedPlays,
+                skippedDuplicatePlays = skippedDuplicates,
+                upsertedSeedsCount = upsertedSeeds,
+                updatedDailyCount = updatedDaily
+            )
+        }
+    }
+
+    private fun hasAnyStatsLocked(db: SQLiteDatabase): Boolean {
+        db.rawQuery("SELECT COUNT(*) FROM $TBL_SESSIONS", null).use { c ->
+            if (c.moveToFirst() && c.getLong(0) > 0L) return true
+        }
+        db.rawQuery("SELECT COUNT(*) FROM $TBL_SONG_STATS", null).use { c ->
+            if (c.moveToFirst() && c.getLong(0) > 0L) return true
+        }
+        return false
+    }
+
+    private fun hasProximityPlayLocked(
+        db: SQLiteDatabase,
+        songKey: String,
+        startedAtMs: Long,
+        windowMs: Long
+    ): Boolean {
+        val minTs = startedAtMs - windowMs
+        val maxTs = startedAtMs + windowMs
+        db.rawQuery(
+            "SELECT 1 FROM $TBL_SESSIONS WHERE song_key = ? AND started_at_ms BETWEEN ? AND ? AND session_id NOT LIKE ? AND session_id NOT LIKE ? LIMIT 1",
+            arrayOf(songKey, minTs.toString(), maxTs.toString(), "$PREFIX_KLIENT_SEED%", "$PREFIX_SYNKERD_SEED%")
+        ).use { c ->
+            return c.moveToFirst()
+        }
+    }
+
     private fun upsertSessionInTransaction(
         db: SQLiteDatabase,
         session: LocalPlaySession,
-        markDirtyWhenUpdated: Boolean
+        markDirtyWhenUpdated: Boolean,
+        applyToDailyStats: Boolean = true
     ) {
         val existing = querySessionByIdLocked(db, session.sessionId)
         val oldListened = existing?.listenedMs ?: 0L
-        val oldCounted = if (existing?.countedPlay == true) 1L else 0L
+        val oldCounted = if (existing?.countedPlay == true) existing.playCountWeight.coerceAtLeast(1).toLong() else 0L
         val newListened = maxOf(oldListened, session.listenedMs)
         val newCountedBool = (existing?.countedPlay == true) || session.countedPlay
-        val newCounted = if (newCountedBool) 1L else 0L
+        val effectiveWeight = maxOf(existing?.playCountWeight ?: 0, session.playCountWeight).coerceAtLeast(0)
+        val newCounted = if (newCountedBool) effectiveWeight.toLong() else 0L
 
         val deltaListen = newListened - oldListened
         val deltaPlays = newCounted - oldCounted
@@ -324,7 +548,8 @@ class MusicStatsDb private constructor(context: Context) :
             put("tz_offset_min", session.tzOffsetMin)
             put("listened_ms", newListened)
             put("duration_ms", maxOf(existing?.durationMs ?: 0L, session.durationMs))
-            put("counted_play", newCounted.toInt())
+            put("counted_play", if (newCountedBool) 1 else 0)
+            put("play_count_weight", effectiveWeight.coerceAtLeast(1))
             put("completed", if ((existing?.completed == true) || session.completed) 1 else 0)
             put("dirty", if (markDirtyWhenUpdated) 1 else 0)
             put("synced_listened_ms", session.syncedListenedMs)
@@ -335,7 +560,9 @@ class MusicStatsDb private constructor(context: Context) :
 
         if (deltaListen != 0L || deltaPlays != 0L || existing == null) {
             applySongStatDelta(db, session, deltaPlays, deltaListen)
-            applyDailyStatDelta(db, session.dateLocal, deltaPlays, deltaListen)
+            if (applyToDailyStats) {
+                applyDailyStatDelta(db, session.dateLocal, deltaPlays, deltaListen)
+            }
         }
     }
 
@@ -520,23 +747,48 @@ class MusicStatsDb private constructor(context: Context) :
             try {
                 db.delete(TBL_SONG_STATS, null, null)
                 db.delete(TBL_DAILY_STATS, null, null)
+                val watermarkedDates = HashSet<String>()
+                db.query(
+                    TBL_LEGACY_DAILY_WATERMARKS,
+                    arrayOf("date_local", "imported_plays", "imported_ms"),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val date = c.getString(0)
+                        val plays = c.getLong(1)
+                        val ms = c.getLong(2)
+                        watermarkedDates.add(date)
+                        applyDailyStatDelta(db, date, plays, ms)
+                    }
+                }
                 val all = mutableListOf<LocalPlaySession>()
                 db.query(TBL_SESSIONS, null, null, null, null, null, "started_at_ms ASC").use { c ->
                     while (c.moveToNext()) all.add(cursorToSession(c))
                 }
                 all.forEach { s ->
+                    val weight = if (s.countedPlay) s.playCountWeight.coerceAtLeast(1).toLong() else 0L
                     applySongStatDelta(
                         db = db,
                         session = s,
-                        deltaPlays = if (s.countedPlay) 1L else 0L,
+                        deltaPlays = weight,
                         deltaListen = s.listenedMs
                     )
-                    applyDailyStatDelta(
-                        db = db,
-                        dateLocal = s.dateLocal,
-                        deltaPlays = if (s.countedPlay) 1L else 0L,
-                        deltaListen = s.listenedMs
-                    )
+                    val isSeed = s.sessionId.startsWith(PREFIX_KLIENT_SEED) ||
+                        s.sessionId.startsWith(PREFIX_SYNKERD_SEED)
+                    val isLegacyPlay = s.sessionId.startsWith(PREFIX_KLIENT_PLAY) ||
+                        s.sessionId.startsWith(PREFIX_SYNKERD_PLAY)
+                    if (!isSeed && !(isLegacyPlay && s.dateLocal in watermarkedDates)) {
+                        applyDailyStatDelta(
+                            db = db,
+                            dateLocal = s.dateLocal,
+                            deltaPlays = weight,
+                            deltaListen = s.listenedMs
+                        )
+                    }
                 }
                 db.setTransactionSuccessful()
             } finally {
@@ -763,8 +1015,22 @@ class MusicStatsDb private constructor(context: Context) :
             .sortedWith(compareByDescending<ArtistStatSummary> { it.totalListenMs }.thenByDescending { it.playCount })
             .take(15)
 
+        val songTotalListen = songStats.sumOf { it.totalListenMs }
+        val songTotalPlays = songStats.sumOf { it.playCount }
+        val effectiveTotalListen = maxOf(totalListen, songTotalListen)
+        val effectiveTotalPlays = maxOf(totalPlays, songTotalPlays)
+
         val recentSessions = mutableListOf<LocalPlaySession>()
-        db.query(TBL_SESSIONS, null, null, null, null, null, "started_at_ms DESC", "30").use { c ->
+        db.query(
+            TBL_SESSIONS,
+            null,
+            "session_id NOT LIKE ? AND session_id NOT LIKE ?",
+            arrayOf("$PREFIX_KLIENT_SEED%", "$PREFIX_SYNKERD_SEED%"),
+            null,
+            null,
+            "started_at_ms DESC",
+            "30"
+        ).use { c ->
             while (c.moveToNext()) {
                 recentSessions += cursorToSession(c)
             }
@@ -777,7 +1043,7 @@ class MusicStatsDb private constructor(context: Context) :
 
         val sourceBreakdown = mutableListOf<SourceDeviceStatSummary>()
         db.rawQuery(
-            "SELECT source_app, COALESCE(SUM(counted_play),0), COALESCE(SUM(listened_ms),0) FROM $TBL_SESSIONS GROUP BY source_app ORDER BY SUM(listened_ms) DESC",
+            "SELECT source_app, COALESCE(SUM(CASE WHEN counted_play=1 THEN play_count_weight ELSE 0 END),0), COALESCE(SUM(listened_ms),0) FROM $TBL_SESSIONS GROUP BY source_app ORDER BY SUM(listened_ms) DESC",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -800,8 +1066,8 @@ class MusicStatsDb private constructor(context: Context) :
             todayPlayCount = todayPlays,
             weekListenMs = weekListen,
             weekPlayCount = weekPlays,
-            totalListenMs = totalListen,
-            totalPlayCount = totalPlays,
+            totalListenMs = effectiveTotalListen,
+            totalPlayCount = effectiveTotalPlays,
             uniqueSongsCount = songStats.size,
             streakDays = computeListeningStreakDays(activeDates, today),
             pendingDirtyCount = pendingDirty,
@@ -846,6 +1112,9 @@ class MusicStatsDb private constructor(context: Context) :
             listenedMs = c.getLong(c.getColumnIndexOrThrow("listened_ms")),
             durationMs = c.getLong(c.getColumnIndexOrThrow("duration_ms")),
             countedPlay = c.getInt(c.getColumnIndexOrThrow("counted_play")) == 1,
+            playCountWeight = c.getColumnIndex("play_count_weight").let { idx ->
+                if (idx >= 0 && !c.isNull(idx)) c.getInt(idx) else 1
+            },
             completed = c.getInt(c.getColumnIndexOrThrow("completed")) == 1,
             dirty = c.getInt(c.getColumnIndexOrThrow("dirty")) == 1,
             syncedListenedMs = c.getLong(c.getColumnIndexOrThrow("synced_listened_ms")),
@@ -856,19 +1125,29 @@ class MusicStatsDb private constructor(context: Context) :
 
     companion object {
         private const val DB_NAME = "aaxion_music_stats.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
 
         private const val TBL_SESSIONS = "local_play_sessions"
         private const val TBL_SONG_STATS = "local_song_stats"
         private const val TBL_DAILY_STATS = "local_daily_stats"
         private const val TBL_SYNC_META = "local_sync_meta"
         private const val TBL_TOMBSTONES = "local_playback_tombstones"
+        private const val TBL_LEGACY_DAILY_WATERMARKS = "local_legacy_daily_watermarks"
+
+        const val PREFIX_KLIENT_PLAY = "klient_play:"
+        const val PREFIX_KLIENT_SEED = "klient_seed:"
+        const val PREFIX_SYNKERD_PLAY = "synkerd_play:"
+        const val PREFIX_SYNKERD_SEED = "synkerd_seed:"
+        private const val PROXIMITY_DEDUP_MS = 15_000L
 
         const val META_LAST_MUSIC_PULL_MS = "last_music_pull_ms"
         const val META_LAST_PLAYBACK_PULL_MS = "last_playback_pull_ms"
         const val META_LAST_BACKUP_MS = "last_backup_ms"
         const val META_SERVER_SYNC_SUPPORTED = "server_sync_supported"
         const val META_SERVER_SYNC_CHECKED_MS = "server_sync_checked_ms"
+        const val META_UPLOADED_ARTWORK_KEYS = "uploaded_artwork_keys"
+        const val META_PREFS_DIRTY = "playback_prefs_dirty"
+        const val META_QUEUE_REVISION = "synced_queue_revision"
 
         @Volatile
         private var instance: MusicStatsDb? = null

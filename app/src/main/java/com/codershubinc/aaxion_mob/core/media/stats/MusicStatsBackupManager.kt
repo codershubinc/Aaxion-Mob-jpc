@@ -47,6 +47,7 @@ data class BackupMusicSessionDto(
     @SerializedName("listenedMs") val listenedMs: Long = 0L,
     @SerializedName("durationMs") val durationMs: Long = 0L,
     @SerializedName("countedPlay") val countedPlay: Boolean = false,
+    @SerializedName("playCountWeight") val playCountWeight: Int = 1,
     @SerializedName("completed") val completed: Boolean = false,
     @SerializedName("updatedAtMs") val updatedAtMs: Long = startedAtMs
 )
@@ -63,7 +64,10 @@ data class StatsBackupEnvelope(
 data class BackupRestoreResult(
     val mergedMusicSessions: Int,
     val mergedPlaybackItems: Int,
-    val appliedPrefs: Boolean
+    val appliedPrefs: Boolean,
+    val importedFormat: String = "aaxion_v1",
+    val savedArtworkCount: Int = 0,
+    val legacyRawBytes: ByteArray? = null
 )
 
 /**
@@ -105,11 +109,16 @@ object StatsBackupCodec {
     fun pruneOldBackups(backupDir: File, retainCount: Int = 7) {
         if (!backupDir.exists()) return
         val backups = backupDir.listFiles { f ->
-            f.isFile && f.name.startsWith("music_stats_") && f.name.endsWith(".json.gz")
+            f.isFile && isBackupFilename(f.name)
         }?.sortedByDescending { it.name }.orEmpty()
         if (backups.size > retainCount) {
             backups.drop(retainCount).forEach { runCatching { it.delete() } }
         }
+    }
+
+    internal fun isBackupFilename(name: String): Boolean {
+        return name.endsWith(".json.gz") &&
+            (name.startsWith("aaxion_playback_") || name.startsWith("music_stats_"))
     }
 }
 
@@ -120,10 +129,15 @@ object StatsBackupCodec {
 class MusicStatsBackupManager private constructor(private val appContext: Context) {
 
     private val backupsDir = File(appContext.filesDir, "backups").apply { mkdirs() }
+    private val statsArtworkDir = File(appContext.filesDir, "music_stats_artwork").apply { mkdirs() }
+
+    fun getArtworkFileForSongKey(songKey: String): File {
+        return File(statsArtworkDir, "$songKey.jpg")
+    }
 
     fun listDailyBackups(): List<File> {
         return backupsDir.listFiles { f ->
-            f.isFile && f.name.startsWith("music_stats_") && f.name.endsWith(".json.gz")
+            f.isFile && StatsBackupCodec.isBackupFilename(f.name)
         }?.sortedByDescending { it.name }.orEmpty()
     }
 
@@ -148,6 +162,7 @@ class MusicStatsBackupManager private constructor(private val appContext: Contex
                 listenedMs = s.listenedMs,
                 durationMs = s.durationMs,
                 countedPlay = s.countedPlay,
+                playCountWeight = s.playCountWeight,
                 completed = s.completed,
                 updatedAtMs = s.updatedAtMs
             )
@@ -193,13 +208,13 @@ class MusicStatsBackupManager private constructor(private val appContext: Contex
     }
 
     /**
-     * Writes today's `music_stats_YYYY-MM-DD.json.gz` snapshot if missing or if [forceOverwrite] is true,
+     * Writes today's `aaxion_playback_YYYY-MM-DD.json.gz` snapshot if missing or if [forceOverwrite] is true,
      * keeping only the latest 7 rolling daily archives.
      */
     suspend fun ensureDailyBackup(forceOverwrite: Boolean = false): File? = withContext(Dispatchers.IO) {
         runCatching {
             backupsDir.mkdirs()
-            val todayName = "music_stats_${LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)}.json.gz"
+            val todayName = "aaxion_playback_${LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)}.json.gz"
             val destFile = File(backupsDir, todayName)
             if (destFile.exists() && !forceOverwrite) {
                 StatsBackupCodec.pruneOldBackups(backupsDir, 7)
@@ -269,8 +284,43 @@ class MusicStatsBackupManager private constructor(private val appContext: Contex
 
     fun importBackupFromStream(input: InputStream): BackupRestoreResult? {
         val bytes = input.readBytes()
-        val envelope = StatsBackupCodec.decodeGzipOrPlain(bytes) ?: return null
-        return mergeBackupEnvelope(envelope)
+        return when (val detected = LegacySynkerParser.parseAuto(bytes)) {
+            is DetectedBackupPayload.AaxionV1 -> mergeBackupEnvelope(detected.envelope)
+            is DetectedBackupPayload.LegacySynker -> mergeLegacySynkerBackup(detected.parsed, detected.rawJsonBytes)
+            null -> null
+        }
+    }
+
+    private fun mergeLegacySynkerBackup(
+        parsed: ParsedLegacySynkerBackup,
+        rawJsonBytes: ByteArray
+    ): BackupRestoreResult {
+        statsArtworkDir.mkdirs()
+        var savedArtCount = 0
+        parsed.artworkJpegsBySongKey.forEach { (songKey, jpegBytes) ->
+            val dest = getArtworkFileForSongKey(songKey)
+            // Never overwrite an existing cover file on disk
+            if (!dest.exists() && jpegBytes.isNotEmpty()) {
+                runCatching {
+                    FileOutputStream(dest).use { it.write(jpegBytes) }
+                    savedArtCount++
+                }
+            }
+        }
+        val dbResult = MusicStatsDb.getInstance(appContext).importLegacySynkerBatch(
+            timestampedPlays = parsed.timestampedPlays,
+            residualSeeds = parsed.residualSeeds,
+            dailyWatermarks = parsed.dailyWatermarks,
+            preImportBackupDir = backupsDir
+        )
+        return BackupRestoreResult(
+            mergedMusicSessions = dbResult.importedPlaysCount + dbResult.upsertedSeedsCount,
+            mergedPlaybackItems = 0,
+            appliedPrefs = false,
+            importedFormat = parsed.formatLabel,
+            savedArtworkCount = savedArtCount,
+            legacyRawBytes = rawJsonBytes
+        )
     }
 
     /**
@@ -298,6 +348,7 @@ class MusicStatsBackupManager private constructor(private val appContext: Contex
                 listenedMs = dto.listenedMs.coerceAtLeast(0L),
                 durationMs = dto.durationMs.coerceAtLeast(0L),
                 countedPlay = dto.countedPlay,
+                playCountWeight = dto.playCountWeight.coerceAtLeast(1),
                 completed = dto.completed,
                 dirty = true,
                 syncedListenedMs = 0L,

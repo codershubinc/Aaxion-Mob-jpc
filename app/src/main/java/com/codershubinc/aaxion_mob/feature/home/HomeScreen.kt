@@ -116,10 +116,12 @@ fun HomeScreen(
             onOpenMediaHub = onNavigateToMediaHub
         )
 
-        // 4. Dedicated Continue Your Music Card with Queue & Song Stats
-        ContinueMusicCard(
+        // 4. Dedicated Continue Your Music Card + Remote Player Card (side-by-side on tablets)
+        MusicContinueAndRemoteSlot(
             serverUri = serverUri,
             token = token,
+            isWideLayout = isTablet,
+            showLocalContinue = true,
             onOpenMusicLibrary = onNavigateToMusic
         )
 

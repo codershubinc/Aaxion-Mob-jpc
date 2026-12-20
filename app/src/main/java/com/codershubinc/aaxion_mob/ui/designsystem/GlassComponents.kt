@@ -36,6 +36,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
@@ -206,112 +210,18 @@ fun GlassButton(
     cornerRadius: Dp = CornerRadiusPill,
     accentColor: Color = LocalAccentColor.current
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !isLoading) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "glass_btn_press_scale"
+    AaxionButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        variant = if (isPrimary) AaxionButtonVariant.PRIMARY else AaxionButtonVariant.SECONDARY,
+        size = AaxionButtonSize.MD,
+        icon = icon,
+        isLoading = isLoading,
+        enabled = enabled,
+        cornerRadius = cornerRadius,
+        accentColor = accentColor
     )
-
-    val shape = RoundedCornerShape(cornerRadius)
-    val backgroundBrush = if (isPrimary) {
-        if (enabled) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accentColor,
-                    accentColor.copy(alpha = 0.85f)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.35f),
-                    accentColor.copy(alpha = 0.25f)
-                )
-            )
-        }
-    } else {
-        if (enabled) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Surface2,
-                    Surface1
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Surface1.copy(alpha = 0.5f),
-                    MediaScrimBase.copy(alpha = 0.5f)
-                )
-            )
-        }
-    }
-
-    val borderBrush = if (isPrimary) {
-        GlassBrushes.specularBorder(Color.White.copy(alpha = if (enabled) 0.35f else 0.15f))
-    } else {
-        GlassBrushes.specularBorder(if (enabled) accentColor.copy(alpha = 0.35f) else null)
-    }
-
-    val contentColor = if (isPrimary) {
-        if (enabled) Color.White else Color.White.copy(alpha = 0.5f)
-    } else {
-        if (enabled) TextPrimary else TextTertiary
-    }
-
-    Box(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
-            .background(backgroundBrush)
-            .border(width = 1.dp, brush = borderBrush, shape = shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(color = if (isPrimary) Color.White else accentColor),
-                enabled = enabled && !isLoading,
-                onClick = onClick
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (isLoading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                color = contentColor,
-                strokeWidth = 2.dp
-            )
-        } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                Text(
-                    text = text,
-                    color = contentColor,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.2.sp
-                )
-            }
-        }
-    }
 }
 
 /**
@@ -328,46 +238,18 @@ fun GlassPillIconButton(
     tint: Color = TextSecondary,
     accentHighlight: Color? = null
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "pill_icon_btn_scale"
+    AaxionIconButton(
+        icon = icon,
+        contentDescription = contentDescription,
+        onClick = onClick,
+        modifier = modifier,
+        variant = AaxionButtonVariant.SECONDARY,
+        size = size,
+        iconSize = iconSize,
+        cornerRadius = CornerRadiusPill,
+        accentColor = accentHighlight ?: LocalAccentColor.current,
+        tintOverride = tint
     )
-
-    val shape = RoundedCornerShape(CornerRadiusPill)
-    Box(
-        modifier = modifier
-            .size(size)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
-            .background(Surface2)
-            .border(
-                width = 1.dp,
-                brush = GlassBrushes.specularBorder(accentHighlight),
-                shape = shape
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(bounded = true, color = tint),
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(iconSize)
-        )
-    }
 }
 
 /**

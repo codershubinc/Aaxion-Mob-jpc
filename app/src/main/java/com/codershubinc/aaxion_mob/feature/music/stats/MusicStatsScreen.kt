@@ -69,8 +69,10 @@ import com.codershubinc.aaxion_mob.core.data.LocalSongStatRow
 import com.codershubinc.aaxion_mob.core.data.MusicStatsDb
 import com.codershubinc.aaxion_mob.core.data.MusicStatsOverview
 import com.codershubinc.aaxion_mob.core.data.SourceDeviceStatSummary
+import com.codershubinc.aaxion_mob.core.media.stats.ImportReportDto
 import com.codershubinc.aaxion_mob.core.media.stats.LocalPlaySession
 import com.codershubinc.aaxion_mob.core.media.stats.MusicStatsBackupManager
+import com.codershubinc.aaxion_mob.core.media.stats.NowPlayingStateDto
 import com.codershubinc.aaxion_mob.core.media.stats.ServerSyncSupportState
 import com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager
 import com.codershubinc.aaxion_mob.core.media.stats.StatsSyncUiStatus
@@ -81,6 +83,7 @@ import com.codershubinc.aaxion_mob.feature.music.player.OfflineMusicRecord
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassCard
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassDialog
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassModalBottomSheet
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
@@ -193,7 +196,11 @@ fun MusicStatsScreen(
                 }
                 if (imgPath.isNotBlank() && serverUri.isNotBlank()) {
                     AaxionUrlBuilder.buildMusicArtworkUrl(serverUri, imgPath, token)
-                } else null
+                } else {
+                    backupManager.getArtworkFileForSongKey(row.songKey)
+                        .takeIf { it.exists() }
+                        ?.let { Uri.fromFile(it).toString() }
+                }
             }
         }
     }
@@ -293,6 +300,17 @@ fun MusicStatsScreen(
             contentPadding = PaddingValues(top = 6.dp, bottom = 140.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            syncStatus.activeNowPlaying?.takeIf {
+                it.title.isNotBlank() && it.playbackStatus.equals("Playing", ignoreCase = true)
+            }?.let { liveNow ->
+                item(key = "stats_live_now_playing") {
+                    LiveNowPlayingBanner(
+                        nowPlaying = liveNow,
+                        accentColor = accentColor
+                    )
+                }
+            }
+
             item(key = "stats_filters") {
                 StatsFilterRow(
                     selectedRange = selectedRange,
@@ -393,6 +411,79 @@ fun MusicStatsScreen(
 }
 
 @Composable
+private fun LiveNowPlayingBanner(
+    nowPlaying: NowPlayingStateDto,
+    accentColor: Color
+) {
+    GlassCard(
+        cornerRadius = CornerRadiusCardCompact,
+        accentHighlight = AccentEmerald.copy(alpha = 0.45f),
+        isHighlighted = true
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(AccentEmerald.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = AccentEmerald,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = "LIVE • ${nowPlaying.deviceName.ifBlank { nowPlaying.platform.ifBlank { "Remote Device" } }}",
+                    color = AccentEmerald,
+                    fontSize = 10.sp,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    text = nowPlaying.title,
+                    color = TextPrimary,
+                    fontSize = 13.sp,
+                    fontFamily = ModernSans,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val artistLabel = nowPlaying.artists.joinToString(", ")
+                if (artistLabel.isNotBlank()) {
+                    Text(
+                        text = artistLabel,
+                        color = MusicTextSecondary,
+                        fontSize = 11.sp,
+                        fontFamily = ModernSans,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Text(
+                text = formatStatsDuration(nowPlaying.positionMs),
+                color = accentColor,
+                fontSize = 11.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                fontFamily = JetBrainsMono,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
 private fun StatsTopBar(
     syncStatus: StatsSyncUiStatus,
     pendingDirtyCount: Int,
@@ -489,6 +580,7 @@ private fun StatsTopBar(
             }
         }
     }
+
 }
 
 @Composable
@@ -899,6 +991,7 @@ private fun DailyActivityChartCard(
             }
         }
     }
+
 }
 
 @Composable
@@ -1057,6 +1150,7 @@ private fun TopArtistsCard(
             }
         }
     }
+
 }
 
 @Composable
@@ -1123,6 +1217,7 @@ private fun SourceBreakdownCard(
             }
         }
     }
+
 }
 
 @Composable
@@ -1291,8 +1386,11 @@ private fun StatsBackupSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val syncStatus by syncManager.syncStatus.collectAsState()
     var dailyBackups by remember { mutableStateOf(backupManager.listDailyBackups()) }
     var busyAction by remember { mutableStateOf(false) }
+    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingDryRunReport by remember { mutableStateOf<ImportReportDto?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -1310,19 +1408,60 @@ private fun StatsBackupSheet(
         }
     }
 
+    val exportServerGzLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/gzip")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busyAction = true
+                val ok = syncManager.exportServerBackupToUri(uri)
+                busyAction = false
+                AaxionToast.show(
+                    context,
+                    if (ok) "Server backup streamed (.json.gz)" else "Server backup unavailable"
+                )
+            }
+        }
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
             scope.launch {
                 busyAction = true
+                if (syncStatus.serverSyncState == ServerSyncSupportState.SUPPORTED) {
+                    val preview = syncManager.uploadSynkerImportFile(uri = uri, dryRun = true)
+                    busyAction = false
+                    if (preview != null) {
+                        pendingImportUri = uri
+                        pendingDryRunReport = preview
+                        return@launch
+                    }
+                }
+                val fileSizeBytes = runCatching {
+                    context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                }.getOrDefault(-1L)
+                if (fileSizeBytes > 15L * 1024L * 1024L) {
+                    busyAction = false
+                    AaxionToast.show(
+                        context,
+                        "Large backup (${fileSizeBytes / (1024 * 1024)} MB). Connect to server to stream import safely."
+                    )
+                    return@launch
+                }
                 val res = backupManager.importBackupFromUri(uri)
                 busyAction = false
                 if (res != null) {
                     statsDb.refreshOverview()
+                    val formatLabel = when (res.importedFormat) {
+                        "klient" -> "Synker Klient"
+                        "synkerd" -> "Synker Daemon"
+                        else -> "Aaxion Backup"
+                    }
                     AaxionToast.show(
                         context,
-                        "Merged ${res.mergedMusicSessions} sessions & ${res.mergedPlaybackItems} resume items"
+                        "Imported $formatLabel: ${res.mergedMusicSessions} records"
                     )
                     syncManager.syncDirtyMusicSessions(forceProbe = false)
                 } else {
@@ -1351,7 +1490,7 @@ private fun StatsBackupSheet(
                 fontWeight = FontWeight.Black
             )
             Text(
-                text = "Compressed daily `.json.gz` snapshots (7-day retention) protect your listening history and video resume state across reinstalls or sign-outs.",
+                text = "Compressed daily `.json.gz` snapshots (7-day retention) protect your history. Import supports Aaxion `.json.gz` as well as legacy Synker `klient` & `synkerd` `.json` backups.",
                 color = MusicTextSecondary,
                 fontSize = 12.sp,
                 fontFamily = ModernSans
@@ -1385,6 +1524,21 @@ private fun StatsBackupSheet(
                         )
                     },
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (syncStatus.serverSyncState == ServerSyncSupportState.SUPPORTED) {
+                GlassButton(
+                    text = "Download Server Backup (.json.gz)",
+                    icon = Icons.Rounded.CloudDone,
+                    isPrimary = false,
+                    enabled = !busyAction,
+                    accentColor = accentColor,
+                    onClick = {
+                        val stamp = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+                        exportServerGzLauncher.launch("aaxion_server_backup_$stamp.json.gz")
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -1478,6 +1632,89 @@ private fun StatsBackupSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    val dryRunReport = pendingDryRunReport
+    val previewUri = pendingImportUri
+    if (dryRunReport != null && previewUri != null) {
+        GlassDialog(
+            onDismissRequest = {
+                pendingDryRunReport = null
+                pendingImportUri = null
+            },
+            accentHighlight = accentColor
+        ) {
+            Text(
+                text = "Confirm Streaming Import",
+                color = TextPrimary,
+                fontSize = 17.sp,
+                fontFamily = ModernSans,
+                fontWeight = FontWeight.Black
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Format: ${dryRunReport.format.ifBlank { "auto" }} • Device: ${dryRunReport.deviceName.ifBlank { dryRunReport.deviceId }}",
+                color = accentColor,
+                fontSize = 12.sp,
+                fontFamily = JetBrainsMono
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = buildString {
+                    appendLine("Tracks: ${dryRunReport.tracksImported} (linked: ${dryRunReport.linkedAaxionTracks})")
+                    appendLine("Plays to import: ${dryRunReport.playsImported} (dupes skipped: ${dryRunReport.playsSkippedDupes})")
+                    appendLine("Daily rows: ${dryRunReport.dailyStatsImported} • Artwork saved: ${dryRunReport.artworksSaved}")
+                    if (dryRunReport.warnings.isNotEmpty()) {
+                        append("Warnings: ${dryRunReport.warnings.joinToString("; ")}")
+                    }
+                }.trim(),
+                color = MusicTextSecondary,
+                fontSize = 12.sp,
+                fontFamily = ModernSans
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                GlassButton(
+                    text = "Cancel",
+                    isPrimary = false,
+                    enabled = !busyAction,
+                    accentColor = accentColor,
+                    onClick = {
+                        pendingDryRunReport = null
+                        pendingImportUri = null
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                GlassButton(
+                    text = "Commit Import",
+                    isPrimary = true,
+                    isLoading = busyAction,
+                    enabled = !busyAction,
+                    accentColor = accentColor,
+                    onClick = {
+                        scope.launch {
+                            busyAction = true
+                            val committed = syncManager.uploadSynkerImportFile(uri = previewUri, dryRun = false)
+                            busyAction = false
+                            pendingDryRunReport = null
+                            pendingImportUri = null
+                            AaxionToast.show(
+                                context,
+                                if (committed != null) {
+                                    "Imported ${committed.playsImported} play(s) & ${committed.tracksImported} track(s)"
+                                } else {
+                                    "Import failed"
+                                }
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

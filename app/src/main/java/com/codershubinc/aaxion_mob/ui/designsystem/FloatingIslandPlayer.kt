@@ -48,15 +48,24 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.R
+import com.codershubinc.aaxion_mob.core.data.DataStoreManager
+import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.data.VideoPlaybackMeta
 import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.media.MediaPlaybackState
 import com.codershubinc.aaxion_mob.core.media.VlcPlaybackSession
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
+import com.codershubinc.aaxion_mob.core.media.stats.MusicStatsBackupManager
+import com.codershubinc.aaxion_mob.core.media.stats.NowPlayingStateDto
+import com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager
 import com.codershubinc.aaxion_mob.core.model.cleanMusicTitle
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
+import com.codershubinc.aaxion_mob.feature.home.components.resolveRemoteArtworkUrl
+import com.codershubinc.aaxion_mob.feature.home.components.selectRemoteNowPlaying
 import com.codershubinc.aaxion_mob.feature.music.immersive.AudioOutputDeviceBadge
 import com.codershubinc.aaxion_mob.feature.music.immersive.ImmersiveAudioScreen
+import com.codershubinc.aaxion_mob.feature.music.immersive.RemoteImmersiveViewerDialog
 import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
 import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
@@ -162,12 +171,32 @@ fun FloatingIslandPlayer(
     }.collectAsState(initial = CompactMiniPlayerMeta())
 
     val vlcSession by vlcManager.activeSession.collectAsState()
+    val syncManager = remember(context) { StatsSyncManager.getInstance(context) }
+    val syncStatus by syncManager.syncStatus.collectAsState()
+    val localDeviceId = remember(context) { DataStoreManager.getOrCreateStatsIdentity(context).deviceId }
+    val remoteState = remember(syncStatus.activeNowPlaying, syncStatus.deviceStates, localDeviceId) {
+        selectRemoteNowPlaying(syncStatus.activeNowPlaying, syncStatus.deviceStates, localDeviceId)
+    }
+
+    var dismissedRemoteKey by remember { mutableStateOf<String?>(null) }
+    val remoteDismissKey = remoteState?.let { "${it.deviceId}|${it.songKey}|${it.title}" }
+    var isRemoteViewerOpen by remember { mutableStateOf(false) }
 
     val hasMusic = musicMeta.isVisible && musicMeta.hasFile
     val hasInternalVideo = !hasMusic && videoMeta.isVisible && videoMeta.hasFile
     val hasVlc = !hasMusic && !hasInternalVideo && vlcSession != null && vlcSession?.isVisible == true
+    val hasRemote = !hasMusic && !hasInternalVideo && !hasVlc &&
+        remoteState != null &&
+        remoteDismissKey != dismissedRemoteKey
 
-    if (!hasMusic && !hasInternalVideo && !hasVlc) return
+    // Clear dismissed flag when remote stops or switches to a new track
+    LaunchedEffect(remoteDismissKey) {
+        if (remoteDismissKey != null && remoteDismissKey != dismissedRemoteKey) {
+            dismissedRemoteKey = null
+        }
+    }
+
+    if (!hasMusic && !hasInternalVideo && !hasVlc && !hasRemote) return
 
     val appAccentColor = LocalAccentColor.current
     val mediaAccent = when {
@@ -274,6 +303,87 @@ fun FloatingIslandPlayer(
                     onClose = { vlcManager.dismissSession() }
                 )
             }
+        }
+    } else if (hasRemote && remoteState != null) {
+        val backupManager = remember(context) { MusicStatsBackupManager.getInstance(context) }
+        val serverUri = remember(syncStatus.lastSyncedAtMs) { ServerHandler.getServerUri(context) }
+        val accessToken = TokenManager.getInstance(context).accessTokenState.collectAsState().value.orEmpty()
+        val remoteArtworkUrl = remember(remoteState.songKey, remoteState.trackId, serverUri, accessToken) {
+            resolveRemoteArtworkUrl(remoteState, backupManager, serverUri, accessToken)
+        }
+        val remoteIsPlaying = remoteState.playbackStatus.equals("Playing", ignoreCase = true)
+        val remoteDeviceName = remoteState.deviceName.ifBlank { remoteState.platform.ifBlank { "Remote" } }
+        val remoteArtistLabel = buildString {
+            append(remoteDeviceName)
+            val artists = remoteState.artists.joinToString(", ")
+            if (artists.isNotBlank()) {
+                append(" • ")
+                append(artists)
+            }
+        }
+        val remoteProgress = remember(remoteState.positionMs, remoteState.durationMs) {
+            val frac = if (remoteState.durationMs > 0L) {
+                (remoteState.positionMs.toFloat() / remoteState.durationMs.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+            kotlinx.coroutines.flow.flowOf(frac)
+        }
+        val remoteMeta = remember(remoteState, remoteArtworkUrl, remoteIsPlaying, remoteArtistLabel) {
+            CompactMiniPlayerMeta(
+                isVisible = true,
+                isExpanded = isRemoteViewerOpen,
+                hasFile = true,
+                isVideo = false,
+                isPlaying = remoteIsPlaying,
+                isBuffering = false,
+                title = cleanMusicTitle(remoteState.title),
+                artist = remoteArtistLabel,
+                codec = "REMOTE",
+                artworkUrl = remoteArtworkUrl,
+                hasQueuePrevious = true,
+                hasQueueNext = true
+            )
+        }
+
+        AnimatedVisibility(
+            visible = !isRemoteViewerOpen,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(220)),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(180)),
+            modifier = modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = bottomMargin)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                CompactIslandView(
+                    meta = remoteMeta,
+                    progressFlow = remoteProgress,
+                    accentColor = appAccentColor,
+                    onPreviousTrack = {
+                        syncManager.wsClient.sendRemoteCommand(remoteState.deviceId, "previous")
+                    },
+                    onTogglePlay = {
+                        syncManager.wsClient.sendRemoteCommand(remoteState.deviceId, "playpause")
+                    },
+                    onNextTrack = {
+                        syncManager.wsClient.sendRemoteCommand(remoteState.deviceId, "next")
+                    },
+                    onExpand = { isRemoteViewerOpen = true },
+                    onClose = { dismissedRemoteKey = remoteDismissKey }
+                )
+            }
+        }
+
+        if (isRemoteViewerOpen) {
+            RemoteImmersiveViewerDialog(
+                initialState = remoteState,
+                resolveArtworkUrl = { s ->
+                    resolveRemoteArtworkUrl(s, backupManager, serverUri, accessToken)
+                },
+                onDismiss = { isRemoteViewerOpen = false }
+            )
         }
     }
 

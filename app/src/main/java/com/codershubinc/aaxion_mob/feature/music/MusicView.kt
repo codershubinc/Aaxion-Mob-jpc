@@ -83,6 +83,10 @@ import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylistRepository
 import com.codershubinc.aaxion_mob.feature.music.player.OfflineBatchDownloadState
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.AaxionBg
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
@@ -481,30 +485,14 @@ fun MusicView(
 
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            AnimatedVisibility(
-                                visible = !activeTrackState.isVisible && savedQueue?.activeTrack != null,
-                                enter = expandVertically(
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                ) + fadeIn(animationSpec = tween(220)),
-                                exit = shrinkVertically(
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                ) + fadeOut(animationSpec = tween(180))
-                            ) {
-                                Column {
-                                    ContinueMusicCard(
-                                        serverUri = serverUri,
-                                        token = token,
-                                        onOpenMusicLibrary = {}
-                                    )
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                }
-                            }
+                            com.codershubinc.aaxion_mob.feature.home.components.MusicContinueAndRemoteSlot(
+                                serverUri = serverUri,
+                                token = token,
+                                isWideLayout = !isCompactLayout,
+                                showLocalContinue = !activeTrackState.isVisible && savedQueue?.activeTrack != null,
+                                onOpenMusicLibrary = {}
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
 
                             SpotlightQuickMixStrip(
                                 data = spotlightData,
@@ -859,31 +847,14 @@ private fun MusicTopBar(
                     )
                 ) + fadeOut(animationSpec = tween(140))
             ) {
-                Row(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(CornerRadiusChip))
-                        .background(MusicSearchFill)
-                        .border(1.dp, MusicBorderSubtle, RoundedCornerShape(CornerRadiusChip))
-                        .clickable(onClick = onShuffleAll)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Shuffle,
-                        contentDescription = "Shuffle",
-                        tint = accentColor,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "Shuffle",
-                        color = TextPrimary,
-                        fontSize = 12.sp,
-                        fontFamily = ModernSans,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                AaxionButton(
+                    text = "Shuffle",
+                    icon = Icons.Default.Shuffle,
+                    variant = AaxionButtonVariant.SECONDARY,
+                    size = AaxionButtonSize.SM,
+                    accentColor = accentColor,
+                    onClick = onShuffleAll
+                )
             }
 
             AnimatedVisibility(
@@ -904,135 +875,80 @@ private fun MusicTopBar(
                 val allSaved = totalCount > 0 && cachedCount >= totalCount
                 val isDownloadingBatch = batchDownloadState.isRunning
                 val highlightButton = allSaved || isDownloadingBatch
-                Row(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(CornerRadiusChip))
-                        .background(if (highlightButton) accentColor.copy(alpha = 0.16f) else MusicSearchFill)
-                        .border(
-                            1.dp,
-                            if (highlightButton) accentColor.copy(alpha = 0.45f) else MusicBorderSubtle,
-                            RoundedCornerShape(CornerRadiusChip)
-                        )
-                        .clickable(onClick = onDownloadAll)
-                        .padding(horizontal = if (isCompactLayout && !isDownloadingBatch) 9.dp else 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    if (isDownloadingBatch) {
-                        CircularProgressIndicator(
-                            color = accentColor,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "${batchDownloadState.completedCount}/${batchDownloadState.totalCount}",
-                            color = accentColor,
-                            fontSize = 11.sp,
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Bold
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (allSaved) Icons.Rounded.DownloadDone else Icons.Rounded.DownloadForOffline,
-                            contentDescription = if (allSaved) "All Saved Offline" else "Download All Music",
-                            tint = if (allSaved) accentColor else MusicTextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        if (!isCompactLayout) {
-                            Text(
-                                text = if (allSaved) "Saved All" else "Save All",
-                                color = if (allSaved) accentColor else TextPrimary,
-                                fontSize = 12.sp,
-                                fontFamily = ModernSans,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(CornerRadiusChip))
-                    .background(MusicSearchFill)
-                    .border(1.dp, MusicBorderSubtle, RoundedCornerShape(CornerRadiusChip))
-                    .clickable(onClick = onOpenStats)
-                    .padding(horizontal = if (isCompactLayout) 9.dp else 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.BarChart,
-                    contentDescription = "Listening Stats",
-                    tint = accentColor,
-                    modifier = Modifier.size(16.dp)
-                )
-                if (!isCompactLayout) {
-                    Text(
-                        text = "Stats",
-                        color = TextPrimary,
-                        fontSize = 12.sp,
-                        fontFamily = ModernSans,
-                        fontWeight = FontWeight.SemiBold
+                if (isDownloadingBatch) {
+                    AaxionButton(
+                        text = "${batchDownloadState.completedCount}/${batchDownloadState.totalCount}",
+                        variant = AaxionButtonVariant.TONAL,
+                        size = AaxionButtonSize.SM,
+                        isLoading = false,
+                        accentColor = accentColor,
+                        onClick = onDownloadAll
                     )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(CornerRadiusChip))
-                    .background(accentColor.copy(alpha = 0.16f))
-                    .border(
-                        1.dp,
-                        accentColor.copy(alpha = 0.40f),
-                        RoundedCornerShape(CornerRadiusChip)
-                    )
-                    .clickable(onClick = onAddTrack)
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add Track",
-                    tint = accentColor,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = "Add",
-                    color = accentColor,
-                    fontSize = 12.sp,
-                    fontFamily = ModernSans,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            IconButton(
-                onClick = onSyncLibrary,
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(CornerRadiusChip))
-                    .background(MusicSearchFill)
-                    .border(1.dp, MusicBorderSubtle, RoundedCornerShape(CornerRadiusChip))
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        color = accentColor,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(15.dp)
+                } else if (isCompactLayout) {
+                    AaxionIconButton(
+                        icon = if (allSaved) Icons.Rounded.DownloadDone else Icons.Rounded.DownloadForOffline,
+                        contentDescription = if (allSaved) "All Saved Offline" else "Download All Music",
+                        variant = if (highlightButton) AaxionButtonVariant.TONAL else AaxionButtonVariant.SECONDARY,
+                        size = 34.dp,
+                        iconSize = 16.dp,
+                        accentColor = accentColor,
+                        onClick = onDownloadAll
                     )
                 } else {
-                    Icon(
-                        imageVector = Icons.Default.Sync,
-                        contentDescription = "Sync Library",
-                        tint = MusicTextSecondary,
-                        modifier = Modifier.size(17.dp)
+                    AaxionButton(
+                        text = if (allSaved) "Saved All" else "Save All",
+                        icon = if (allSaved) Icons.Rounded.DownloadDone else Icons.Rounded.DownloadForOffline,
+                        variant = if (highlightButton) AaxionButtonVariant.TONAL else AaxionButtonVariant.SECONDARY,
+                        size = AaxionButtonSize.SM,
+                        accentColor = accentColor,
+                        onClick = onDownloadAll
                     )
                 }
             }
+
+            if (isCompactLayout) {
+                AaxionIconButton(
+                    icon = Icons.Rounded.BarChart,
+                    contentDescription = "Listening Stats",
+                    variant = AaxionButtonVariant.SECONDARY,
+                    size = 34.dp,
+                    iconSize = 16.dp,
+                    accentColor = accentColor,
+                    tintOverride = accentColor,
+                    onClick = onOpenStats
+                )
+            } else {
+                AaxionButton(
+                    text = "Stats",
+                    icon = Icons.Rounded.BarChart,
+                    variant = AaxionButtonVariant.SECONDARY,
+                    size = AaxionButtonSize.SM,
+                    accentColor = accentColor,
+                    onClick = onOpenStats
+                )
+            }
+
+            AaxionButton(
+                text = "Add",
+                icon = Icons.Default.Add,
+                variant = AaxionButtonVariant.TONAL,
+                size = AaxionButtonSize.SM,
+                accentColor = accentColor,
+                onClick = onAddTrack
+            )
+
+            AaxionIconButton(
+                icon = Icons.Default.Sync,
+                contentDescription = "Sync Library",
+                variant = AaxionButtonVariant.SECONDARY,
+                active = isLoading,
+                isLoading = isLoading,
+                size = 34.dp,
+                iconSize = 17.dp,
+                accentColor = accentColor,
+                tintOverride = accentColor,
+                onClick = onSyncLibrary
+            )
         }
     }
 }

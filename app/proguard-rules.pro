@@ -3,6 +3,7 @@
 
 # Keep data models used for network serialization
 -keep class com.codershubinc.aaxion_mob.core.model.** { *; }
+-keep class com.codershubinc.aaxion_mob.core.media.stats.** { *; }
 
 # Keep fields annotated for serialization
 -keepclassmembers class * {
@@ -13,6 +14,10 @@
 # Keep reflection attributes for networking
 -keepattributes Signature, InnerClasses, EnclosingMethod
 -keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
+
+# Keep Gson TypeToken subclasses for R8 full mode
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
 
 # Retrofit API interface members
 -keepclassmembers,allowobfuscation interface * {

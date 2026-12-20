@@ -26,6 +26,7 @@ data class LocalPlaySession(
     val listenedMs: Long = 0L,
     val durationMs: Long = 0L,
     val countedPlay: Boolean = false,
+    val playCountWeight: Int = 1,
     val completed: Boolean = false,
     val dirty: Boolean = true,
     val syncedListenedMs: Long = 0L,
@@ -38,7 +39,7 @@ data class LocalPlaySession(
     companion object {
         const val DEFAULT_SOURCE_APP = "aaxion_mob"
         private val GSON = Gson()
-        private val LIST_TYPE = object : TypeToken<List<String>>() {}.type
+        private val LIST_TYPE = TypeToken.getParameterized(List::class.java, String::class.java).type
 
         fun parseArtistsJson(json: String): List<String> =
             runCatching { GSON.fromJson<List<String>>(json, LIST_TYPE).orEmpty() }.getOrElse { emptyList() }

@@ -96,7 +96,7 @@ data class OfflineMusicRecord(
 
     companion object {
         private val OFFLINE_GSON = Gson()
-        private val RECORD_LIST_TYPE = object : TypeToken<List<OfflineMusicRecord>>() {}.type
+        private val RECORD_LIST_TYPE = TypeToken.getParameterized(List::class.java, OfflineMusicRecord::class.java).type
 
         fun fromMusicTrack(
             track: MusicTrack,

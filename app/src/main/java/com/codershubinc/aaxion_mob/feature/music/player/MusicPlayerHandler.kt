@@ -606,6 +606,75 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         _state.update { it.copy(isLooping = newLoop) }
     }
 
+    @Volatile
+    private var lastNonZeroVolume: Float = 0.75f
+
+    @Volatile
+    private var currentVolume: Float = 0.75f
+
+    @Volatile
+    private var isMutedState: Boolean = false
+
+    fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        currentVolume = clamped
+        if (clamped > 0f) {
+            lastNonZeroVolume = clamped
+            isMutedState = false
+        }
+        val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+        if (audioManager != null) {
+            val max = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val target = kotlin.math.round(clamped * max).toInt().coerceIn(0, max)
+            runCatching { audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, target, 0) }
+        }
+    }
+
+    fun adjustVolume(delta: Float) {
+        val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+        val base = if (audioManager != null) {
+            val max = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / max.toFloat()
+        } else {
+            currentVolume
+        }
+        setVolume((base + delta).coerceIn(0f, 1f))
+    }
+
+    fun setMuted(muted: Boolean) {
+        if (muted == isMutedState) return
+        val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+        if (muted) {
+            if (audioManager != null) {
+                val max = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                val cur = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / max.toFloat()
+                if (cur > 0f) lastNonZeroVolume = cur
+                runCatching { audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 0, 0) }
+            }
+            isMutedState = true
+        } else {
+            isMutedState = false
+            setVolume(lastNonZeroVolume.coerceIn(0.05f, 1f))
+        }
+    }
+
+    fun toggleMute() {
+        setMuted(!isMutedState)
+    }
+
+    fun setRepeatMode(mode: String) {
+        val normalized = mode.trim().lowercase()
+        val loopOne = normalized == "one"
+        engine.setLooping(loopOne)
+        _state.update { it.copy(isLooping = loopOne) }
+    }
+
+    fun setShuffleEnabled(enabled: Boolean) {
+        if (queueController.isShuffled != enabled) {
+            toggleShuffle()
+        }
+    }
+
     fun setPlaybackSpeed(speed: Float) {
         engine.setSpeed(speed)
         _state.update { it.copy(playbackSpeed = speed) }

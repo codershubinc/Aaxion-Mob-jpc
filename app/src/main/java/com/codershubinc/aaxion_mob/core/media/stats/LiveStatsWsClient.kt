@@ -69,6 +69,7 @@ class LiveStatsWsClient(
     private var webSocket: WebSocket? = null
     private var reconnectJob: Job? = null
     private var pingJob: Job? = null
+    private var volumeDebounceJob: Job? = null
     private var reconnectAttempt = 0
     private var lastLiveTickSentAtMs = 0L
     private var lastLiveStatusSent = ""
@@ -231,6 +232,54 @@ class LiveStatsWsClient(
             put("updatedAtMs", now)
         }
         ws.send(payload.toString())
+    }
+
+    fun sendVolumeSync(
+        action: String,
+        volume: Float? = null,
+        step: Float? = null,
+        muted: Boolean? = null,
+        targetDeviceId: String? = null
+    ) {
+        val ws = webSocket ?: return
+        if (!connected.get() || action.isBlank()) return
+        val payload = JSONObject().apply {
+            put("type", "VOLUME_SYNC")
+            if (!targetDeviceId.isNullOrBlank()) put("targetDeviceId", targetDeviceId)
+            put("action", action)
+            if (volume != null) put("volume", volume.coerceIn(0f, 1f).toDouble())
+            if (step != null) put("step", step.coerceIn(0f, 1f).toDouble())
+            if (muted != null) put("muted", muted)
+        }
+        ws.send(payload.toString())
+    }
+
+    fun sendVolumeSetDebounced(volume: Float, targetDeviceId: String? = null) {
+        volumeDebounceJob?.cancel()
+        volumeDebounceJob = scope.launch {
+            delay(120L)
+            sendVolumeSync(
+                action = "vol_set",
+                volume = volume.coerceIn(0f, 1f),
+                targetDeviceId = targetDeviceId
+            )
+        }
+    }
+
+    fun sendQueueAction(
+        action: String,
+        payload: JSONObject = JSONObject(),
+        targetDeviceId: String? = null
+    ) {
+        val ws = webSocket ?: return
+        if (!connected.get() || action.isBlank()) return
+        val msg = JSONObject().apply {
+            put("type", "COMMAND")
+            if (!targetDeviceId.isNullOrBlank()) put("targetDeviceId", targetDeviceId)
+            put("action", action)
+            put("payload", payload)
+        }
+        ws.send(msg.toString())
     }
 
     private fun openSocket() {
@@ -433,7 +482,14 @@ class LiveStatsWsClient(
                 "ERROR" -> {
                     val code = json.optString("code")
                     val message = json.optString("message")
-                    Log.w("LiveStatsWsClient", "WS server error code=$code message=$message")
+                    when (code) {
+                        "forbidden_scope", "target_offline", "unknown_type" -> {
+                            Log.w("LiveStatsWsClient", "WS server error ($code): $message")
+                        }
+                        else -> {
+                            Log.w("LiveStatsWsClient", "WS server error code=$code message=$message")
+                        }
+                    }
                 }
                 "ARTWORK_NEEDED" -> {
                     val songId = json.optString("songId").ifBlank { json.optString("songKey") }
@@ -441,10 +497,37 @@ class LiveStatsWsClient(
                         syncManager.uploadArtworkForSongKey(songId)
                     }
                 }
+                "VOLUME_SYNC" -> {
+                    if (isFromLocalDevice(json)) return
+                    handleVolumeSync(json)
+                }
+                "QUEUE_REPLACE" -> {
+                    if (isFromLocalDevice(json)) return
+                    handleQueueReplace(json)
+                }
+                "QUEUE_CURSOR" -> {
+                    if (isFromLocalDevice(json)) return
+                    val cursorIndex = json.optInt("cursorIndex", json.optInt("currentIndex", -1))
+                    if (cursorIndex >= 0) {
+                        MusicPlayerHandler.getInstance(appContext).playQueueAtIndex(cursorIndex)
+                    }
+                }
+                "QUEUE_ACTION" -> {
+                    if (isFromLocalDevice(json)) return
+                    val action = json.optString("action")
+                    val payload = json.optJSONObject("payload") ?: json
+                    dispatchQueueAction(action, payload)
+                }
                 "COMMAND" -> {
+                    if (isFromLocalDevice(json)) return
                     val action = json.optString("action").ifBlank { json.optString("command") }
                     val seekMs = json.optLong("positionMs", -1L)
-                    dispatchRemoteCommand(action, seekMs)
+                    val payload = json.optJSONObject("payload") ?: json
+                    if (action.trim().lowercase().startsWith("queue_")) {
+                        dispatchQueueAction(action, payload)
+                    } else {
+                        dispatchRemoteCommand(action, seekMs)
+                    }
                 }
             }
         }
@@ -460,6 +543,170 @@ class LiveStatsWsClient(
                 }.getOrNull()?.let { add(it) }
             }
         }
+    }
+
+    private fun isFromLocalDevice(json: JSONObject): Boolean {
+        val senderId = json.optString("senderId").ifBlank { json.optString("deviceId") }
+        if (senderId.isBlank()) return false
+        val localId = DataStoreManager.getOrCreateStatsIdentity(appContext).deviceId
+        return senderId == localId
+    }
+
+    private fun handleVolumeSync(json: JSONObject) {
+        val musicHandler = MusicPlayerHandler.getInstance(appContext)
+        when (json.optString("action").trim().lowercase()) {
+            "vol_set" -> {
+                if (json.has("volume")) {
+                    musicHandler.setVolume(json.optDouble("volume", 0.75).toFloat().coerceIn(0f, 1f))
+                }
+            }
+            "vol_inc" -> {
+                val step = json.optDouble("step", 0.05).toFloat().coerceIn(0f, 1f)
+                musicHandler.adjustVolume(step)
+            }
+            "vol_dec" -> {
+                val step = json.optDouble("step", 0.05).toFloat().coerceIn(0f, 1f)
+                musicHandler.adjustVolume(-step)
+            }
+            "vol_mute" -> musicHandler.setMuted(true)
+            "vol_unmute" -> musicHandler.setMuted(false)
+            "vol_toggle_mute" -> musicHandler.toggleMute()
+        }
+    }
+
+    private fun handleQueueReplace(json: JSONObject) {
+        val queueObj = json.optJSONObject("queue") ?: json
+        val dto = runCatching {
+            gson.fromJson(queueObj.toString(), SyncedAudioQueueDto::class.java)
+        }.getOrNull() ?: return
+        val base = ServerHandler.getServerUri(appContext)
+        val token = TokenManager.getInstance(appContext).accessTokenState.value.orEmpty()
+        if (base.isBlank() || token.isBlank() || dto.items.isEmpty()) return
+        val tracks = dto.items.map { item ->
+            com.codershubinc.aaxion_mob.core.model.MusicTrack(
+                id = item.id ?: 0L,
+                title = item.title,
+                artist = item.artist,
+                album = item.album,
+                releaseYear = 0,
+                duration = item.durationMs / 1000.0,
+                filePath = item.rawPath,
+                ytUri = "",
+                imagePath = "",
+                size = 0L,
+                createdAt = ""
+            )
+        }
+        val startIndex = dto.currentIndex.coerceIn(0, (tracks.size - 1).coerceAtLeast(0))
+        MusicPlayerHandler.getInstance(appContext).playMusicQueue(
+            tracks = tracks,
+            startIndex = startIndex,
+            token = token,
+            baseUrl = base
+        )
+    }
+
+    private fun dispatchQueueAction(action: String, payload: JSONObject) {
+        val musicHandler = MusicPlayerHandler.getInstance(appContext)
+        val base = ServerHandler.getServerUri(appContext)
+        val token = TokenManager.getInstance(appContext).accessTokenState.value.orEmpty()
+        when (action.trim().lowercase()) {
+            "queue_move" -> {
+                val fromIndex = if (payload.has("fromIndex")) {
+                    payload.optInt("fromIndex", -1)
+                } else {
+                    payload.optInt("index", -1)
+                }
+                val toIndex = if (payload.has("toIndex")) {
+                    payload.optInt("toIndex", -1)
+                } else {
+                    when (payload.optString("direction").trim().lowercase()) {
+                        "up" -> fromIndex - 1
+                        "down" -> fromIndex + 1
+                        else -> -1
+                    }
+                }
+                if (fromIndex >= 0 && toIndex >= 0) {
+                    musicHandler.moveQueueItem(fromIndex, toIndex)
+                }
+            }
+            "queue_play_next" -> {
+                val trackObj = payload.optJSONObject("track") ?: return
+                val track = parseMusicTrack(trackObj) ?: return
+                if (base.isNotBlank() && token.isNotBlank()) {
+                    musicHandler.playNextInQueue(track, token, base)
+                }
+            }
+            "queue_append" -> {
+                val arr = payload.optJSONArray("tracks") ?: return
+                if (base.isBlank() || token.isBlank()) return
+                for (i in 0 until arr.length()) {
+                    val track = arr.optJSONObject(i)?.let { parseMusicTrack(it) } ?: continue
+                    musicHandler.addToQueue(track, token, base)
+                }
+            }
+            "queue_insert" -> {
+                val arr = payload.optJSONArray("tracks") ?: return
+                if (base.isBlank() || token.isBlank()) return
+                for (i in 0 until arr.length()) {
+                    val track = arr.optJSONObject(i)?.let { parseMusicTrack(it) } ?: continue
+                    musicHandler.addToQueue(track, token, base)
+                }
+            }
+            "queue_remove" -> {
+                val idx = payload.optInt("index", -1)
+                if (idx >= 0) {
+                    musicHandler.removeQueueItem(idx)
+                }
+            }
+            "queue_clear" -> {
+                val keepCurrent = payload.optBoolean("keepCurrent", true)
+                val state = musicHandler.state.value
+                val currentIdx = state.queueIndex
+                val size = musicHandler.queueItems.value.size
+                for (i in (size - 1) downTo 0) {
+                    if (!keepCurrent || i != currentIdx) {
+                        musicHandler.removeQueueItem(i)
+                    }
+                }
+            }
+            "queue_jump" -> {
+                val idx = payload.optInt("index", -1)
+                if (idx >= 0) {
+                    musicHandler.playQueueAtIndex(idx)
+                }
+            }
+            "queue_shuffle" -> {
+                val enabled = payload.optBoolean("enabled", !musicHandler.state.value.isShuffle)
+                musicHandler.setShuffleEnabled(enabled)
+            }
+            "queue_repeat" -> {
+                val mode = payload.optString("mode", "off")
+                musicHandler.setRepeatMode(mode)
+            }
+        }
+    }
+
+    private fun parseMusicTrack(obj: JSONObject): com.codershubinc.aaxion_mob.core.model.MusicTrack? {
+        val rawPath = obj.optString("filePath").ifBlank {
+            obj.optString("rawPath").ifBlank { obj.optString("raw_path") }
+        }
+        val title = obj.optString("title").ifBlank { return null }
+        return com.codershubinc.aaxion_mob.core.model.MusicTrack(
+            id = obj.optLong("id", obj.optLong("musicTrackId", obj.optLong("trackId", 0L))),
+            title = title,
+            artist = obj.optString("artist"),
+            album = obj.optString("album"),
+            releaseYear = obj.optInt("releaseYear", 0),
+            duration = obj.optDouble("duration", obj.optDouble("durationMs", 0.0) / 1000.0),
+            filePath = rawPath,
+            ytUri = obj.optString("ytUri"),
+            imagePath = obj.optString("imagePath").ifBlank {
+                obj.optString("artworkUrl").ifBlank { obj.optString("artworkHint") }
+            },
+            size = obj.optLong("size", 0L),
+            createdAt = obj.optString("createdAt")
+        )
     }
 
     private fun dispatchRemoteCommand(action: String, seekMs: Long) {

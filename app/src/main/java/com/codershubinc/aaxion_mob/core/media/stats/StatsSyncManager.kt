@@ -183,6 +183,10 @@ class StatsSyncManager private constructor(private val appContext: Context) {
 
     fun onWsConnectionChanged(connected: Boolean) {
         _syncStatus.update { it.copy(wsConnected = connected) }
+        if (connected) {
+            val isLocalPlaying = runCatching { MusicPlayerHandler.getInstance(appContext).state.value.isPlaying }.getOrDefault(false)
+            scope.launch { pullRemoteQueueInternal(applyToLocal = !isLocalPlaying) }
+        }
     }
 
     fun onWsStatsUpdated(summary: MusicStatsSummaryResponse?) {

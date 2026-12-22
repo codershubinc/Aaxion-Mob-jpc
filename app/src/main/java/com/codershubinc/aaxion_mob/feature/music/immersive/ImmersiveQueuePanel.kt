@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -70,6 +71,7 @@ internal fun PlayingQueuePanel(
     primaryAccent: Color,
     searchQuery: String,
     offlinePaths: Set<String> = emptySet(),
+    isLoading: Boolean = false,
     onSearchQueryChange: (String) -> Unit,
     onSelectIndex: (Int) -> Unit,
     onPlayNext: ((Int) -> Unit)? = null,
@@ -260,12 +262,31 @@ internal fun PlayingQueuePanel(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = if (queueItems.isEmpty()) "Queue is empty" else "No matching queued tracks",
-                    color = MusicTextMuted,
-                    fontSize = 12.sp,
-                    fontFamily = ModernSans
-                )
+                if (isLoading && queueItems.isEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = primaryAccent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Loading queue...",
+                            color = MusicTextMuted,
+                            fontSize = 12.sp,
+                            fontFamily = ModernSans
+                        )
+                    }
+                } else {
+                    Text(
+                        text = if (queueItems.isEmpty()) "Queue is empty" else "No matching queued tracks",
+                        color = MusicTextMuted,
+                        fontSize = 12.sp,
+                        fontFamily = ModernSans
+                    )
+                }
             }
         } else {
             LazyColumn(

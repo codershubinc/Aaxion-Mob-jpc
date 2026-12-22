@@ -272,7 +272,7 @@ internal fun PortraitImmersiveTopBar(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LyricsTopBarButton(
+internal fun LyricsTopBarButton(
     isLyricsOpen: Boolean,
     compact: Boolean,
     subsState: MusicSubtitlesUiState,

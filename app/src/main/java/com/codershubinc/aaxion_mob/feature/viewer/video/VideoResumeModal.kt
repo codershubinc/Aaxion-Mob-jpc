@@ -30,6 +30,7 @@ import com.codershubinc.aaxion_mob.core.data.VideoMetadataCacheDb
 import com.codershubinc.aaxion_mob.core.media.VideoProgress
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
 import com.codershubinc.aaxion_mob.ui.theme.*
 
@@ -88,20 +89,15 @@ fun VideoResumeModal(
                         )
                     }
 
-                    IconButton(
+                    GlassPillIconButton(
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(GlassSurfaceLow)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close",
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                        tint = TextPrimary,
+                        accentHighlight = accentColor
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))

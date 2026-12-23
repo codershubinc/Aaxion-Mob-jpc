@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -44,7 +46,15 @@ import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
 import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
+import com.codershubinc.aaxion_mob.feature.drive.modals.FileShareModal
+import com.codershubinc.aaxion_mob.feature.viewer.ViewerCommonOverflowItems
+import com.codershubinc.aaxion_mob.feature.viewer.ViewerOverflowMenuItem
+import com.codershubinc.aaxion_mob.feature.viewer.copyToViewerClipboard
 import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
@@ -61,10 +71,13 @@ fun ImageViewerModal(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val accentColor = LocalAccentColor.current
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showShareModal by remember { mutableStateOf(false) }
 
     val imageLoader = remember(context) {
         ImageLoader.Builder(context)
@@ -179,13 +192,15 @@ fun ImageViewerModal(
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
                                 )
-                                GlassButton(
+                                AaxionButton(
                                     text = "Download File",
+                                    icon = Icons.Default.Download,
                                     onClick = {
                                         val downloadUrl = file.buildDownloadUrl(serverUri, token)
                                         DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
                                     },
-                                    isPrimary = true,
+                                    variant = AaxionButtonVariant.PRIMARY,
+                                    size = AaxionButtonSize.MD,
                                     accentColor = accentColor
                                 )
                             }
@@ -212,21 +227,15 @@ fun ImageViewerModal(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Left: Close Pill Button
-                    IconButton(
+                    GlassPillIconButton(
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.12f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close",
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        tint = TextPrimary,
+                        accentHighlight = accentColor
+                    )
 
                     Spacer(modifier = Modifier.width(12.dp))
 
@@ -262,43 +271,72 @@ fun ImageViewerModal(
                             enter = fadeIn(),
                             exit = fadeOut()
                         ) {
-                            IconButton(
+                            AaxionIconButton(
+                                icon = Icons.Default.RestartAlt,
+                                contentDescription = "Reset Zoom",
                                 onClick = {
                                     scale = 1f
                                     offset = Offset.Zero
                                 },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.12f))
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.RestartAlt,
-                                    contentDescription = "Reset Zoom",
-                                    tint = accentColor,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
+                                variant = AaxionButtonVariant.SECONDARY,
+                                size = 36.dp,
+                                iconSize = 18.dp,
+                                accentColor = accentColor,
+                                tintOverride = accentColor
+                            )
                         }
 
                         if (serverUri.isNotBlank()) {
-                            IconButton(
-                                onClick = {
-                                    val downloadUrl = file.buildDownloadUrl(serverUri, token)
-                                    DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
-                                    AaxionToast.show(context, "Downloading ${file.name}")
-                                },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.12f))
+                            AaxionIconButton(
+                                icon = Icons.Default.QrCode2,
+                                contentDescription = "Share File (QR & Link)",
+                                onClick = { showShareModal = true },
+                                variant = AaxionButtonVariant.TONAL,
+                                size = 36.dp,
+                                iconSize = 18.dp,
+                                accentColor = accentColor,
+                                tintOverride = accentColor
+                            )
+                        }
+
+                        Box {
+                            AaxionIconButton(
+                                icon = Icons.Default.MoreVert,
+                                contentDescription = "More options",
+                                onClick = { showOverflowMenu = true },
+                                variant = AaxionButtonVariant.SECONDARY,
+                                size = 36.dp,
+                                iconSize = 18.dp,
+                                accentColor = accentColor,
+                                tintOverride = TextPrimary
+                            )
+                            GlassContextMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false },
+                                accentHighlight = accentColor
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Download,
-                                    contentDescription = "Download Image",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(19.dp)
+                                ViewerCommonOverflowItems(
+                                    context = context,
+                                    scope = scope,
+                                    file = file,
+                                    cachedFile = null,
+                                    serverUri = serverUri,
+                                    token = token,
+                                    accentColor = accentColor,
+                                    canShare = serverUri.isNotBlank(),
+                                    onDismissMenu = { showOverflowMenu = false },
+                                    onOpenShare = { showShareModal = true }
                                 )
+                                if (imageUrl.isNotBlank()) {
+                                    ViewerOverflowMenuItem(
+                                        text = "Copy Image Link",
+                                        icon = Icons.Default.RestartAlt,
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            copyToViewerClipboard(context, "Image URL", imageUrl, "Image link copied")
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -322,9 +360,9 @@ fun ImageViewerModal(
                 val zoomPct = (scale * 100).toInt()
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.65f))
-                        .border(0.8.dp, GlassHairline, RoundedCornerShape(50))
+                        .border(0.8.dp, GlassHairline, CircleShape)
                         .padding(horizontal = 14.dp, vertical = 5.dp)
                 ) {
                     Text(
@@ -336,6 +374,15 @@ fun ImageViewerModal(
                 }
             }
             AaxionToastHost()
+        }
+
+        if (showShareModal && serverUri.isNotBlank()) {
+            FileShareModal(
+                file = file,
+                activeServerUri = serverUri,
+                token = token,
+                onDismiss = { showShareModal = false }
+            )
         }
     }
 }

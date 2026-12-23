@@ -43,7 +43,15 @@ import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
 import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
 import com.codershubinc.aaxion_mob.core.util.FileOpenHelper
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
+import com.codershubinc.aaxion_mob.feature.drive.modals.FileShareModal
+import com.codershubinc.aaxion_mob.feature.viewer.ViewerCommonOverflowItems
+import com.codershubinc.aaxion_mob.feature.viewer.ViewerOverflowMenuItem
+import com.codershubinc.aaxion_mob.feature.viewer.copyToViewerClipboard
 import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.designsystem.components.FileVisualIcon
 import com.codershubinc.aaxion_mob.ui.designsystem.components.resolveFileStyle
 import com.codershubinc.aaxion_mob.ui.theme.*
@@ -102,6 +110,8 @@ fun DocViewerModal(
     var parsedDoc by remember { mutableStateOf<ParsedDoc?>(null) }
     var cachedLocalFile by remember { mutableStateOf<File?>(null) }
     var isOpeningExternal by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showShareModal by remember { mutableStateOf(false) }
 
     val downloadUrl = remember(file.rawPath, serverUri, token) {
         file.buildDownloadUrl(serverUri, token)
@@ -224,105 +234,80 @@ fun DocViewerModal(
                         }
                     }
 
-                    // Open in External App Button
-                    IconButton(
-                        onClick = {
-                            val target = cachedLocalFile
-                            if (target != null && target.exists()) {
-                                FileOpenHelper.openWithDefaultApp(context, target)
-                            } else {
-                                isOpeningExternal = true
-                                scope.launch {
-                                    FileOpenHelper.cacheAndOpenWithApp(
-                                        context = context,
-                                        file = file,
-                                        downloadUrl = downloadUrl,
-                                        onError = { AaxionToast.show(context, it) }
-                                    )
-                                    isOpeningExternal = false
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Surface2)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Launch,
-                            contentDescription = "Open in External App",
-                            tint = AccentPrimary,
-                            modifier = Modifier.size(18.dp)
+                    // Share File (QR & Link)
+                    if (serverUri.isNotBlank()) {
+                        AaxionIconButton(
+                            icon = Icons.Default.QrCode2,
+                            contentDescription = "Share Document (QR & Link)",
+                            onClick = { showShareModal = true },
+                            variant = AaxionButtonVariant.TONAL,
+                            size = 34.dp,
+                            iconSize = 17.dp,
+                            accentColor = accentColor,
+                            tintOverride = accentColor
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
 
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    // Copy Text Button
-                    IconButton(
-                        onClick = {
-                            val textToCopy = parsedDoc?.paragraphs?.joinToString("\n\n") { it.text }
-                                ?: parsedDoc?.tableRows?.joinToString("\n") { it.joinToString("\t") }
-                                ?: ""
+                    // Overflow Menu (Copy Document Text, Open App, Download, Copy Path)
+                    Box {
+                        AaxionIconButton(
+                            icon = Icons.Default.MoreVert,
+                            contentDescription = "Document options",
+                            onClick = { showOverflowMenu = true },
+                            variant = AaxionButtonVariant.SECONDARY,
+                            size = 34.dp,
+                            iconSize = 17.dp,
+                            accentColor = accentColor,
+                            tintOverride = TextPrimary
+                        )
+                        GlassContextMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                            accentHighlight = accentColor
+                        ) {
+                            val textToCopy = remember(parsedDoc) {
+                                parsedDoc?.paragraphs?.joinToString("\n\n") { it.text }
+                                    ?: parsedDoc?.tableRows?.joinToString("\n") { it.joinToString("\t") }
+                                    ?: ""
+                            }
                             if (textToCopy.isNotBlank()) {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = ClipData.newPlainText(file.name, textToCopy)
-                                clipboard.setPrimaryClip(clip)
-                                AaxionToast.show(context, "Document text copied")
-                            } else {
-                                AaxionToast.show(context, "No text to copy")
+                                ViewerOverflowMenuItem(
+                                    text = if (isSpreadsheet) "Copy Table Data" else "Copy Document Text",
+                                    icon = Icons.Default.ContentCopy,
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        copyToViewerClipboard(context, file.name, textToCopy, "Document text copied")
+                                    }
+                                )
                             }
-                        },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Surface2)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy Text",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    // Download Button
-                    IconButton(
-                        onClick = {
-                            DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
-                        },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Surface2)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Download,
-                            contentDescription = "Download File",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                            ViewerCommonOverflowItems(
+                                context = context,
+                                scope = scope,
+                                file = file,
+                                cachedFile = cachedLocalFile,
+                                serverUri = serverUri,
+                                token = token,
+                                accentColor = accentColor,
+                                canShare = serverUri.isNotBlank(),
+                                onDismissMenu = { showOverflowMenu = false },
+                                onOpenShare = { showShareModal = true }
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(6.dp))
 
                     // Close Button
-                    IconButton(
+                    GlassPillIconButton(
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Surface2)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close",
+                        size = 34.dp,
+                        iconSize = 17.dp,
+                        tint = TextPrimary,
+                        accentHighlight = accentColor
+                    )
                 }
 
                 // Subheader / View Mode Switcher
@@ -331,54 +316,21 @@ fun DocViewerModal(
                         .fillMaxWidth()
                         .background(SurfaceSheetSolid)
                         .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TabPill(
-                            title = if (isSpreadsheet) "Table Grid" else "Document Reader",
-                            isSelected = currentTab == DocViewTab.READER,
-                            onClick = { currentTab = DocViewTab.READER }
-                        )
-                        TabPill(
-                            title = "Online Preview",
-                            isSelected = currentTab == DocViewTab.ONLINE,
-                            onClick = { currentTab = DocViewTab.ONLINE }
-                        )
-                    }
-
-                    // Open external chip
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(CornerRadiusSmall))
-                            .background(accentColor.copy(alpha = 0.12f))
-                            .clickable {
-                                val target = cachedLocalFile
-                                if (target != null && target.exists()) {
-                                    FileOpenHelper.openWithDefaultApp(context, target)
-                                } else {
-                                    scope.launch {
-                                        FileOpenHelper.cacheAndOpenWithApp(context, file, downloadUrl)
-                                    }
-                                }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Launch,
-                            contentDescription = null,
-                            tint = AccentPrimary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Open with default app",
-                            color = AccentPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                    TabPill(
+                        title = if (isSpreadsheet) "Table Grid" else "Document Reader",
+                        isSelected = currentTab == DocViewTab.READER,
+                        accentColor = accentColor,
+                        onClick = { currentTab = DocViewTab.READER }
+                    )
+                    TabPill(
+                        title = "Online Preview",
+                        isSelected = currentTab == DocViewTab.ONLINE,
+                        accentColor = accentColor,
+                        onClick = { currentTab = DocViewTab.ONLINE }
+                    )
                 }
 
                 InsetGlassDivider(startIndent = 0.dp)
@@ -433,10 +385,12 @@ fun DocViewerModal(
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(16.dp))
-                                GlassButton(
+                                AaxionButton(
                                     text = "Open in External App",
                                     icon = Icons.AutoMirrored.Filled.Launch,
-                                    isPrimary = true,
+                                    variant = AaxionButtonVariant.PRIMARY,
+                                    size = AaxionButtonSize.MD,
+                                    accentColor = accentColor,
                                     onClick = {
                                         scope.launch {
                                             FileOpenHelper.cacheAndOpenWithApp(context, file, downloadUrl)
@@ -468,10 +422,10 @@ fun DocViewerModal(
                             val doc = parsedDoc!!
                             if (doc.tableRows.isNotEmpty()) {
                                 // Spreadsheet Table Grid View
-                                SpreadsheetTableView(rows = doc.tableRows)
+                                SpreadsheetTableView(rows = doc.tableRows, accentColor = accentColor)
                             } else if (doc.paragraphs.isNotEmpty()) {
                                 // Document Reader View
-                                DocumentReaderView(paragraphs = doc.paragraphs)
+                                DocumentReaderView(paragraphs = doc.paragraphs, accentColor = accentColor)
                             } else {
                                 Column(
                                     modifier = Modifier
@@ -493,10 +447,12 @@ fun DocViewerModal(
                                         fontSize = 13.sp
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
-                                    GlassButton(
+                                    AaxionButton(
                                         text = "Open with External App",
                                         icon = Icons.AutoMirrored.Filled.Launch,
-                                        isPrimary = true,
+                                        variant = AaxionButtonVariant.PRIMARY,
+                                        size = AaxionButtonSize.MD,
+                                        accentColor = accentColor,
                                         onClick = {
                                             cachedLocalFile?.let {
                                                 FileOpenHelper.openWithDefaultApp(context, it)
@@ -509,6 +465,15 @@ fun DocViewerModal(
                     }
                 }
             }
+
+            if (showShareModal && serverUri.isNotBlank()) {
+                FileShareModal(
+                    file = file,
+                    activeServerUri = serverUri,
+                    token = token,
+                    onDismiss = { showShareModal = false }
+                )
+            }
         }
     }
 }
@@ -517,27 +482,23 @@ fun DocViewerModal(
 private fun TabPill(
     title: String,
     isSelected: Boolean,
+    accentColor: Color,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(CornerRadiusSmall))
-            .background(if (isSelected) Surface2 else Color.Transparent)
-            .border(0.6.dp, if (isSelected) GlassHairline else Color.Transparent, RoundedCornerShape(CornerRadiusSmall))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    ) {
-        Text(
-            text = title,
-            color = if (isSelected) TextPrimary else TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-        )
-    }
+    AaxionButton(
+        text = title,
+        onClick = onClick,
+        variant = if (isSelected) AaxionButtonVariant.TONAL else AaxionButtonVariant.GHOST,
+        size = AaxionButtonSize.SM,
+        accentColor = accentColor
+    )
 }
 
 @Composable
-private fun DocumentReaderView(paragraphs: List<DocParagraph>) {
+private fun DocumentReaderView(
+    paragraphs: List<DocParagraph>,
+    accentColor: Color
+) {
     val listState = rememberLazyListState()
 
     LazyColumn(
@@ -572,7 +533,7 @@ private fun DocumentReaderView(paragraphs: List<DocParagraph>) {
                     ) {
                         Text(
                             text = "•",
-                            color = AccentPrimary,
+                            color = accentColor,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(end = 8.dp)
@@ -600,7 +561,10 @@ private fun DocumentReaderView(paragraphs: List<DocParagraph>) {
 }
 
 @Composable
-private fun SpreadsheetTableView(rows: List<List<String>>) {
+private fun SpreadsheetTableView(
+    rows: List<List<String>>,
+    accentColor: Color
+) {
     val horizontalScroll = rememberScrollState()
 
     Box(
@@ -646,7 +610,7 @@ private fun SpreadsheetTableView(rows: List<List<String>>) {
                         ) {
                             Text(
                                 text = cell,
-                                color = if (isHeader) AccentPrimary else TextPrimary,
+                                color = if (isHeader) accentColor else TextPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
                                 maxLines = 2,

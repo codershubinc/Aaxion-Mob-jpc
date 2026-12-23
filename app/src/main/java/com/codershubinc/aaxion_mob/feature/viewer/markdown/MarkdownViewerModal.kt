@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -327,21 +330,20 @@ fun MarkdownDocumentView(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp
                             )
-                            IconButton(
+                            AaxionIconButton(
+                                icon = Icons.Default.ContentCopy,
+                                contentDescription = "Copy Code",
                                 onClick = {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     clipboard.setPrimaryClip(ClipData.newPlainText("Code", block.code))
                                     AaxionToast.show(context, "Code copied")
                                 },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ContentCopy,
-                                    contentDescription = "Copy Code",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
+                                variant = AaxionButtonVariant.GHOST,
+                                size = 26.dp,
+                                iconSize = 14.dp,
+                                accentColor = accentColor,
+                                tintOverride = TextSecondary
+                            )
                         }
 
                         // Code Body
@@ -519,10 +521,16 @@ fun MarkdownViewerModal(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(text = title, fontWeight = FontWeight.Bold, color = Color.White)
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
-                    }
+                    Text(text = title, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    GlassPillIconButton(
+                        onClick = onDismiss,
+                        icon = Icons.Filled.Close,
+                        contentDescription = "Close",
+                        size = 34.dp,
+                        iconSize = 17.dp,
+                        tint = TextPrimary,
+                        accentHighlight = LocalAccentColor.current
+                    )
                 }
                 MarkdownDocumentView(content = content)
             }

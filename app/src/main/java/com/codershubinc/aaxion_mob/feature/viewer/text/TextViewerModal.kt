@@ -7,6 +7,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToastHost
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.WrapText
 import androidx.compose.material.icons.filled.*
@@ -27,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,7 +51,15 @@ import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.core.util.text.TextContentOptimizer
+import com.codershubinc.aaxion_mob.feature.drive.modals.FileShareModal
+import com.codershubinc.aaxion_mob.feature.viewer.ViewerCommonOverflowItems
+import com.codershubinc.aaxion_mob.feature.viewer.ViewerOverflowMenuItem
+import com.codershubinc.aaxion_mob.feature.viewer.copyToViewerClipboard
 import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,6 +79,7 @@ fun TextViewerModal(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val accentColor = LocalAccentColor.current
 
     val isMarkdown = remember(file.name, file.extension) {
@@ -76,6 +93,11 @@ fun TextViewerModal(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var wrapLines by remember { mutableStateOf(false) }
+    var showLineNumbers by remember { mutableStateOf(true) }
+    var showSearchBar by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showShareModal by remember { mutableStateOf(false) }
 
     // Fetch and optimize text content asynchronously
     val effectiveServerUri = ServerHandler.resolveForRequest(serverUri)
@@ -151,21 +173,15 @@ fun TextViewerModal(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Close Button
-                        IconButton(
+                        GlassPillIconButton(
                             onClick = onDismiss,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                            icon = Icons.Default.Close,
+                            contentDescription = "Close",
+                            size = 36.dp,
+                            iconSize = 18.dp,
+                            tint = TextPrimary,
+                            accentHighlight = accentColor
+                        )
 
                         Spacer(modifier = Modifier.width(12.dp))
 
@@ -218,94 +234,169 @@ fun TextViewerModal(
 
                         // Action 0: Toggle Markdown Formatted vs Raw View
                         if (isMarkdown) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(CornerRadiusSmall))
-                                    .background(if (isRawMode) Color.White.copy(alpha = 0.08f) else accentColor.copy(alpha = 0.20f))
-                                    .border(0.75.dp, if (isRawMode) GlassHairline else accentColor.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusSmall))
-                                    .clickable { isRawMode = !isRawMode }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isRawMode) Icons.Default.Visibility else Icons.Default.Code,
-                                        contentDescription = if (isRawMode) "Preview Markdown" else "View Raw",
-                                        tint = if (isRawMode) TextSecondary else accentColor,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = if (isRawMode) "Raw" else "Preview",
-                                        color = if (isRawMode) TextSecondary else accentColor,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                            AaxionButton(
+                                text = if (isRawMode) "Raw" else "Preview",
+                                icon = if (isRawMode) Icons.Default.Visibility else Icons.Default.Code,
+                                onClick = { isRawMode = !isRawMode },
+                                variant = if (isRawMode) AaxionButtonVariant.SECONDARY else AaxionButtonVariant.TONAL,
+                                size = AaxionButtonSize.SM,
+                                accentColor = accentColor
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
                         }
 
-                        // Action 1: Toggle Line Wrap (for Raw View)
-                        if (isRawMode) {
-                            IconButton(
-                                onClick = { wrapLines = !wrapLines },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (wrapLines) accentColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
+                        // Action 1: Find in text (when in raw/text mode)
+                        if (!isMarkdown || isRawMode) {
+                            AaxionIconButton(
+                                icon = Icons.Default.Search,
+                                contentDescription = "Find in text",
+                                onClick = {
+                                    showSearchBar = !showSearchBar
+                                    if (!showSearchBar) searchQuery = ""
+                                },
+                                variant = if (showSearchBar) AaxionButtonVariant.TONAL else AaxionButtonVariant.SECONDARY,
+                                size = 34.dp,
+                                iconSize = 17.dp,
+                                accentColor = accentColor,
+                                tintOverride = if (showSearchBar) accentColor else TextSecondary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+
+                        // Action 2: Share File (QR & Link)
+                        if (effectiveServerUri.isNotBlank()) {
+                            AaxionIconButton(
+                                icon = Icons.Default.QrCode2,
+                                contentDescription = "Share File (QR & Link)",
+                                onClick = { showShareModal = true },
+                                variant = AaxionButtonVariant.TONAL,
+                                size = 34.dp,
+                                iconSize = 17.dp,
+                                accentColor = accentColor,
+                                tintOverride = accentColor
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+
+                        // Action 3: Overflow Menu
+                        Box {
+                            AaxionIconButton(
+                                icon = Icons.Default.MoreVert,
+                                contentDescription = "Text viewer options",
+                                onClick = { showOverflowMenu = true },
+                                variant = AaxionButtonVariant.SECONDARY,
+                                size = 34.dp,
+                                iconSize = 17.dp,
+                                accentColor = accentColor,
+                                tintOverride = TextPrimary
+                            )
+                            GlassContextMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false },
+                                accentHighlight = accentColor
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.WrapText,
-                                    contentDescription = "Toggle Wrap",
-                                    tint = if (wrapLines) accentColor else TextSecondary,
-                                    modifier = Modifier.size(18.dp)
+                                if (!isMarkdown || isRawMode) {
+                                    ViewerOverflowMenuItem(
+                                        text = if (wrapLines) "Disable Word Wrap" else "Enable Word Wrap",
+                                        icon = Icons.AutoMirrored.Filled.WrapText,
+                                        tint = if (wrapLines) accentColor else TextSecondary,
+                                        textColor = if (wrapLines) accentColor else TextPrimary,
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            wrapLines = !wrapLines
+                                        }
+                                    )
+                                    ViewerOverflowMenuItem(
+                                        text = if (showLineNumbers) "Hide Line Numbers" else "Show Line Numbers",
+                                        icon = Icons.Default.FormatListNumbered,
+                                        tint = if (showLineNumbers) accentColor else TextSecondary,
+                                        textColor = if (showLineNumbers) accentColor else TextPrimary,
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            showLineNumbers = !showLineNumbers
+                                        }
+                                    )
+                                    GlassMenuDivider()
+                                }
+                                if (!textContent.isNullOrEmpty()) {
+                                    ViewerOverflowMenuItem(
+                                        text = "Copy All Text",
+                                        icon = Icons.Default.ContentCopy,
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            copyToViewerClipboard(context, "File Content", textContent!!, "Copied content to clipboard")
+                                        }
+                                    )
+                                }
+                                ViewerCommonOverflowItems(
+                                    context = context,
+                                    scope = scope,
+                                    file = file,
+                                    cachedFile = null,
+                                    serverUri = effectiveServerUri,
+                                    token = token,
+                                    accentColor = accentColor,
+                                    canShare = effectiveServerUri.isNotBlank(),
+                                    onDismissMenu = { showOverflowMenu = false },
+                                    onOpenShare = { showShareModal = true }
                                 )
                             }
                         }
+                    }
 
-                        // Action 2: Copy All Text
-                        IconButton(
-                            onClick = {
-                                textContent?.let { text ->
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = ClipData.newPlainText("File Content", text)
-                                    clipboard.setPrimaryClip(clip)
-                                    AaxionToast.show(context, "Copied content to clipboard")
+                    AnimatedVisibility(
+                        visible = showSearchBar && (!isMarkdown || isRawMode),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp)
+                                .clip(RoundedCornerShape(CornerRadiusChip))
+                                .background(Surface2)
+                                .border(0.75.dp, GlassHairline, RoundedCornerShape(CornerRadiusChip))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                cursorBrush = SolidColor(accentColor),
+                                textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp, fontFamily = FontFamily.Monospace),
+                                modifier = Modifier.weight(1f),
+                                decorationBox = { innerTextField ->
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = "Filter lines...",
+                                            color = TextTertiary,
+                                            fontSize = 13.sp,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                    innerTextField()
                                 }
-                            },
-                            enabled = textContent != null,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = "Copy Text",
-                                tint = if (textContent != null) Color.White else TextMuted,
-                                modifier = Modifier.size(17.dp)
                             )
-                        }
-
-                        // Action 3: Download File
-                        IconButton(
-                            onClick = {
-                                val downloadUrl = file.buildDownloadUrl(serverUri, token)
-                                DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
-                            },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Download,
-                                contentDescription = "Download File",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            if (searchQuery.isNotEmpty()) {
+                                AaxionIconButton(
+                                    icon = Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    onClick = { searchQuery = "" },
+                                    variant = AaxionButtonVariant.GHOST,
+                                    size = 24.dp,
+                                    iconSize = 13.dp,
+                                    accentColor = accentColor,
+                                    tintOverride = TextTertiary
+                                )
+                            }
                         }
                     }
                 }
@@ -365,13 +456,15 @@ fun TextViewerModal(
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
-                                GlassButton(
+                                AaxionButton(
                                     text = "Download File",
+                                    icon = Icons.Default.Download,
                                     onClick = {
                                         val downloadUrl = file.buildDownloadUrl(serverUri, token)
                                         DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
                                     },
-                                    isPrimary = true,
+                                    variant = AaxionButtonVariant.PRIMARY,
+                                    size = AaxionButtonSize.MD,
                                     accentColor = accentColor
                                 )
                             }
@@ -395,6 +488,15 @@ fun TextViewerModal(
                                 Modifier
                             }
 
+                            val displayLines = remember(lines, searchQuery) {
+                                if (searchQuery.isBlank()) {
+                                    lines.mapIndexed { idx, line -> idx + 1 to line }
+                                } else {
+                                    lines.mapIndexedNotNull { idx, line ->
+                                        if (line.contains(searchQuery, ignoreCase = true)) (idx + 1 to line) else null
+                                    }
+                                }
+                            }
                             LazyColumn(
                                 state = lazyListState,
                                 modifier = Modifier
@@ -403,9 +505,9 @@ fun TextViewerModal(
                                 contentPadding = PaddingValues(bottom = 32.dp)
                             ) {
                                 itemsIndexed(
-                                    items = lines,
-                                    key = { index, _ -> index }
-                                ) { index, lineText ->
+                                    items = displayLines,
+                                    key = { _, item -> item.first }
+                                ) { _, (lineNumber, lineText) ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -413,29 +515,30 @@ fun TextViewerModal(
                                             .padding(vertical = 1.5.dp),
                                         verticalAlignment = Alignment.Top
                                     ) {
-                                        // Line Number Gutter
-                                        Text(
-                                            text = "${index + 1}",
-                                            color = TextTertiary,
-                                            fontSize = 11.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            textAlign = TextAlign.End,
-                                            modifier = Modifier
-                                                .width(42.dp)
-                                                .padding(end = 12.dp)
-                                        )
+                                        if (showLineNumbers) {
+                                            Text(
+                                                text = "$lineNumber",
+                                                color = TextTertiary,
+                                                fontSize = 11.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                textAlign = TextAlign.End,
+                                                modifier = Modifier
+                                                    .width(42.dp)
+                                                    .padding(end = 12.dp)
+                                            )
 
-                                        // Hairline Gutter Divider
-                                        Box(
-                                            modifier = Modifier
-                                                .width(0.75.dp)
-                                                .height(18.dp)
-                                                .background(GlassHairline)
-                                        )
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(0.75.dp)
+                                                    .height(18.dp)
+                                                    .background(GlassHairline)
+                                            )
 
-                                        Spacer(modifier = Modifier.width(10.dp))
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                        } else {
+                                            Spacer(modifier = Modifier.width(14.dp))
+                                        }
 
-                                        // Code / Text Line
                                         Text(
                                             text = if (lineText.isEmpty()) " " else lineText,
                                             color = TextPrimary,
@@ -455,6 +558,15 @@ fun TextViewerModal(
                 }
             }
             AaxionToastHost()
+        }
+
+        if (showShareModal && effectiveServerUri.isNotBlank()) {
+            FileShareModal(
+                file = file,
+                activeServerUri = effectiveServerUri,
+                token = token,
+                onDismiss = { showShareModal = false }
+            )
         }
     }
 }

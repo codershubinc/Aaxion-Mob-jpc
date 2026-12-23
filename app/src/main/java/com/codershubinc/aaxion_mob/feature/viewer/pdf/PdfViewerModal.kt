@@ -24,7 +24,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.VerticalAlignBottom
+import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,9 +56,17 @@ import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
+import com.codershubinc.aaxion_mob.feature.drive.modals.FileShareModal
+import com.codershubinc.aaxion_mob.feature.viewer.ViewerCommonOverflowItems
+import com.codershubinc.aaxion_mob.feature.viewer.ViewerOverflowMenuItem
 import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
@@ -73,13 +85,17 @@ fun PdfViewerModal(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val accentColor = LocalAccentColor.current
 
     var pfd by remember { mutableStateOf<ParcelFileDescriptor?>(null) }
     var pdfRenderer by remember { mutableStateOf<PdfRenderer?>(null) }
+    var cachedPdfFile by remember { mutableStateOf<File?>(null) }
     var pageCount by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showShareModal by remember { mutableStateOf(false) }
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -114,6 +130,7 @@ fun PdfViewerModal(
 
                 pfd = descriptor
                 pdfRenderer = renderer
+                cachedPdfFile = tempFile
                 pageCount = renderer.pageCount
             } catch (e: SecurityException) {
                 errorMessage = "This PDF document is password-protected."
@@ -201,13 +218,14 @@ fun PdfViewerModal(
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            GlassButton(
+                            AaxionButton(
                                 text = "Open in External Viewer",
                                 onClick = {
                                     val downloadUrl = file.buildDownloadUrl(serverUri, token)
                                     IntentUtils.launchViewIntent(context, downloadUrl, "application/pdf")
                                 },
-                                isPrimary = true,
+                                variant = AaxionButtonVariant.PRIMARY,
+                                size = AaxionButtonSize.MD,
                                 accentColor = accentColor
                             )
                         }
@@ -289,21 +307,15 @@ fun PdfViewerModal(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Close Button
-                    IconButton(
+                    GlassPillIconButton(
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.12f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close",
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        tint = TextPrimary,
+                        accentHighlight = accentColor
+                    )
 
                     Spacer(modifier = Modifier.width(12.dp))
 
@@ -342,43 +354,85 @@ fun PdfViewerModal(
                         enter = fadeIn(),
                         exit = fadeOut()
                     ) {
-                        IconButton(
-                            onClick = {
-                                scale = 1f
-                                offset = Offset.Zero
-                            },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.12f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.RestartAlt,
+                        Row {
+                            AaxionIconButton(
+                                icon = Icons.Default.RestartAlt,
                                 contentDescription = "Reset Zoom",
-                                tint = accentColor,
-                                modifier = Modifier.size(19.dp)
+                                onClick = {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                },
+                                variant = AaxionButtonVariant.SECONDARY,
+                                size = 36.dp,
+                                iconSize = 18.dp,
+                                accentColor = accentColor,
+                                tintOverride = accentColor
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
                         }
                     }
 
-                    // Download Action
-                    IconButton(
-                        onClick = {
-                            val downloadUrl = file.buildDownloadUrl(serverUri, token)
-                            DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
-                            AaxionToast.show(context, "Downloading ${file.name}")
-                        },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.12f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Download,
-                            contentDescription = "Download Document",
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp)
+                    AaxionIconButton(
+                        icon = Icons.Default.QrCode2,
+                        contentDescription = "Share PDF (QR & Link)",
+                        onClick = { showShareModal = true },
+                        variant = AaxionButtonVariant.TONAL,
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        accentColor = accentColor,
+                        tintOverride = accentColor
+                    )
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    Box {
+                        AaxionIconButton(
+                            icon = Icons.Default.MoreVert,
+                            contentDescription = "PDF options",
+                            onClick = { showOverflowMenu = true },
+                            variant = AaxionButtonVariant.SECONDARY,
+                            size = 36.dp,
+                            iconSize = 18.dp,
+                            accentColor = accentColor,
+                            tintOverride = TextPrimary
                         )
+                        GlassContextMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                            accentHighlight = accentColor
+                        ) {
+                            if (pageCount > 1) {
+                                ViewerOverflowMenuItem(
+                                    text = "Jump to First Page",
+                                    icon = Icons.Default.VerticalAlignTop,
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        scope.launch { lazyListState.animateScrollToItem(0) }
+                                    }
+                                )
+                                ViewerOverflowMenuItem(
+                                    text = "Jump to Last Page",
+                                    icon = Icons.Default.VerticalAlignBottom,
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        scope.launch { lazyListState.animateScrollToItem((pageCount - 1).coerceAtLeast(0)) }
+                                    }
+                                )
+                                GlassMenuDivider()
+                            }
+                            ViewerCommonOverflowItems(
+                                context = context,
+                                scope = scope,
+                                file = file,
+                                cachedFile = cachedPdfFile,
+                                serverUri = effectiveServerUri,
+                                token = token,
+                                accentColor = accentColor,
+                                canShare = effectiveServerUri.isNotBlank(),
+                                onDismissMenu = { showOverflowMenu = false },
+                                onOpenShare = { showShareModal = true }
+                            )
+                        }
                     }
                 }
             }
@@ -396,9 +450,9 @@ fun PdfViewerModal(
                     val currentPage = (lazyListState.firstVisibleItemIndex + 1).coerceAtMost(pageCount)
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.75f))
-                            .border(0.8.dp, GlassHairline, RoundedCornerShape(50))
+                            .border(0.8.dp, GlassHairline, CircleShape)
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
                         Text(
@@ -411,6 +465,15 @@ fun PdfViewerModal(
                 }
             }
             AaxionToastHost()
+        }
+
+        if (showShareModal) {
+            FileShareModal(
+                file = file,
+                activeServerUri = effectiveServerUri,
+                token = token,
+                onDismiss = { showShareModal = false }
+            )
         }
     }
 }

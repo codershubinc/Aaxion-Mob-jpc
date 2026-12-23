@@ -1,6 +1,8 @@
 package com.codershubinc.aaxion_mob.core.network
 
 import com.codershubinc.aaxion_mob.core.model.FileItem
+import com.codershubinc.aaxion_mob.core.model.ResolvedShareBaseUrls
+import com.codershubinc.aaxion_mob.core.server.CheckedServerEndpoint
 import com.codershubinc.aaxion_mob.core.server.ServerEndpointNormalizer
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import java.net.URLEncoder
@@ -84,6 +86,63 @@ object AaxionUrlBuilder {
         } else {
             "$base?path=$encoded"
         }
+    }
+
+    /**
+     * Builds a public one-time share download URL from a `/api/v1/share/temp/request` response.
+     */
+    fun buildTempShareUrl(baseUrl: String, shareToken: String, shareLink: String = ""): String {
+        val cleanBase = ServerEndpointNormalizer.normalizeServerUri(baseUrl)
+        if (cleanBase.isBlank()) return ""
+        val cleanToken = shareToken.trim()
+        if (cleanToken.isNotBlank()) {
+            return ApiEndpoints.url(cleanBase, "${ApiEndpoints.FILES.SHARE_DOWNLOAD}/$cleanToken")
+        }
+        val cleanLink = shareLink.trim()
+        if (cleanLink.isNotBlank()) {
+            return ApiEndpoints.url(cleanBase, cleanLink)
+        }
+        return ""
+    }
+
+    /**
+     * Resolves the best Local (LAN) and Tunnel (Remote) base URLs for sharing files.
+     */
+    fun resolveShareBaseUrls(
+        activeServerUri: String,
+        configuredTunnelUri: String,
+        checkedEndpoints: List<CheckedServerEndpoint> = emptyList(),
+        discoveredLanUris: List<String> = emptyList(),
+        savedUri: String = ""
+    ): ResolvedShareBaseUrls {
+        val normalizedActive = ServerEndpointNormalizer.normalizeServerUri(activeServerUri)
+        val normalizedTunnel = ServerEndpointNormalizer.normalizeServerUri(configuredTunnelUri)
+        val normalizedSaved = ServerEndpointNormalizer.normalizeServerUri(savedUri)
+
+        val localBase = when {
+            normalizedActive.isNotBlank() && ServerEndpointNormalizer.isLocalServerUri(normalizedActive) ->
+                normalizedActive
+            else -> checkedEndpoints
+                .firstOrNull { it.isReachable && ServerEndpointNormalizer.isLocalServerUri(it.uri) }
+                ?.uri
+                ?.let { ServerEndpointNormalizer.normalizeServerUri(it) }
+                ?: discoveredLanUris
+                    .firstOrNull { ServerEndpointNormalizer.isLocalServerUri(it) }
+                    ?.let { ServerEndpointNormalizer.normalizeServerUri(it) }
+                ?: normalizedSaved.takeIf { it.isNotBlank() && ServerEndpointNormalizer.isLocalServerUri(it) }
+        }?.takeIf { it.isNotBlank() }
+
+        val tunnelBase = when {
+            normalizedTunnel.isNotBlank() -> normalizedTunnel
+            normalizedActive.isNotBlank() && !ServerEndpointNormalizer.isLocalServerUri(normalizedActive) ->
+                normalizedActive
+            else -> normalizedSaved.takeIf { it.isNotBlank() && !ServerEndpointNormalizer.isLocalServerUri(it) }
+        }?.takeIf { it.isNotBlank() }
+
+        return ResolvedShareBaseUrls(
+            localBaseUrl = localBase,
+            tunnelBaseUrl = tunnelBase
+        )
     }
 }
 

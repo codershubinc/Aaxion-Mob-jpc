@@ -51,7 +51,15 @@ import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.core.util.text.TextContentOptimizer
+import com.codershubinc.aaxion_mob.feature.drive.modals.FileShareModal
+import com.codershubinc.aaxion_mob.feature.viewer.ViewerCommonOverflowItems
+import com.codershubinc.aaxion_mob.feature.viewer.ViewerOverflowMenuItem
+import com.codershubinc.aaxion_mob.feature.viewer.copyToViewerClipboard
 import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -95,8 +103,18 @@ fun CodeViewerModal(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var wrapLines by remember { mutableStateOf(false) }
+    var showLineNumbers by remember { mutableStateOf(true) }
+    var fontSizeIdx by remember { mutableIntStateOf(1) }
+    val codeFontSizeSp = when (fontSizeIdx) {
+        0 -> 11.sp
+        2 -> 14.sp
+        else -> 12.sp
+    }
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showShareModal by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     // Fetch and optimize code content asynchronously
     val effectiveServerUri = ServerHandler.resolveForRequest(serverUri)
@@ -194,21 +212,15 @@ fun CodeViewerModal(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Close Button
-                        IconButton(
+                        GlassPillIconButton(
                             onClick = onDismiss,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
+                            icon = Icons.Default.Close,
+                            contentDescription = "Close",
+                            size = 36.dp,
+                            iconSize = 18.dp,
+                            tint = TextPrimary,
+                            accentHighlight = accentColor
+                        )
 
                         Spacer(modifier = Modifier.width(10.dp))
 
@@ -279,108 +291,130 @@ fun CodeViewerModal(
 
                         // Action 0: Toggle HTML Rendered Preview vs Source Code
                         if (isHtml) {
-                            IconButton(
+                            AaxionIconButton(
+                                icon = if (isPreviewMode) Icons.Default.Code else Icons.Default.Visibility,
+                                contentDescription = if (isPreviewMode) "View Source Code" else "Preview Rendered HTML",
                                 onClick = { isPreviewMode = !isPreviewMode },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isPreviewMode) accentColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
-                            ) {
-                                Icon(
-                                    imageVector = if (isPreviewMode) Icons.Default.Code else Icons.Default.Visibility,
-                                    contentDescription = if (isPreviewMode) "View Source Code" else "Preview Rendered HTML",
-                                    tint = if (isPreviewMode) accentColor else TextSecondary,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
+                                variant = if (isPreviewMode) AaxionButtonVariant.TONAL else AaxionButtonVariant.SECONDARY,
+                                size = 34.dp,
+                                iconSize = 17.dp,
+                                accentColor = accentColor,
+                                tintOverride = if (isPreviewMode) accentColor else TextSecondary
+                            )
 
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                         }
 
                         if (!isHtml || !isPreviewMode) {
                             // Action 1: Toggle Search / Find
-                            IconButton(
+                            AaxionIconButton(
+                                icon = Icons.Default.Search,
+                                contentDescription = "Find in code",
                                 onClick = {
                                     showSearchBar = !showSearchBar
                                     if (!showSearchBar) searchQuery = ""
                                 },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (showSearchBar) accentColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = "Find in code",
-                                    tint = if (showSearchBar) accentColor else TextSecondary,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
+                                variant = if (showSearchBar) AaxionButtonVariant.TONAL else AaxionButtonVariant.SECONDARY,
+                                size = 34.dp,
+                                iconSize = 17.dp,
+                                accentColor = accentColor,
+                                tintOverride = if (showSearchBar) accentColor else TextSecondary
+                            )
 
-                            Spacer(modifier = Modifier.width(4.dp))
-
-                            // Action 2: Toggle Line Wrap
-                            IconButton(
-                                onClick = { wrapLines = !wrapLines },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (wrapLines) accentColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.WrapText,
-                                    contentDescription = "Toggle Wrap",
-                                    tint = if (wrapLines) accentColor else TextSecondary,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                         }
 
-                        // Action 3: Copy Code
-                        IconButton(
-                            onClick = {
-                                if (!codeContent.isNullOrEmpty()) {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("Source Code", codeContent))
-                                    AaxionToast.show(context, "Code copied to clipboard")
+                        // Action 2: Share File (QR & Link)
+                        if (effectiveServerUri.isNotBlank()) {
+                            AaxionIconButton(
+                                icon = Icons.Default.QrCode2,
+                                contentDescription = "Share Code File (QR & Link)",
+                                onClick = { showShareModal = true },
+                                variant = AaxionButtonVariant.TONAL,
+                                size = 34.dp,
+                                iconSize = 17.dp,
+                                accentColor = accentColor,
+                                tintOverride = accentColor
+                            )
+
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+
+                        // Action 3: Overflow Options Menu (Wrap, Line Numbers, Font Size, Copy, Download, Open External, Copy Path)
+                        Box {
+                            AaxionIconButton(
+                                icon = Icons.Default.MoreVert,
+                                contentDescription = "Code viewer options",
+                                onClick = { showOverflowMenu = true },
+                                variant = AaxionButtonVariant.SECONDARY,
+                                size = 34.dp,
+                                iconSize = 17.dp,
+                                accentColor = accentColor,
+                                tintOverride = TextPrimary
+                            )
+                            GlassContextMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false },
+                                accentHighlight = accentColor
+                            ) {
+                                if (!isHtml || !isPreviewMode) {
+                                    ViewerOverflowMenuItem(
+                                        text = if (wrapLines) "Disable Word Wrap" else "Enable Word Wrap",
+                                        icon = Icons.AutoMirrored.Filled.WrapText,
+                                        tint = if (wrapLines) accentColor else TextSecondary,
+                                        textColor = if (wrapLines) accentColor else TextPrimary,
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            wrapLines = !wrapLines
+                                        }
+                                    )
+                                    ViewerOverflowMenuItem(
+                                        text = if (showLineNumbers) "Hide Line Numbers" else "Show Line Numbers",
+                                        icon = Icons.Default.FormatListNumbered,
+                                        tint = if (showLineNumbers) accentColor else TextSecondary,
+                                        textColor = if (showLineNumbers) accentColor else TextPrimary,
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            showLineNumbers = !showLineNumbers
+                                        }
+                                    )
+                                    val sizeLabel = when (fontSizeIdx) {
+                                        0 -> "Font Size: Small"
+                                        2 -> "Font Size: Large"
+                                        else -> "Font Size: Normal"
+                                    }
+                                    ViewerOverflowMenuItem(
+                                        text = sizeLabel,
+                                        icon = Icons.Default.TextFields,
+                                        onClick = {
+                                            fontSizeIdx = (fontSizeIdx + 1) % 3
+                                        }
+                                    )
+                                    GlassMenuDivider()
                                 }
-                            },
-                            enabled = codeContent != null,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = "Copy Code",
-                                tint = if (codeContent != null) TextSecondary else TextTertiary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(4.dp))
-
-                        // Action 4: Download File
-                        IconButton(
-                            onClick = {
-                                val downloadUrl = file.buildDownloadUrl(serverUri, token)
-                                DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
-                                AaxionToast.show(context, "Download enqueued")
-                            },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(accentColor.copy(alpha = 0.15f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Download,
-                                contentDescription = "Download File",
-                                tint = accentColor,
-                                modifier = Modifier.size(17.dp)
-                            )
+                                if (!codeContent.isNullOrEmpty()) {
+                                    ViewerOverflowMenuItem(
+                                        text = "Copy Source Code",
+                                        icon = Icons.Default.ContentCopy,
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            copyToViewerClipboard(context, "Source Code", codeContent!!, "Code copied to clipboard")
+                                        }
+                                    )
+                                }
+                                ViewerCommonOverflowItems(
+                                    context = context,
+                                    scope = scope,
+                                    file = file,
+                                    cachedFile = null,
+                                    serverUri = effectiveServerUri,
+                                    token = token,
+                                    accentColor = accentColor,
+                                    canShare = effectiveServerUri.isNotBlank(),
+                                    onDismissMenu = { showOverflowMenu = false },
+                                    onOpenShare = { showShareModal = true }
+                                )
+                            }
                         }
                     }
 
@@ -442,17 +476,16 @@ fun CodeViewerModal(
                                         modifier = Modifier.padding(horizontal = 6.dp)
                                     )
 
-                                    IconButton(
+                                    AaxionIconButton(
+                                        icon = Icons.Default.Close,
+                                        contentDescription = "Clear search",
                                         onClick = { searchQuery = "" },
-                                        modifier = Modifier.size(20.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Clear search",
-                                            tint = TextTertiary,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                    }
+                                        variant = AaxionButtonVariant.GHOST,
+                                        size = 24.dp,
+                                        iconSize = 13.dp,
+                                        accentColor = accentColor,
+                                        tintOverride = TextTertiary
+                                    )
                                 }
                             }
                         }
@@ -507,13 +540,15 @@ fun CodeViewerModal(
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
-                                GlassButton(
+                                AaxionButton(
                                     text = "Download File",
+                                    icon = Icons.Default.Download,
                                     onClick = {
                                         val downloadUrl = file.buildDownloadUrl(serverUri, token)
                                         DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
                                     },
-                                    isPrimary = true,
+                                    variant = AaxionButtonVariant.PRIMARY,
+                                    size = AaxionButtonSize.MD,
                                     accentColor = accentColor
                                 )
                             }
@@ -587,34 +622,35 @@ fun CodeViewerModal(
                                         .padding(vertical = 1.5.dp),
                                     verticalAlignment = Alignment.Top
                                 ) {
-                                    // Fixed-width right-aligned line-number gutter (#4B5563 text, subtle right border)
-                                    Text(
-                                        text = "${index + 1}",
-                                        color = TextMuted,
-                                        fontSize = 11.5.sp,
-                                        fontFamily = JetBrainsMono,
-                                        textAlign = TextAlign.End,
-                                        modifier = Modifier
-                                            .width(gutterWidth)
-                                            .padding(end = 12.dp)
-                                    )
+                                    if (showLineNumbers) {
+                                        Text(
+                                            text = "${index + 1}",
+                                            color = TextMuted,
+                                            fontSize = codeFontSizeSp,
+                                            fontFamily = JetBrainsMono,
+                                            textAlign = TextAlign.End,
+                                            modifier = Modifier
+                                                .width(gutterWidth)
+                                                .padding(end = 12.dp)
+                                        )
 
-                                    // Hairline Gutter Divider
-                                    Box(
-                                        modifier = Modifier
-                                            .width(1.dp)
-                                            .height(18.dp)
-                                            .background(GlassHairline)
-                                    )
+                                        Box(
+                                            modifier = Modifier
+                                                .width(1.dp)
+                                                .height(18.dp)
+                                                .background(GlassHairline)
+                                        )
 
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                    } else {
+                                        Spacer(modifier = Modifier.width(14.dp))
+                                    }
 
-                                    // Highlighted Code Line using JetBrains Mono
                                     Text(
                                         text = highlightedLine,
-                                        fontSize = 12.sp,
+                                        fontSize = codeFontSizeSp,
                                         fontFamily = JetBrainsMono,
-                                        lineHeight = 18.sp,
+                                        lineHeight = (codeFontSizeSp.value * 1.5f).sp,
                                         softWrap = wrapLines,
                                         modifier = Modifier
                                             .weight(1f, fill = wrapLines)
@@ -627,6 +663,15 @@ fun CodeViewerModal(
                 }
             }
             AaxionToastHost()
+        }
+
+        if (showShareModal && effectiveServerUri.isNotBlank()) {
+            FileShareModal(
+                file = file,
+                activeServerUri = effectiveServerUri,
+                token = token,
+                onDismiss = { showShareModal = false }
+            )
         }
     }
 }

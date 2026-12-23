@@ -945,6 +945,8 @@ class VlcPlayerStateManager(
 
     override fun onVideoSizeChanged(width: Int, height: Int) {
         _uiState.update { it.copy(videoWidth = width, videoHeight = height) }
+        com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context)
+            .updateInAppVideoSize(width, height)
     }
 
     override fun onTracksUpdated() {

@@ -51,6 +51,7 @@ fun VideoTopBar(
     onSelectSubtitle: (Int) -> Unit = {},
     onAdjustAudioDelay: (Long) -> Unit = {},
     onAdjustSubtitleDelay: (Long) -> Unit = {},
+    onEnterPip: (() -> Unit)? = null,
     accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
@@ -293,6 +294,18 @@ fun VideoTopBar(
                     tint = if (state.episodes.isNotEmpty()) accentColor else Color.White,
                     accentHighlight = if (state.episodes.isNotEmpty()) accentColor else null
                 )
+
+                // Picture-in-Picture Button
+                if (onEnterPip != null) {
+                    GlassPillIconButton(
+                        onClick = onEnterPip,
+                        icon = Icons.Default.PictureInPictureAlt,
+                        contentDescription = "Picture-in-Picture",
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        tint = Color.White
+                    )
+                }
 
                 // Aspect Ratio Button
                 GlassPillIconButton(

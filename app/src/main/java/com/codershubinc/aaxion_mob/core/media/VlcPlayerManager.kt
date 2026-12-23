@@ -70,6 +70,16 @@ data class InAppVideoRequest(
 )
 
 /**
+ * Picture-in-Picture (PiP) state for the active in-app LibVLC video player.
+ */
+data class InAppPipState(
+    val isPlaying: Boolean = false,
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
+    val isInPipMode: Boolean = false
+)
+
+/**
  * Interface allowing in-app video playback state managers to hook directly
  * into global media session and floating island controls.
  */
@@ -106,6 +116,9 @@ class VlcPlayerManager private constructor(private val context: Context) {
     private val _inAppPlayerRequest = MutableStateFlow<InAppVideoRequest?>(null)
     val inAppPlayerRequest: StateFlow<InAppVideoRequest?> = _inAppPlayerRequest.asStateFlow()
 
+    private val _inAppPipState = MutableStateFlow(InAppPipState())
+    val inAppPipState: StateFlow<InAppPipState> = _inAppPipState.asStateFlow()
+
     private var inAppController: InAppVideoController? = null
 
     fun getInAppController(): InAppVideoController? = inAppController
@@ -120,7 +133,22 @@ class VlcPlayerManager private constructor(private val context: Context) {
         }
     }
 
+    fun updateInAppVideoSize(width: Int, height: Int) {
+        _inAppPipState.update { current ->
+            current.copy(videoWidth = width, videoHeight = height)
+        }
+    }
+
+    fun setInPictureInPictureMode(inPipMode: Boolean) {
+        _inAppPipState.update { current ->
+            current.copy(isInPipMode = inPipMode)
+        }
+    }
+
     fun updateInAppPlaybackState(isPlaying: Boolean, positionMs: Long, durationMs: Long) {
+        _inAppPipState.update { current ->
+            current.copy(isPlaying = isPlaying)
+        }
         _activeVideoSession.update { current ->
             current?.copy(
                 isPlayingInVlc = isPlaying,
@@ -211,6 +239,7 @@ class VlcPlayerManager private constructor(private val context: Context) {
             current?.copy(isPlayingInVlc = false)
         }
         _inAppPlayerRequest.value = null
+        _inAppPipState.value = InAppPipState()
         AaxionMediaSessionManager.getInstance(context).clear()
     }
 
@@ -277,7 +306,7 @@ class VlcPlayerManager private constructor(private val context: Context) {
                 )
                 _activeVideoSession.value = current.copy(
                     meta = updatedMeta,
-                    isPlayingInVlc = false
+                    isPlayingInVlc = if (inAppController != null) current.isPlayingInVlc else false
                 )
             }
         }

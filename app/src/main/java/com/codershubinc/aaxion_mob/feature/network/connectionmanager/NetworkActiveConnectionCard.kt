@@ -10,21 +10,21 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,19 +34,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.server.ServerConnectionStatus
 import com.codershubinc.aaxion_mob.core.server.ServerEndpointNormalizer
 import com.codershubinc.aaxion_mob.core.server.ServerState
 import com.codershubinc.aaxion_mob.feature.drive.fileactions.ActionCardDivider
-import com.codershubinc.aaxion_mob.feature.drive.fileactions.ActionSectionCard
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassCard
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
 import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
-import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCard
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
-import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 import com.codershubinc.aaxion_mob.ui.theme.MonoSmall
 import com.codershubinc.aaxion_mob.ui.theme.Surface2
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
@@ -57,127 +61,133 @@ import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 internal fun ActiveConnectionCard(
     serverState: ServerState,
     normalizedActiveUri: String,
-    manualUriInput: String,
-    onManualUriChange: (String) -> Unit,
     accent: Color,
+    onPingClick: () -> Unit,
     onCopyUri: () -> Unit,
-    onConnectManual: () -> Unit
+    onEditUrlClick: () -> Unit,
+    onReauthenticate: (() -> Unit)?
 ) {
     val isLan = ServerEndpointNormalizer.isLocalServerUri(normalizedActiveUri)
-    val (statusColor, statusText) = when (serverState.status) {
-        ServerConnectionStatus.CHECKING -> AccentAmber to "CHECKING"
+    val routePrefix = if (isLan) "LAN" else "TUNNEL"
+    val (statusColor, statusLabel) = when (serverState.status) {
+        ServerConnectionStatus.CHECKING -> AccentAmber to "$routePrefix • CHECKING"
         ServerConnectionStatus.ONLINE_LOCAL,
-        ServerConnectionStatus.ONLINE_TUNNEL -> AccentEmerald to "ONLINE • ${serverState.latencyMs ?: 1} ms"
-        ServerConnectionStatus.OFFLINE -> AaxionDanger to "OFFLINE"
-    }
-    val resolvedDeviceName = serverState.storedDeviceName.ifBlank {
-        serverState.serverTxtMetadata["device_name"].orEmpty().ifBlank { "-" }
+        ServerConnectionStatus.ONLINE_TUNNEL -> AccentEmerald to "$routePrefix • ONLINE • ${serverState.latencyMs ?: 1} ms"
+        ServerConnectionStatus.OFFLINE -> AaxionDanger to "$routePrefix • OFFLINE"
     }
 
-    ActionSectionCard {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+    val resolvedServerName = serverState.storedDeviceName.ifBlank {
+        serverState.serverTxtMetadata["device_name"].orEmpty().ifBlank {
+            ServerEndpointNormalizer.extractHost(normalizedActiveUri).ifBlank { "Not Connected" }
+        }
+    }
+
+    val hasUsername = serverState.storedUsername.isNotBlank()
+    val hasServerId = serverState.storedDeviceId.isNotBlank()
+    val needsReauth = !hasUsername || !hasServerId
+
+    GlassCard(
+        cornerRadius = CornerRadiusCard,
+        accentHighlight = if (serverState.status == ServerConnectionStatus.ONLINE_LOCAL || serverState.status == ServerConnectionStatus.ONLINE_TUNNEL) AccentEmerald else accent,
+        isHighlighted = true,
+        contentPadding = PaddingValues(NetworkSpacing.CardPadding)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(NetworkSpacing.ItemGap + NetworkSpacing.MicroGap / 2)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "ACTIVE CONNECTION",
-                    color = TextTertiary,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(NetworkSpacing.MicroGap / 2)
                 ) {
-                    NetworkTagBadge(
-                        text = if (isLan) "LAN" else "TUNNEL",
-                        color = if (isLan) AccentEmerald else accent
+                    Text(
+                        text = "ACTIVE CONNECTION",
+                        color = TextTertiary,
+                        fontFamily = ModernSans,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(CornerRadiusSmall))
-                            .background(statusColor.copy(alpha = 0.14f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(statusColor)
-                        )
-                        Text(
-                            text = statusText,
-                            color = statusColor,
-                            fontFamily = JetBrainsMono,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        text = resolvedServerName,
+                        color = TextPrimary,
+                        fontFamily = ModernSans,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+
+                NetworkTagBadge(
+                    text = statusLabel,
+                    color = statusColor,
+                    showDot = true,
+                    onClick = onPingClick
+                )
             }
 
+            val urlBoxShape = RoundedCornerShape(CornerRadiusPill)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(CornerRadiusSmall))
-                    .background(Surface2.copy(alpha = 0.75f))
-                    .border(0.75.dp, GlassHairline, RoundedCornerShape(CornerRadiusSmall))
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                    .clip(urlBoxShape)
+                    .background(Surface2.copy(alpha = 0.78f))
+                    .border(NetworkSpacing.BorderStandard, GlassHairline, urlBoxShape)
+                    .padding(
+                        start = NetworkSpacing.RowPaddingHorizontal,
+                        end = NetworkSpacing.CompactGap,
+                        top = NetworkSpacing.CompactGap,
+                        bottom = NetworkSpacing.CompactGap
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(NetworkSpacing.CompactGap)
             ) {
                 Text(
                     text = normalizedActiveUri.ifBlank { "No active server configured" },
                     color = TextPrimary,
                     style = MonoSmall,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = TextOverflow.MiddleEllipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (normalizedActiveUri.isNotBlank()) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.Default.ContentCopy,
+                    AaxionIconButton(
+                        icon = Icons.Default.ContentCopy,
                         contentDescription = "Copy active server URL",
-                        tint = TextSecondary,
-                        modifier = Modifier
-                            .size(15.dp)
-                            .clickable(onClick = onCopyUri)
+                        onClick = onCopyUri,
+                        variant = AaxionButtonVariant.GHOST,
+                        size = NetworkSpacing.CompactActionSize,
+                        iconSize = NetworkSpacing.CompactIconSize,
+                        accentColor = accent,
+                        tintOverride = TextSecondary
                     )
                 }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MetadataPillColumn(
-                    label = "USER",
-                    value = serverState.storedUsername.ifBlank { "-" },
-                    modifier = Modifier.weight(1f)
-                )
-                MetadataPillColumn(
-                    label = "SERVER DEVICE",
-                    value = resolvedDeviceName,
-                    modifier = Modifier.weight(1f)
+                AaxionButton(
+                    text = "Edit URL",
+                    icon = Icons.Default.Edit,
+                    onClick = onEditUrlClick,
+                    variant = AaxionButtonVariant.SECONDARY,
+                    size = AaxionButtonSize.SM,
+                    accentColor = accent
                 )
             }
 
             AnimatedVisibility(
                 visible = serverState.status == ServerConnectionStatus.OFFLINE && !serverState.lastPingError.isNullOrBlank(),
                 enter = expandVertically(
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
                 ) + fadeIn(tween(180)),
                 exit = shrinkVertically(
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
                 ) + fadeOut(tween(140))
             ) {
                 Text(
@@ -189,35 +199,51 @@ internal fun ActiveConnectionCard(
                 )
             }
 
-            ActionCardDivider(startIndent = 0.dp)
-
-            Text(
-                text = "SWITCH SERVER URL",
-                color = TextTertiary,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp
-            )
+            ActionCardDivider(startIndent = NetworkSpacing.MicroGap)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                NetworkTextInput(
-                    value = manualUriInput,
-                    onValueChange = onManualUriChange,
-                    placeholder = "http://192.168.1.150:8080",
-                    accent = accent,
-                    modifier = Modifier.weight(1f)
-                )
-                NetworkTonalButton(
-                    text = if (serverState.isSwitchingServer) "Verifying..." else "Connect",
-                    icon = Icons.Default.SwapHoriz,
-                    accent = accent,
-                    isPrimary = true,
-                    onClick = onConnectManual
-                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(NetworkSpacing.CompactGap)
+                ) {
+                    Icon(
+                        imageVector = if (needsReauth) Icons.Default.WarningAmber else Icons.Default.Person,
+                        contentDescription = null,
+                        tint = if (needsReauth) AccentAmber else AccentEmerald,
+                        modifier = Modifier.size(NetworkSpacing.CompactIconSize)
+                    )
+                    Text(
+                        text = if (hasUsername) serverState.storedUsername else "Session unverified",
+                        color = if (hasUsername) TextPrimary else TextSecondary,
+                        fontFamily = ModernSans,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = null,
+                        tint = if (hasServerId) AccentEmerald else TextTertiary,
+                        modifier = Modifier.size(NetworkSpacing.CompactIconSize - NetworkSpacing.MicroGap / 2)
+                    )
+                }
+
+                if (needsReauth && onReauthenticate != null) {
+                    AaxionButton(
+                        text = if (hasUsername) "Re-auth" else "Sign In",
+                        icon = Icons.AutoMirrored.Filled.Login,
+                        onClick = onReauthenticate,
+                        variant = AaxionButtonVariant.TONAL,
+                        size = AaxionButtonSize.SM,
+                        accentColor = AccentAmber
+                    )
+                }
             }
         }
     }

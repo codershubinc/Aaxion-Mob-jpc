@@ -3,13 +3,9 @@ package com.codershubinc.aaxion_mob.feature.network.connectionmanager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,19 +15,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.NetworkPing
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +35,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -57,10 +48,12 @@ import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.AmoledGlassBackground
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
-import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
-import com.codershubinc.aaxion_mob.ui.theme.Surface2
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
 import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
 import kotlinx.coroutines.coroutineScope
@@ -98,8 +91,8 @@ fun ConnectionManagerScreen(
             .distinct()
     }
 
-    var manualUriInput by remember(normalizedActiveUri) { mutableStateOf(normalizedActiveUri) }
-    var tunnelUriInput by remember(savedTunnelUri) { mutableStateOf(savedTunnelUri) }
+    var showEditUrlDialog by remember { mutableStateOf(false) }
+    var showTunnelDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         coroutineScope {
@@ -119,10 +112,11 @@ fun ConnectionManagerScreen(
         AaxionToast.show("Copied $text")
     }
 
-    val onSwitchEndpoint: (String) -> Unit = { targetUri ->
+    val onSwitchEndpoint: (String, Boolean) -> Unit = { targetUri, closeUrlDialogOnSuccess ->
         scope.launch {
             val result = serverHandler.switchServerManually(targetUri)
             if (result.isReachable && result.authVerified) {
+                if (closeUrlDialogOnSuccess) showEditUrlDialog = false
                 AaxionToast.success("Connected to ${result.uri} (${result.latencyMs ?: 1}ms)")
             } else if (result.isReachable) {
                 AaxionToast.error("Auth verification failed on ${result.uri}")
@@ -144,10 +138,31 @@ fun ConnectionManagerScreen(
     }
 
     val onClearTunnel: () -> Unit = {
-        tunnelUriInput = ""
         scope.launch {
             serverHandler.setTunnelUri("")
             AaxionToast.show("Cleared fallback tunnel URI")
+        }
+    }
+
+    val onRefreshAll: () -> Unit = {
+        onRefresh()
+        scope.launch {
+            coroutineScope {
+                launch { serverHandler.pingActiveServer() }
+                launch { serverHandler.checkAllEndpoints() }
+            }
+        }
+    }
+
+    val onScanAndFailover: () -> Unit = {
+        onRefresh()
+        scope.launch {
+            val switched = serverHandler.scanAndFailover()
+            if (switched != null) {
+                AaxionToast.success("Active route: $switched")
+            } else {
+                AaxionToast.error("No reachable server endpoint found")
+            }
         }
     }
 
@@ -157,37 +172,27 @@ fun ConnectionManagerScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(
+                    horizontal = NetworkSpacing.ScreenHorizontal,
+                    vertical = NetworkSpacing.ScreenVertical
+                )
         ) {
             val isWideTablet = maxWidth >= 720.dp
 
             Column(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(NetworkSpacing.SectionGap)
             ) {
                 NetworkManagerHeader(
-                    isWideTablet = isWideTablet,
-                    isPinging = serverState.isPinging,
-                    isCheckingEndpoints = serverState.isCheckingEndpoints,
+                    isRefreshing = serverState.isPinging || serverState.isCheckingEndpoints,
                     isScanningLan = serverState.isScanningLan,
                     accent = accent,
                     onBackClick = {
                         focusManager.clearFocus(force = true)
                         onBackClick()
                     },
-                    onPing = { scope.launch { serverHandler.pingActiveServer() } },
-                    onCheckAllIps = { scope.launch { serverHandler.checkAllEndpoints() } },
-                    onScanAndFailover = {
-                        onRefresh()
-                        scope.launch {
-                            val switched = serverHandler.scanAndFailover()
-                            if (switched != null) {
-                                AaxionToast.success("Active route: $switched")
-                            } else {
-                                AaxionToast.error("No reachable server endpoint found")
-                            }
-                        }
-                    }
+                    onRefresh = onRefreshAll,
+                    onScanAndFailover = onScanAndFailover
                 )
 
                 if (isWideTablet) {
@@ -195,7 +200,7 @@ fun ConnectionManagerScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(NetworkSpacing.SectionGap)
                     ) {
                         Column(
                             modifier = Modifier
@@ -203,35 +208,23 @@ fun ConnectionManagerScreen(
                                 .fillMaxHeight()
                                 .imePadding()
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                            verticalArrangement = Arrangement.spacedBy(NetworkSpacing.SectionGap)
                         ) {
                             ActiveConnectionCard(
                                 serverState = serverState,
                                 normalizedActiveUri = normalizedActiveUri,
-                                manualUriInput = manualUriInput,
-                                onManualUriChange = { manualUriInput = it },
                                 accent = accent,
+                                onPingClick = { scope.launch { serverHandler.pingActiveServer() } },
                                 onCopyUri = { copyToClipboard("Aaxion Server URL", normalizedActiveUri) },
-                                onConnectManual = {
-                                    if (!serverState.isSwitchingServer && manualUriInput.isNotBlank()) {
-                                        onSwitchEndpoint(manualUriInput)
-                                    }
-                                }
+                                onEditUrlClick = { showEditUrlDialog = true },
+                                onReauthenticate = onReauthenticate
                             )
-                            FallbackTunnelCard(
-                                savedTunnelUri = savedTunnelUri,
-                                tunnelUriInput = tunnelUriInput,
-                                onTunnelUriChange = { tunnelUriInput = it },
+                            ServerInfoCard(
+                                serverState = serverState,
                                 normalizedActiveUri = normalizedActiveUri,
-                                checkedEndpoints = serverState.checkedEndpoints,
-                                isSwitchingServer = serverState.isSwitchingServer,
                                 accent = accent,
-                                onSaveTunnel = onSaveTunnel,
-                                onUseTunnel = {
-                                    manualUriInput = savedTunnelUri
-                                    onSwitchEndpoint(savedTunnelUri)
-                                },
-                                onClearTunnel = onClearTunnel
+                                onCopyServerId = { id -> copyToClipboard("Aaxion Server ID", id) },
+                                onReauthenticate = onReauthenticate
                             )
                         }
 
@@ -241,32 +234,35 @@ fun ConnectionManagerScreen(
                                 .fillMaxHeight()
                                 .imePadding()
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                            verticalArrangement = Arrangement.spacedBy(NetworkSpacing.SectionGap)
                         ) {
                             DiscoveredCheckedIpsCard(
                                 checkedEndpoints = serverState.checkedEndpoints,
                                 uncheckedDiscoveredUris = uncheckedDiscoveredUris,
                                 discoveredRoutes = serverState.discoveredRoutes,
                                 normalizedActiveUri = normalizedActiveUri,
-                                serverTxtMetadata = serverState.serverTxtMetadata,
-                                storedDeviceName = serverState.storedDeviceName,
+                                savedTunnelUri = savedTunnelUri,
                                 isCheckingEndpoints = serverState.isCheckingEndpoints,
                                 isScanningLan = serverState.isScanningLan,
                                 isSwitchingServer = serverState.isSwitchingServer,
                                 accent = accent,
                                 onUseEndpoint = { uri ->
                                     if (!serverState.isSwitchingServer) {
-                                        manualUriInput = uri
-                                        onSwitchEndpoint(uri)
+                                        onSwitchEndpoint(uri, false)
+                                    }
+                                },
+                                onConfigureTunnelClick = { showTunnelDialog = true }
+                            )
+                            QuickNetworkToolsRow(
+                                isPinging = serverState.isPinging,
+                                isCheckingEndpoints = serverState.isCheckingEndpoints,
+                                accent = accent,
+                                onPing = { scope.launch { serverHandler.pingActiveServer() } },
+                                onCheckAllIps = {
+                                    if (!serverState.isCheckingEndpoints) {
+                                        scope.launch { serverHandler.checkAllEndpoints() }
                                     }
                                 }
-                            )
-                            ServerInfoCard(
-                                serverState = serverState,
-                                normalizedActiveUri = normalizedActiveUri,
-                                accent = accent,
-                                onCopyServerId = { id -> copyToClipboard("Aaxion Server ID", id) },
-                                onReauthenticate = onReauthenticate
                             )
                         }
                     }
@@ -277,51 +273,42 @@ fun ConnectionManagerScreen(
                             .fillMaxWidth()
                             .imePadding()
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(NetworkSpacing.SectionGap)
                     ) {
                         ActiveConnectionCard(
                             serverState = serverState,
                             normalizedActiveUri = normalizedActiveUri,
-                            manualUriInput = manualUriInput,
-                            onManualUriChange = { manualUriInput = it },
                             accent = accent,
+                            onPingClick = { scope.launch { serverHandler.pingActiveServer() } },
                             onCopyUri = { copyToClipboard("Aaxion Server URL", normalizedActiveUri) },
-                            onConnectManual = {
-                                if (!serverState.isSwitchingServer && manualUriInput.isNotBlank()) {
-                                    onSwitchEndpoint(manualUriInput)
-                                }
-                            }
-                        )
-                        FallbackTunnelCard(
-                            savedTunnelUri = savedTunnelUri,
-                            tunnelUriInput = tunnelUriInput,
-                            onTunnelUriChange = { tunnelUriInput = it },
-                            normalizedActiveUri = normalizedActiveUri,
-                            checkedEndpoints = serverState.checkedEndpoints,
-                            isSwitchingServer = serverState.isSwitchingServer,
-                            accent = accent,
-                            onSaveTunnel = onSaveTunnel,
-                            onUseTunnel = {
-                                manualUriInput = savedTunnelUri
-                                onSwitchEndpoint(savedTunnelUri)
-                            },
-                            onClearTunnel = onClearTunnel
+                            onEditUrlClick = { showEditUrlDialog = true },
+                            onReauthenticate = onReauthenticate
                         )
                         DiscoveredCheckedIpsCard(
                             checkedEndpoints = serverState.checkedEndpoints,
                             uncheckedDiscoveredUris = uncheckedDiscoveredUris,
                             discoveredRoutes = serverState.discoveredRoutes,
                             normalizedActiveUri = normalizedActiveUri,
-                            serverTxtMetadata = serverState.serverTxtMetadata,
-                            storedDeviceName = serverState.storedDeviceName,
+                            savedTunnelUri = savedTunnelUri,
                             isCheckingEndpoints = serverState.isCheckingEndpoints,
                             isScanningLan = serverState.isScanningLan,
                             isSwitchingServer = serverState.isSwitchingServer,
                             accent = accent,
                             onUseEndpoint = { uri ->
                                 if (!serverState.isSwitchingServer) {
-                                    manualUriInput = uri
-                                    onSwitchEndpoint(uri)
+                                    onSwitchEndpoint(uri, false)
+                                }
+                            },
+                            onConfigureTunnelClick = { showTunnelDialog = true }
+                        )
+                        QuickNetworkToolsRow(
+                            isPinging = serverState.isPinging,
+                            isCheckingEndpoints = serverState.isCheckingEndpoints,
+                            accent = accent,
+                            onPing = { scope.launch { serverHandler.pingActiveServer() } },
+                            onCheckAllIps = {
+                                if (!serverState.isCheckingEndpoints) {
+                                    scope.launch { serverHandler.checkAllEndpoints() }
                                 }
                             }
                         )
@@ -329,133 +316,143 @@ fun ConnectionManagerScreen(
                             serverState = serverState,
                             normalizedActiveUri = normalizedActiveUri,
                             accent = accent,
-                            onCopyServerId = { id -> copyToClipboard("Aaxion Server ID", id) }
+                            onCopyServerId = { id -> copyToClipboard("Aaxion Server ID", id) },
+                            onReauthenticate = onReauthenticate
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(NetworkSpacing.ScreenVertical))
                     }
                 }
             }
         }
     }
-}
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun NetworkManagerHeader(
-    isWideTablet: Boolean,
-    isPinging: Boolean,
-    isCheckingEndpoints: Boolean,
-    isScanningLan: Boolean,
-    accent: Color,
-    onBackClick: () -> Unit,
-    onPing: () -> Unit,
-    onCheckAllIps: () -> Unit,
-    onScanAndFailover: () -> Unit
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                GlassPillIconButton(
-                    onClick = onBackClick,
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    size = 38.dp,
-                    iconSize = 18.dp,
-                    tint = TextPrimary,
-                    accentHighlight = accent
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Network Manager",
-                        color = TextPrimary,
-                        fontSize = 20.sp,
-                        fontFamily = ModernSans,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Manage active connection, fallback tunnel, and LAN endpoints",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+    if (showEditUrlDialog) {
+        ManualServerUrlDialog(
+            initialUri = normalizedActiveUri,
+            isSwitchingServer = serverState.isSwitchingServer,
+            accent = accent,
+            onDismiss = { showEditUrlDialog = false },
+            onConnect = { uri -> onSwitchEndpoint(uri, true) }
+        )
+    }
 
-            if (isWideTablet) {
-                Spacer(modifier = Modifier.width(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HeaderActionButtons(
-                        isPinging = isPinging,
-                        isCheckingEndpoints = isCheckingEndpoints,
-                        isScanningLan = isScanningLan,
-                        accent = accent,
-                        onPing = onPing,
-                        onCheckAllIps = onCheckAllIps,
-                        onScanAndFailover = onScanAndFailover
-                    )
-                }
-            }
-        }
-
-        if (!isWideTablet) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                HeaderActionButtons(
-                    isPinging = isPinging,
-                    isCheckingEndpoints = isCheckingEndpoints,
-                    isScanningLan = isScanningLan,
-                    accent = accent,
-                    onPing = onPing,
-                    onCheckAllIps = onCheckAllIps,
-                    onScanAndFailover = onScanAndFailover
-                )
-            }
-        }
+    if (showTunnelDialog) {
+        FallbackTunnelEditDialog(
+            savedTunnelUri = savedTunnelUri,
+            normalizedActiveUri = normalizedActiveUri,
+            isSwitchingServer = serverState.isSwitchingServer,
+            accent = accent,
+            onDismiss = { showTunnelDialog = false },
+            onSaveTunnel = onSaveTunnel,
+            onUseTunnel = { uri -> onSwitchEndpoint(uri, false) },
+            onClearTunnel = onClearTunnel
+        )
     }
 }
 
 @Composable
-private fun HeaderActionButtons(
-    isPinging: Boolean,
-    isCheckingEndpoints: Boolean,
+private fun NetworkManagerHeader(
+    isRefreshing: Boolean,
     isScanningLan: Boolean,
     accent: Color,
-    onPing: () -> Unit,
-    onCheckAllIps: () -> Unit,
+    onBackClick: () -> Unit,
+    onRefresh: () -> Unit,
     onScanAndFailover: () -> Unit
 ) {
-    NetworkTonalButton(
-        text = if (isPinging) "Pinging..." else "Ping",
-        icon = Icons.Default.Refresh,
-        accent = accent,
-        onClick = onPing
-    )
-    NetworkTonalButton(
-        text = if (isCheckingEndpoints) "Checking..." else "Check All IPs",
-        icon = Icons.Default.SwapHoriz,
-        accent = accent,
-        onClick = { if (!isCheckingEndpoints) onCheckAllIps() }
-    )
-    NetworkTonalButton(
-        text = if (isScanningLan) "Scanning..." else "Scan & Failover",
-        icon = Icons.Default.Radar,
-        accent = accent,
-        isPrimary = true,
-        onClick = { if (!isScanningLan) onScanAndFailover() }
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NetworkSpacing.ItemGap)
+    ) {
+        GlassPillIconButton(
+            onClick = onBackClick,
+            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "Back",
+            size = NetworkSpacing.TopBarButtonSize,
+            iconSize = NetworkSpacing.TopBarIconSize,
+            tint = TextPrimary,
+            accentHighlight = accent
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(NetworkSpacing.MicroGap / 2)
+        ) {
+            Text(
+                text = "Network Manager",
+                color = TextPrimary,
+                fontSize = 19.sp,
+                fontFamily = ModernSans,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "Active route, LAN endpoints & tunnel",
+                color = TextSecondary,
+                fontFamily = ModernSans,
+                fontSize = 11.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        AaxionIconButton(
+            icon = Icons.Default.Refresh,
+            contentDescription = "Refresh routes and ping active server",
+            onClick = onRefresh,
+            variant = AaxionButtonVariant.SECONDARY,
+            size = NetworkSpacing.TopBarButtonSize,
+            iconSize = NetworkSpacing.TopBarIconSize,
+            isLoading = isRefreshing,
+            enabled = !isRefreshing,
+            accentColor = accent,
+            tintOverride = TextPrimary
+        )
+        AaxionButton(
+            text = if (isScanningLan) "Scanning" else "Scan & Failover",
+            icon = Icons.Default.Radar,
+            onClick = onScanAndFailover,
+            variant = AaxionButtonVariant.PRIMARY,
+            size = AaxionButtonSize.SM,
+            isLoading = isScanningLan,
+            enabled = !isScanningLan,
+            accentColor = accent
+        )
+    }
+}
+
+@Composable
+private fun QuickNetworkToolsRow(
+    isPinging: Boolean,
+    isCheckingEndpoints: Boolean,
+    accent: Color,
+    onPing: () -> Unit,
+    onCheckAllIps: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(NetworkSpacing.ItemGap)
+    ) {
+        AaxionButton(
+            text = if (isPinging) "Pinging..." else "Ping Test",
+            icon = Icons.Default.NetworkPing,
+            onClick = onPing,
+            variant = AaxionButtonVariant.SECONDARY,
+            size = AaxionButtonSize.SM,
+            isLoading = isPinging,
+            enabled = !isPinging,
+            accentColor = accent,
+            modifier = Modifier.weight(1f)
+        )
+        AaxionButton(
+            text = if (isCheckingEndpoints) "Checking..." else "Check All IPs",
+            icon = Icons.Default.SwapHoriz,
+            onClick = onCheckAllIps,
+            variant = AaxionButtonVariant.SECONDARY,
+            size = AaxionButtonSize.SM,
+            isLoading = isCheckingEndpoints,
+            enabled = !isCheckingEndpoints,
+            accentColor = accent,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }

@@ -3,7 +3,7 @@ package com.codershubinc.aaxion_mob.feature.drive.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,7 +32,7 @@ fun SearchBar(
 ) {
     val accentColor = LocalAccentColor.current
     val focusManager = LocalFocusManager.current
-    val shape = RoundedCornerShape(50)
+    val shape = CircleShape
 
     Row(
         modifier = modifier

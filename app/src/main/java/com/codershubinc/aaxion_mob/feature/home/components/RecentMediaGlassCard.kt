@@ -390,12 +390,12 @@ fun RecentMediaGlassCard(
 
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
+                                    .clip(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.65f))
                                     .border(
                                         0.5.dp,
                                         if (isActiveSession) mediaTint.copy(alpha = pulseAlpha) else Color.White.copy(alpha = 0.15f),
-                                        RoundedCornerShape(50)
+                                        CircleShape
                                     )
                                     .padding(horizontal = 5.dp, vertical = 1.5.dp)
                             ) {
@@ -423,9 +423,9 @@ fun RecentMediaGlassCard(
                             if (resText != null) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(CircleShape)
                                         .background(Color.Black.copy(alpha = 0.6f))
-                                        .border(0.5.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(50))
+                                        .border(0.5.dp, Color.White.copy(alpha = 0.15f), CircleShape)
                                         .padding(horizontal = 5.dp, vertical = 1.5.dp)
                                 ) {
                                     Text(
@@ -440,9 +440,9 @@ fun RecentMediaGlassCard(
                             if (omdbItem?.hasRating == true) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(CircleShape)
                                         .background(Color.Black.copy(alpha = 0.65f))
-                                        .border(0.5.dp, AaxionWarning.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                        .border(0.5.dp, AaxionWarning.copy(alpha = 0.4f), CircleShape)
                                         .padding(horizontal = 5.dp, vertical = 1.5.dp)
                                 ) {
                                     Text(

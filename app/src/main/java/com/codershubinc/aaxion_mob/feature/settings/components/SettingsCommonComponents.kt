@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -38,6 +39,37 @@ import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
 import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
 import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 
+/**
+ * Shared spacing and sizing tokens scoped to the Settings feature module.
+ */
+internal object SettingsSpacing {
+    val ScreenHorizontal = 16.dp
+    val ScreenVertical = 8.dp
+    val SectionGap = 14.dp
+    val RowHorizontal = 14.dp
+    val RowVertical = 12.dp
+    val RowCompactVertical = 10.dp
+    val HeaderTopGap = 4.dp
+    val HeaderBottomGap = 2.dp
+    val ItemGap = 12.dp
+    val CompactGap = 8.dp
+    val MicroGap = 4.dp
+    val BadgeSize = 34.dp
+    val BadgeIconSize = 18.dp
+    val SwatchSize = 34.dp
+    val SmallActionSize = 30.dp
+    val SmallActionIconSize = 15.dp
+    val ChevronSize = 18.dp
+    val HeaderButtonSize = 36.dp
+    val HeaderIconSize = 18.dp
+    val StatusDotSize = 6.dp
+    val DividerIndent = 60.dp
+    val DividerEdgeIndent = 14.dp
+    val SwatchBorderThin = 0.75.dp
+    val SwatchBorderSelected = 2.dp
+    val BottomSpacer = 80.dp
+}
+
 internal fun copyTextToClipboard(context: Context, label: String, value: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
@@ -48,12 +80,50 @@ internal fun SettingsSectionHeader(text: String) {
     Text(
         text = text,
         color = TextTertiary,
-        fontSize = 12.sp,
+        fontSize = 11.5.sp,
         fontFamily = JetBrainsMono,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)
+        letterSpacing = 0.9.sp,
+        modifier = Modifier.padding(
+            start = SettingsSpacing.MicroGap,
+            top = SettingsSpacing.HeaderTopGap,
+            bottom = SettingsSpacing.HeaderBottomGap
+        )
     )
+}
+
+@Composable
+internal fun SettingsStatusPill(
+    text: String,
+    color: Color,
+    showDot: Boolean = false
+) {
+    val shape = RoundedCornerShape(CornerRadiusSmall)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SettingsSpacing.MicroGap + 1.dp),
+        modifier = Modifier
+            .clip(shape)
+            .background(color.copy(alpha = 0.14f))
+            .padding(horizontal = SettingsSpacing.CompactGap, vertical = SettingsSpacing.MicroGap)
+    ) {
+        if (showDot) {
+            Box(
+                modifier = Modifier
+                    .size(SettingsSpacing.StatusDotSize)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+        }
+        Text(
+            text = text,
+            color = color,
+            fontSize = 9.5.sp,
+            fontFamily = JetBrainsMono,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
 }
 
 @Composable
@@ -64,7 +134,7 @@ internal fun SettingsIconBadge(
 ) {
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(SettingsSpacing.BadgeSize)
             .clip(RoundedCornerShape(CornerRadiusSmall))
             .background(backgroundColor),
         contentAlignment = Alignment.Center
@@ -73,7 +143,7 @@ internal fun SettingsIconBadge(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(SettingsSpacing.BadgeIconSize)
         )
     }
 }
@@ -97,7 +167,10 @@ internal fun SettingsInfoActionRow(
     }
 
     Row(
-        modifier = rowModifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = rowModifier.padding(
+            horizontal = SettingsSpacing.RowHorizontal,
+            vertical = SettingsSpacing.RowVertical
+        ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -106,14 +179,16 @@ internal fun SettingsInfoActionRow(
             modifier = Modifier.weight(1f)
         ) {
             SettingsIconBadge(icon = icon, tint = iconTint, backgroundColor = iconBackground)
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Spacer(modifier = Modifier.width(SettingsSpacing.ItemGap))
+            Column(verticalArrangement = Arrangement.spacedBy(SettingsSpacing.MicroGap / 2)) {
                 Text(
                     text = title,
                     color = TextPrimary,
                     fontSize = 13.sp,
                     fontFamily = ModernSans,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
@@ -121,12 +196,12 @@ internal fun SettingsInfoActionRow(
                     fontSize = 11.sp,
                     fontFamily = subtitleFont,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.MiddleEllipsis
                 )
             }
         }
         if (trailing != null) {
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(SettingsSpacing.CompactGap))
             trailing()
         }
     }
@@ -145,7 +220,10 @@ internal fun SettingsSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(
+                horizontal = SettingsSpacing.RowHorizontal,
+                vertical = SettingsSpacing.RowCompactVertical
+            ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -155,11 +233,11 @@ internal fun SettingsSwitchRow(
         ) {
             if (leadingIcon != null) {
                 SettingsIconBadge(icon = leadingIcon, tint = iconTint)
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(SettingsSpacing.ItemGap))
             }
             Column(
-                modifier = Modifier.padding(end = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                modifier = Modifier.padding(end = SettingsSpacing.CompactGap),
+                verticalArrangement = Arrangement.spacedBy(SettingsSpacing.MicroGap / 2)
             ) {
                 Text(
                     text = title,

@@ -76,7 +76,7 @@ fun MobileUploadStatus(
         label = "pulseAlphaMobile"
     )
 
-    val capsuleShape = RoundedCornerShape(50)
+    val capsuleShape = CircleShape
 
     // Floating Capsule Pill
     AnimatedVisibility(

@@ -93,7 +93,7 @@ fun UpNextOverlay(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(CircleShape)
                     .background(accentColor)
                     .clickable(onClick = onPlayNow)
                     .padding(horizontal = 10.dp, vertical = 6.dp)

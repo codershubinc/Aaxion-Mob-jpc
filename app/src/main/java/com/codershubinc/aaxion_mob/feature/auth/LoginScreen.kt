@@ -1,13 +1,37 @@
 package com.codershubinc.aaxion_mob.feature.auth
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,12 +43,21 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -40,12 +73,54 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.core.data.Auth
+import com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager
 import com.codershubinc.aaxion_mob.core.server.ServerEndpointNormalizer
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
-import com.codershubinc.aaxion_mob.ui.designsystem.AaxionCard
-import com.codershubinc.aaxion_mob.ui.designsystem.*
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.ui.designsystem.AaxionDynamicBrandWordmark
+import com.codershubinc.aaxion_mob.ui.designsystem.AmoledGlassBackground
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassCard
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
+import com.codershubinc.aaxion_mob.ui.theme.AaxionBorder
+import com.codershubinc.aaxion_mob.ui.theme.AaxionDanger
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCard
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCardCompact
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
+import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
+import com.codershubinc.aaxion_mob.ui.theme.GlassSurfaceLow
+import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
+import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.TextMuted
+import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
+import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
+import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 import kotlinx.coroutines.launch
+
+private object LoginSpacing {
+    val ScreenHorizontalPhone = 20.dp
+    val ScreenHorizontalTablet = 64.dp
+    val ScreenVertical = 20.dp
+    val CardMaxWidth = 440.dp
+    val CardPadding = 18.dp
+    val BrandBoxSize = 64.dp
+    val BrandIconSize = 48.dp
+    val BrandGap = 16.dp
+    val SectionGap = 24.dp
+    val FieldGap = 14.dp
+    val LabelGap = 6.dp
+    val ChipGap = 8.dp
+    val ChipHorizontal = 10.dp
+    val ChipVertical = 5.dp
+    val ErrorPadding = 12.dp
+    val IconSize = 18.dp
+    val VisibilitySize = 34.dp
+    val BorderThin = 0.8.dp
+    val BorderEmphasis = 1.dp
+}
 
 @Composable
 fun LoginScreen(
@@ -112,7 +187,7 @@ fun LoginScreen(
             isLoading = false
             if (result.success) {
                 serverHandler.onLoginSucceeded(normalizedTarget)
-                com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager.getInstance(context)
+                StatsSyncManager.getInstance(context)
                     .scheduleStartupOrLoginSync(forceProbe = true)
                 onLoginSuccess()
             } else {
@@ -121,30 +196,32 @@ fun LoginScreen(
         }
     }
 
+    val quickDiscovered = remember(serverState.discoveredLanUris, serverState.tunnelUri) {
+        (serverState.discoveredLanUris + listOfNotNull(serverState.tunnelUri.ifBlank { null })).distinct()
+    }
+
     AmoledGlassBackground(accentColor = accentColor) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (isTablet) 64.dp else 24.dp, vertical = 20.dp),
+                .padding(
+                    horizontal = if (isTablet) LoginSpacing.ScreenHorizontalTablet else LoginSpacing.ScreenHorizontalPhone,
+                    vertical = LoginSpacing.ScreenVertical
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // App Brand Badge
+            val brandShape = RoundedCornerShape(CornerRadiusCard)
             Box(
                 modifier = Modifier
-                    .size(68.dp)
-                    .clip(RoundedCornerShape(CornerRadiusCard))
+                    .size(LoginSpacing.BrandBoxSize)
+                    .clip(brandShape)
                     .background(GlassSurfaceLow)
-                    .border(
-                        1.dp,
-                        GlassBrushes.specularBorder(accentColor),
-                        RoundedCornerShape(CornerRadiusCard)
-                    ),
+                    .border(LoginSpacing.BorderEmphasis, GlassBrushes.specularBorder(accentColor), brandShape),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -152,52 +229,37 @@ fun LoginScreen(
                     contentDescription = "Aaxion",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(LoginSpacing.BrandIconSize)
                         .clip(RoundedCornerShape(CornerRadiusCardCompact))
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(LoginSpacing.BrandGap))
 
-            Text(
-                text = "AAXION",
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 3.sp,
-                color = TextPrimary
+            AaxionDynamicBrandWordmark(
+                suffix = "cloud",
+                suffixColor = accentColor,
+                primaryFontSize = 24.sp,
+                suffixFontSize = 21.sp
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "DRIVE",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp,
-                    color = accentColor
-                )
-                Text(
-                    text = "  /  ",
-                    fontSize = 12.sp,
-                    color = TextTertiary
-                )
-                Text(
-                    text = "STREAMER",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp,
-                    color = StreamerOrange
-                )
-            }
+            Spacer(modifier = Modifier.height(LoginSpacing.LabelGap))
 
-            Spacer(modifier = Modifier.height(36.dp))
+            Text(
+                text = "Sign in to connect to your server",
+                color = TextTertiary,
+                fontFamily = ModernSans,
+                fontSize = 12.sp
+            )
 
-            // Main Login Card
-            AaxionCard(
-                modifier = Modifier.widthIn(max = 440.dp),
-                backgroundColor = AaxionSurface,
-                borderColor = AaxionBorder
+            Spacer(modifier = Modifier.height(LoginSpacing.SectionGap))
+
+            GlassCard(
+                modifier = Modifier.widthIn(max = LoginSpacing.CardMaxWidth),
+                cornerRadius = CornerRadiusCard,
+                accentHighlight = accentColor,
+                contentPadding = PaddingValues(LoginSpacing.CardPadding)
             ) {
-                // Server Info Header (online indicator removed)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -206,19 +268,20 @@ fun LoginScreen(
                         imageVector = Icons.Default.Dns,
                         contentDescription = null,
                         tint = accentColor,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(LoginSpacing.IconSize)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(LoginSpacing.ChipGap))
                     Text(
                         text = "SERVER ADDRESS",
+                        fontFamily = ModernSans,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
+                        letterSpacing = 0.9.sp,
                         color = TextTertiary
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(LoginSpacing.LabelGap))
 
                 OutlinedTextField(
                     value = customServerUri,
@@ -229,34 +292,44 @@ fun LoginScreen(
                         focusedBorderColor = accentColor,
                         unfocusedBorderColor = AaxionBorder,
                         focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextSecondary
+                        unfocusedTextColor = TextSecondary,
+                        cursorColor = accentColor
                     ),
                     shape = RoundedCornerShape(CornerRadiusPill),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                val quickDiscovered = remember(serverState.discoveredLanUris, serverState.tunnelUri) {
-                    (serverState.discoveredLanUris + listOfNotNull(serverState.tunnelUri.ifBlank { null })).distinct()
-                }
-                if (quickDiscovered.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                AnimatedVisibility(
+                    visible = quickDiscovered.isNotEmpty(),
+                    enter = expandVertically(
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                    ) + fadeIn(tween(180)),
+                    exit = shrinkVertically(
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                    ) + fadeOut(tween(140))
+                ) {
                     LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        horizontalArrangement = Arrangement.spacedBy(LoginSpacing.ChipGap),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = LoginSpacing.ChipGap)
                     ) {
                         items(quickDiscovered) { discoveredUri ->
                             val isSelected = customServerUri.trimEnd('/') == discoveredUri.trimEnd('/')
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
+                                    .clip(CircleShape)
                                     .background(if (isSelected) accentColor.copy(alpha = 0.18f) else GlassSurfaceLow)
                                     .border(
-                                        width = 0.8.dp,
+                                        width = LoginSpacing.BorderThin,
                                         color = if (isSelected) accentColor else AaxionBorder,
-                                        shape = RoundedCornerShape(50)
+                                        shape = CircleShape
                                     )
                                     .clickable { customServerUri = discoveredUri }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    .padding(
+                                        horizontal = LoginSpacing.ChipHorizontal,
+                                        vertical = LoginSpacing.ChipVertical
+                                    )
                             ) {
                                 Text(
                                     text = ServerEndpointNormalizer.extractHost(discoveredUri),
@@ -270,17 +343,17 @@ fun LoginScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(LoginSpacing.FieldGap))
 
-                // Username Field
                 Text(
                     text = "USERNAME",
+                    fontFamily = ModernSans,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
+                    letterSpacing = 0.9.sp,
                     color = TextTertiary
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(LoginSpacing.LabelGap))
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
@@ -289,7 +362,7 @@ fun LoginScreen(
                             imageVector = Icons.Default.Person,
                             contentDescription = null,
                             tint = TextTertiary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(LoginSpacing.IconSize)
                         )
                     },
                     placeholder = { Text("username", color = TextMuted) },
@@ -299,23 +372,24 @@ fun LoginScreen(
                         focusedBorderColor = accentColor,
                         unfocusedBorderColor = AaxionBorder,
                         focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextSecondary
+                        unfocusedTextColor = TextSecondary,
+                        cursorColor = accentColor
                     ),
                     shape = RoundedCornerShape(CornerRadiusPill),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(LoginSpacing.FieldGap))
 
-                // Password Field
                 Text(
                     text = "PASSWORD",
+                    fontFamily = ModernSans,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
+                    letterSpacing = 0.9.sp,
                     color = TextTertiary
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(LoginSpacing.LabelGap))
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
@@ -324,18 +398,20 @@ fun LoginScreen(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
                             tint = TextTertiary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(LoginSpacing.IconSize)
                         )
                     },
                     trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(
-                                imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        AaxionIconButton(
+                            icon = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                            onClick = { passwordVisible = !passwordVisible },
+                            variant = AaxionButtonVariant.GHOST,
+                            size = LoginSpacing.VisibilitySize,
+                            iconSize = LoginSpacing.IconSize,
+                            accentColor = accentColor,
+                            tintOverride = TextSecondary
+                        )
                     },
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     singleLine = true,
@@ -348,25 +424,36 @@ fun LoginScreen(
                         focusedBorderColor = accentColor,
                         unfocusedBorderColor = AaxionBorder,
                         focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextSecondary
+                        unfocusedTextColor = TextSecondary,
+                        cursorColor = accentColor
                     ),
                     shape = RoundedCornerShape(CornerRadiusPill),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (errorMessage != null) {
-                    Spacer(modifier = Modifier.height(16.dp))
+                AnimatedVisibility(
+                    visible = errorMessage != null,
+                    enter = expandVertically(
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                    ) + fadeIn(tween(180)),
+                    exit = shrinkVertically(
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                    ) + fadeOut(tween(140))
+                ) {
+                    val errShape = RoundedCornerShape(CornerRadiusChip)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(CornerRadiusChip))
+                            .padding(top = LoginSpacing.FieldGap)
+                            .clip(errShape)
                             .background(AaxionDanger.copy(alpha = 0.12f))
-                            .border(1.dp, AaxionDanger.copy(alpha = 0.25f), RoundedCornerShape(CornerRadiusChip))
-                            .padding(12.dp)
+                            .border(LoginSpacing.BorderEmphasis, AaxionDanger.copy(alpha = 0.25f), errShape)
+                            .padding(LoginSpacing.ErrorPadding)
                     ) {
                         Text(
-                            text = errorMessage ?: "",
+                            text = errorMessage.orEmpty(),
                             color = AaxionDanger,
+                            fontFamily = ModernSans,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
@@ -375,23 +462,20 @@ fun LoginScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(LoginSpacing.SectionGap))
 
-                // Sign In Button
-                GlassButton(
-                    text = "SIGN IN",
+                AaxionButton(
+                    text = "Sign In",
                     onClick = { handleLogin() },
+                    variant = AaxionButtonVariant.PRIMARY,
+                    size = AaxionButtonSize.LG,
+                    icon = Icons.Default.Key,
                     isLoading = isLoading,
                     enabled = !isLoading,
-                    icon = Icons.Default.Key,
-                    isPrimary = true,
-                    cornerRadius = CornerRadiusPill,
-                    accentColor = accentColor,
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                    fullWidth = true,
+                    accentColor = accentColor
                 )
             }
-
-            Spacer(modifier = Modifier.height(30.dp))
         }
     }
 }

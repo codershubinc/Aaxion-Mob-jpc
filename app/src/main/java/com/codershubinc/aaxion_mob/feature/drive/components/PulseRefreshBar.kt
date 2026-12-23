@@ -6,7 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -97,7 +97,7 @@ fun PulseRefreshBar(
                     .width(currentWidth)
                     .height(3.dp)
                     .graphicsLayer { alpha = currentAlpha }
-                    .clip(RoundedCornerShape(50))
+                    .clip(CircleShape)
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(

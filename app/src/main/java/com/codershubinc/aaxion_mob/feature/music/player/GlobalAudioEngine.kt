@@ -29,6 +29,9 @@ internal class GlobalAudioEngine(private val appContext: Context) {
     @Volatile
     private var globalPlayer: MediaPlayer? = null
 
+    @Volatile
+    private var activeDataSource: RangeHttpMediaDataSource? = null
+
     private var activeFocusRequest: AudioFocusRequest? = null
     private var pausedByFocusLoss: Boolean = false
     private var onFocusLostPause: (() -> Unit)? = null
@@ -85,6 +88,7 @@ internal class GlobalAudioEngine(private val appContext: Context) {
         pauseBeforePrepared = false
         pausedByFocusLoss = false
         synchronized(lock) {
+            closeActiveDataSourceLocked()
             globalPlayer?.let { mp ->
                 safeStopAndReset(mp)
             }
@@ -104,16 +108,27 @@ internal class GlobalAudioEngine(private val appContext: Context) {
         isLooping: Boolean,
         playbackSpeed: Float,
         initialSeekMs: Long = 0L,
+        rangeDataSource: RangeHttpMediaDataSource? = null,
         onPrepared: (durationMs: Long, specLabel: String, autoStarted: Boolean) -> Unit,
+        onBufferingChanged: ((Boolean) -> Unit)? = null,
         onCompletion: () -> Unit,
         onError: (what: Int, extra: Int) -> Unit
     ) {
-        if (generation.get() != sessionToken) return
+        if (generation.get() != sessionToken) {
+            runCatching { rangeDataSource?.close() }
+            return
+        }
 
         synchronized(lock) {
-            if (generation.get() != sessionToken) return
+            if (generation.get() != sessionToken) {
+                runCatching { rangeDataSource?.close() }
+                return
+            }
 
             val mp = obtainReadyPlayerLocked()
+            closeActiveDataSourceLocked()
+            activeDataSource = rangeDataSource
+
             mp.setAudioAttributes(audioAttributes)
             runCatching { mp.setWakeMode(appContext, PowerManager.PARTIAL_WAKE_LOCK) }
             runCatching { mp.setVolume(1.0f, 1.0f) }
@@ -121,17 +136,20 @@ internal class GlobalAudioEngine(private val appContext: Context) {
             val uri = Uri.parse(streamUrl)
             Log.d(
                 TAG,
-                "prepareAndPlay gen=$sessionToken file=${file.rawPath} url=${redactUrlForLog(streamUrl)} scheme=${uri.scheme} hasAuthHeader=${!authToken.isNullOrBlank()} initialSeekMs=$initialSeekMs"
+                "prepareAndPlay gen=$sessionToken file=${file.rawPath} url=${redactUrlForLog(streamUrl)} scheme=${uri.scheme} useRangeSource=${rangeDataSource != null} hasAuthHeader=${!authToken.isNullOrBlank()} initialSeekMs=$initialSeekMs"
             )
             try {
                 if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
                     mp.setDataSource(uri.path!!)
+                } else if (rangeDataSource != null) {
+                    mp.setDataSource(rangeDataSource)
                 } else if (!authToken.isNullOrBlank()) {
                     mp.setDataSource(appContext, uri, mapOf("Authorization" to "Bearer $authToken"))
                 } else {
                     mp.setDataSource(appContext, uri)
                 }
             } catch (e: Exception) {
+                closeActiveDataSourceLocked()
                 Log.e(
                     TAG,
                     "setDataSource failed gen=$sessionToken file=${file.rawPath} url=${redactUrlForLog(streamUrl)}: ${e.message}",
@@ -148,7 +166,8 @@ internal class GlobalAudioEngine(private val appContext: Context) {
 
                 val durationMs = runCatching { preparedPlayer.duration.toLong().coerceAtLeast(0L) }
                     .getOrDefault(0L)
-                val specLabel = extractPreparedAudioSpec(preparedPlayer, file, durationMs)
+                val knownTotalSize = activeDataSource?.knownTotalSize() ?: -1L
+                val specLabel = extractPreparedAudioSpec(preparedPlayer, file, durationMs, knownTotalSize)
                 runCatching { preparedPlayer.isLooping = isLooping }
                 desiredSpeed = playbackSpeed
 
@@ -174,10 +193,10 @@ internal class GlobalAudioEngine(private val appContext: Context) {
 
             mp.setOnInfoListener { infoPlayer, what, extra ->
                 if (generation.get() == sessionToken && infoPlayer === globalPlayer) {
-                    if (what != MediaPlayer.MEDIA_INFO_BUFFERING_START &&
-                        what != MediaPlayer.MEDIA_INFO_BUFFERING_END
-                    ) {
-                        Log.d(TAG, "onInfo gen=$sessionToken what=${decodeMediaInfoWhat(what)}($what) extra=$extra")
+                    when (what) {
+                        MediaPlayer.MEDIA_INFO_BUFFERING_START -> onBufferingChanged?.invoke(true)
+                        MediaPlayer.MEDIA_INFO_BUFFERING_END -> onBufferingChanged?.invoke(false)
+                        else -> Log.d(TAG, "onInfo gen=$sessionToken what=${decodeMediaInfoWhat(what)}($what) extra=$extra")
                     }
                 }
                 false
@@ -302,6 +321,7 @@ internal class GlobalAudioEngine(private val appContext: Context) {
         pausedByFocusLoss = false
         abandonAudioFocus()
         synchronized(lock) {
+            closeActiveDataSourceLocked()
             globalPlayer?.let { mp -> safeStopAndReset(mp) }
         }
     }
@@ -312,12 +332,19 @@ internal class GlobalAudioEngine(private val appContext: Context) {
         pausedByFocusLoss = false
         abandonAudioFocus()
         synchronized(lock) {
+            closeActiveDataSourceLocked()
             globalPlayer?.let { mp ->
                 safeStopAndReset(mp)
                 runCatching { mp.release() }
             }
             globalPlayer = null
         }
+    }
+
+    private fun closeActiveDataSourceLocked() {
+        val prev = activeDataSource ?: return
+        activeDataSource = null
+        runCatching { prev.close() }
     }
 
     private fun obtainReadyPlayerLocked(): MediaPlayer {
@@ -375,7 +402,8 @@ internal class GlobalAudioEngine(private val appContext: Context) {
     private fun extractPreparedAudioSpec(
         player: MediaPlayer,
         file: FileItem,
-        durationMs: Long
+        durationMs: Long,
+        knownTotalSize: Long = -1L
     ): String {
         val codec = file.extension.uppercase().ifBlank { "AUDIO" }
         var sampleRate = 0
@@ -400,8 +428,9 @@ internal class GlobalAudioEngine(private val appContext: Context) {
             }
         }
 
-        if (bitrateKbps <= 0 && file.size > 0L && durationMs > 0L) {
-            val est = ((file.size * 8.0) / durationMs).toInt()
+        val effectiveFileSize = maxOf(file.size, knownTotalSize)
+        if (bitrateKbps <= 0 && effectiveFileSize > 0L && durationMs > 0L) {
+            val est = ((effectiveFileSize * 8.0) / durationMs).toInt()
             if (est in 32..6000) bitrateKbps = est
         }
 

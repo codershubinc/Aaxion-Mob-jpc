@@ -360,8 +360,18 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
                         }
                     }
 
-                    setOnBufferingUpdateListener { _, percent ->
+                    setOnBufferingUpdateListener { _, _ ->
                         // Buffering update
+                    }
+
+                    setOnInfoListener { _, what, _ ->
+                        when (what) {
+                            MediaPlayer.MEDIA_INFO_BUFFERING_START ->
+                                _state.update { it.copy(isBuffering = true) }
+                            MediaPlayer.MEDIA_INFO_BUFFERING_END ->
+                                _state.update { it.copy(isBuffering = false) }
+                        }
+                        false
                     }
 
                     setOnCompletionListener {

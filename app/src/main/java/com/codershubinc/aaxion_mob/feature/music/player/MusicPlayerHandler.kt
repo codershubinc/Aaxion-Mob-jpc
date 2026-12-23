@@ -111,6 +111,80 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
 
     private fun readQueueVisiblePref(): Boolean = readQueueVisibleFromPrefs(appContext)
 
+    /**
+     * Returns true when an audio playback session (playing, buffering, or paused with an active queue/track)
+     * is currently alive and should survive Activity destruction.
+     */
+    fun hasActiveBackgroundSession(): Boolean {
+        val snap = _state.value
+        return snap.isVisible && (snap.isPlaying || snap.isBuffering || snap.currentFile != null)
+    }
+
+    /**
+     * Wakes the audio runtime from a background trigger (notification, Bluetooth, media button,
+     * or STICKY service restart) and resumes the active or persisted [SavedAudioQueueSession]
+     * or offline library tracks.
+     */
+    suspend fun wakeAndResumeFromBackground(autoPlay: Boolean = true): Boolean {
+        if (hasActiveBackgroundSession()) {
+            if (autoPlay && !_state.value.isPlaying) {
+                withContext(Dispatchers.Main.immediate) { play() }
+            }
+            return true
+        }
+
+        HttpClientFactory.initialize(appContext)
+        ServerHandler.initialize(appContext)
+        val tokenManager = TokenManager.getInstance(appContext)
+        if (!tokenManager.isInitialized.value) {
+            withContext(Dispatchers.IO) { tokenManager.loadInitialTokens() }
+        }
+
+        val resolvedBase = ServerHandler.getServerUri(appContext)
+        val resolvedToken = if (resolvedBase.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                tokenManager.getValidAccessToken(resolvedBase)
+            } ?: tokenManager.accessTokenState.value.orEmpty()
+        } else {
+            tokenManager.accessTokenState.value.orEmpty()
+        }
+
+        val savedQueue = RecentPlaybackManager.getInstance(appContext).savedAudioQueue.value
+        if (savedQueue != null && savedQueue.items.isNotEmpty()) {
+            withContext(Dispatchers.Main.immediate) {
+                resumeSavedQueue(
+                    session = savedQueue,
+                    token = resolvedToken,
+                    baseUrl = resolvedBase
+                )
+                if (!autoPlay) {
+                    engine.pauseBeforePrepared = true
+                }
+            }
+            return true
+        }
+
+        val offlineTracks = MusicOfflineCacheManager.getInstance(appContext).getOfflineMusicTracks()
+        if (offlineTracks.isNotEmpty()) {
+            withContext(Dispatchers.Main.immediate) {
+                playMusicQueue(
+                    tracks = offlineTracks,
+                    startIndex = 0,
+                    shuffle = false,
+                    token = resolvedToken,
+                    baseUrl = resolvedBase,
+                    queueLabel = "Offline Music"
+                )
+                if (!autoPlay) {
+                    engine.pauseBeforePrepared = true
+                }
+            }
+            return true
+        }
+
+        return false
+    }
+
     fun playMusicTrack(
         track: MusicTrack,
         token: String,
@@ -542,6 +616,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                 )
             }
             _state.update { it.copy(isPlaying = true) }
+            MusicBackgroundPrefs.setWasPlayingBeforeKill(appContext, true)
             publishMediaSession()
             val cur = _state.value
             MusicPlaybackService.startOrUpdate(
@@ -557,6 +632,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
     fun pause() {
         engine.pause()
         stopProgressTracker()
+        MusicBackgroundPrefs.setWasPlayingBeforeKill(appContext, false)
         val curPos = _state.value.currentPositionMs
         val curDur = _state.value.durationMs
         val isCompletedPos = curDur > 0L && curPos >= (curDur * 0.90).toLong()
@@ -740,6 +816,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         queueController.clear()
         _queueItems.value = emptyList()
         _state.update { MusicPlayerState(isQueueVisible = readQueueVisiblePref()) }
+        MusicBackgroundPrefs.setWasPlayingBeforeKill(appContext, false)
         sessionManager.clear()
         MusicPlaybackService.stop(appContext)
     }
@@ -759,6 +836,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         queueController.clear()
         _queueItems.value = emptyList()
         _state.update { MusicPlayerState(isQueueVisible = readQueueVisiblePref()) }
+        MusicBackgroundPrefs.setWasPlayingBeforeKill(appContext, false)
         sessionManager.clear()
         MusicPlaybackService.stop(appContext)
     }
@@ -943,7 +1021,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         }
     }
 
-    private fun prepareEngineWithAuthRetry(
+    private suspend fun prepareEngineWithAuthRetry(
         sessionToken: Long,
         file: FileItem,
         playableUrl: String,
@@ -954,15 +1032,94 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         initialSeekMs: Long,
         allowAuthRetry: Boolean
     ) {
+        var currentUrl = playableUrl
+        var currentToken = authToken
+        var canRetryAuth = allowAuthRetry
+        var rangeSource: RangeHttpMediaDataSource? = null
+
+        val isHttpStream = currentUrl.startsWith("http://") || currentUrl.startsWith("https://")
+        if (isHttpStream) {
+            while (true) {
+                if (engine.generation.get() != sessionToken) return
+
+                val candidate = RangeHttpMediaDataSource(
+                    streamUrl = currentUrl,
+                    authToken = currentToken,
+                    knownFileSize = file.size,
+                    onBufferingChanged = { buffering ->
+                        if (engine.generation.get() == sessionToken) {
+                            _state.update { cur ->
+                                if (cur.isBuffering == buffering) cur
+                                else cur.copy(isBuffering = buffering)
+                            }
+                        }
+                    }
+                )
+                val warmResult = withContext(Dispatchers.IO) {
+                    candidate.warmInitialChunk()
+                }
+                if (engine.generation.get() != sessionToken) {
+                    runCatching { candidate.close() }
+                    return
+                }
+
+                when (warmResult) {
+                    is RangeWarmResult.Ready -> {
+                        rangeSource = candidate
+                        break
+                    }
+                    is RangeWarmResult.HttpError -> {
+                        runCatching { candidate.close() }
+                        if (warmResult.code == 401 && canRetryAuth && effectiveBase.isNotBlank()) {
+                            canRetryAuth = false
+                            val refreshedToken = withContext(Dispatchers.IO) {
+                                TokenManager.getInstance(appContext).handleUnauthorizedAndRegenerate(effectiveBase)
+                            }
+                            if (!refreshedToken.isNullOrBlank() && engine.generation.get() == sessionToken) {
+                                currentToken = refreshedToken
+                                activeToken = refreshedToken
+                                currentUrl = rewriteStreamUrlToken(currentUrl, refreshedToken)
+                                _state.update { it.copy(streamUrl = currentUrl, isBuffering = true, errorMessage = null) }
+                                continue
+                            }
+                        }
+                        val errMsg = if (warmResult.code == 401) {
+                            "Session expired (HTTP 401). Please sign in again."
+                        } else {
+                            "Stream failed (${warmResult.detail})"
+                        }
+                        _state.update {
+                            it.copy(isBuffering = false, isPlaying = false, errorMessage = errMsg)
+                        }
+                        publishMediaSession()
+                        return
+                    }
+                    is RangeWarmResult.Failure -> {
+                        runCatching { candidate.close() }
+                        _state.update {
+                            it.copy(
+                                isBuffering = false,
+                                isPlaying = false,
+                                errorMessage = "Stream error: ${warmResult.detail}"
+                            )
+                        }
+                        publishMediaSession()
+                        return
+                    }
+                }
+            }
+        }
+
         try {
             engine.prepareAndPlay(
                 sessionToken = sessionToken,
                 file = file,
-                streamUrl = playableUrl,
-                authToken = authToken,
+                streamUrl = currentUrl,
+                authToken = currentToken,
                 isLooping = _state.value.isLooping,
                 playbackSpeed = _state.value.playbackSpeed,
                 initialSeekMs = initialSeekMs,
+                rangeDataSource = rangeSource,
                 onPrepared = { durMs, specLabel, autoStarted ->
                     val effectivePos = if (initialSeekMs > 0L && (durMs <= 0L || initialSeekMs < durMs)) {
                         initialSeekMs
@@ -993,6 +1150,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                     }
                     persistQueueProgressNow(force = true, explicitDurationMs = durMs)
                     publishMediaSession()
+                    MusicBackgroundPrefs.setWasPlayingBeforeKill(appContext, autoStarted)
                     if (autoStarted) {
                         MusicPlaybackService.startOrUpdate(
                             context = appContext,
@@ -1001,6 +1159,14 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                             isPlaying = true
                         )
                         startProgressTracker()
+                    }
+                },
+                onBufferingChanged = { buffering ->
+                    if (engine.generation.get() == sessionToken) {
+                        _state.update { cur ->
+                            if (cur.isBuffering == buffering) cur
+                            else cur.copy(isBuffering = buffering)
+                        }
                     }
                 },
                 onCompletion = {
@@ -1032,23 +1198,24 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                         handleAudioPlaybackError(
                             sessionToken = sessionToken,
                             file = file,
-                            playableUrl = playableUrl,
+                            playableUrl = currentUrl,
                             effectiveBase = effectiveBase,
-                            authToken = authToken,
+                            authToken = currentToken,
                             cleanTitle = cleanTitle,
                             cleanArtist = cleanArtist,
                             initialSeekMs = initialSeekMs,
                             what = what,
                             extra = extra,
-                            allowAuthRetry = allowAuthRetry
+                            allowAuthRetry = canRetryAuth
                         )
                     }
                 }
             )
         } catch (e: Exception) {
+            runCatching { rangeSource?.close() }
             Log.e(
                 TAG,
-                "Exception starting MediaPlayer gen=$sessionToken url=${GlobalAudioEngine.redactUrlForLog(playableUrl)}: ${e.message}",
+                "Exception starting MediaPlayer gen=$sessionToken url=${GlobalAudioEngine.redactUrlForLog(currentUrl)}: ${e.message}",
                 e
             )
             if (engine.generation.get() == sessionToken) {
@@ -1258,7 +1425,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                             it.copy(
                                 currentPositionMs = posDur.first,
                                 durationMs = durMs,
-                                isPlaying = true
+                                isPlaying = true,
+                                isBuffering = false
                             )
                         }
                         persistQueueProgressNow(force = false)

@@ -75,13 +75,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.codershubinc.aaxion_mob.R
 import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager
+import com.codershubinc.aaxion_mob.core.model.MusicTrack
 import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
+import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
 import com.codershubinc.aaxion_mob.feature.drive.FileViewModel
 import com.codershubinc.aaxion_mob.feature.home.components.ContinueMusicCard
 import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylistRepository
 import com.codershubinc.aaxion_mob.feature.music.player.OfflineBatchDownloadState
+import com.codershubinc.aaxion_mob.feature.music.player.musicTracksToSavedItems
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
 import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
@@ -158,6 +161,9 @@ fun MusicView(
 
     var showAddDialog by remember { mutableStateOf(false) }
     var showStatsScreen by remember { mutableStateOf(false) }
+    var menuTargetTrack by remember { mutableStateOf<MusicTrack?>(null) }
+    var playlistDialogTrack by remember { mutableStateOf<MusicTrack?>(null) }
+    var infoDialogTrack by remember { mutableStateOf<MusicTrack?>(null) }
 
     BackHandler(enabled = showStatsScreen) {
         showStatsScreen = false
@@ -658,6 +664,9 @@ fun MusicView(
                         ) { index, track ->
                             val isCurrentTrack = activeTrackState.musicTrackId == track.id ||
                                 activeTrackState.currentRawPath == track.filePath
+                            val isOffline = track.filePath in offlineRecords
+                            val trackDownloadProgress = downloadingProgress[track.filePath]
+                            val isFavorite = track.id in musicViewModel.favoriteTrackIds
 
                             MusicTrackCard(
                                 track = track,
@@ -665,17 +674,78 @@ fun MusicView(
                                 isPlaying = isCurrentTrack && activeTrackState.isPlaying,
                                 serverUri = serverUri,
                                 token = token,
-                                isFavorite = track.id in musicViewModel.favoriteTrackIds,
+                                isFavorite = isFavorite,
                                 onToggleFavorite = {
                                     musicViewModel.toggleFavorite(context, track.id)
                                 },
-                                isOfflineCached = track.filePath in offlineRecords,
-                                downloadProgress = downloadingProgress[track.filePath],
+                                isOfflineCached = isOffline,
+                                downloadProgress = trackDownloadProgress,
                                 onToggleOffline = {
                                     offlineCacheManager.toggleOfflineTrack(
                                         track = track,
                                         baseUrl = serverUri,
                                         token = token
+                                    )
+                                },
+                                onLongClick = { menuTargetTrack = track },
+                                menuContent = {
+                                    MusicTrackOptionsMenu(
+                                        expanded = menuTargetTrack?.id == track.id,
+                                        onDismiss = { menuTargetTrack = null },
+                                        track = track,
+                                        isCurrentTrack = isCurrentTrack,
+                                        isPlaying = isCurrentTrack && activeTrackState.isPlaying,
+                                        isFavorite = isFavorite,
+                                        isOfflineCached = isOffline,
+                                        isDownloading = trackDownloadProgress != null,
+                                        accentColor = accentColor,
+                                        onPlayOrTogglePause = {
+                                            if (isCurrentTrack) {
+                                                manager.togglePlayPause()
+                                            } else {
+                                                manager.playMusicQueue(
+                                                    tracks = displayTracks,
+                                                    startIndex = index,
+                                                    shuffle = false,
+                                                    token = token,
+                                                    baseUrl = serverUri
+                                                )
+                                            }
+                                        },
+                                        onPlayNext = {
+                                            manager.playNextInQueue(track, token = token, baseUrl = serverUri)
+                                            AaxionToast.show(context, "Playing next: ${track.cleanTitle}")
+                                        },
+                                        onAddToQueue = {
+                                            manager.addToQueue(track, token = token, baseUrl = serverUri)
+                                            AaxionToast.show(context, "Added to queue: ${track.cleanTitle}")
+                                        },
+                                        onToggleFavorite = {
+                                            musicViewModel.toggleFavorite(context, track.id)
+                                        },
+                                        onToggleOffline = {
+                                            offlineCacheManager.toggleOfflineTrack(
+                                                track = track,
+                                                baseUrl = serverUri,
+                                                token = token
+                                            )
+                                        },
+                                        onAddToPlaylist = {
+                                            playlistDialogTrack = track
+                                        },
+                                        onDownloadFile = {
+                                            if (serverUri.isBlank() || token.isBlank()) {
+                                                AaxionToast.error("Server connection required to download")
+                                            } else {
+                                                val downloadUrl = AaxionUrlBuilder.buildDownloadUrl(serverUri, track.filePath, token)
+                                                val ext = track.filePath.substringAfterLast('.', "mp3")
+                                                val fileName = "${track.cleanTitle}.$ext"
+                                                DownloadHelper.enqueueDownload(context, downloadUrl, fileName, token)
+                                            }
+                                        },
+                                        onShowDetails = {
+                                            infoDialogTrack = track
+                                        }
                                     )
                                 },
                                 modifier = Modifier.animateItem(
@@ -737,6 +807,41 @@ fun MusicView(
                     }
                 }
             }
+        )
+    }
+
+    playlistDialogTrack?.let { target ->
+        AddTrackToPlaylistDialog(
+            track = target,
+            playlists = savedPlaylists,
+            accentColor = accentColor,
+            onDismiss = { playlistDialogTrack = null },
+            onAddToExisting = { playlist ->
+                val item = musicTracksToSavedItems(listOf(target)).firstOrNull()
+                if (item != null) {
+                    playlistRepository.addTrackToPlaylist(playlist.id, item)
+                    AaxionToast.success("Added to ${playlist.name}")
+                }
+                playlistDialogTrack = null
+            },
+            onCreatePlaylist = { name ->
+                val items = musicTracksToSavedItems(listOf(target))
+                val created = playlistRepository.createPlaylist(name = name, initialItems = items)
+                if (created != null) {
+                    AaxionToast.success("Created playlist ${created.name}")
+                    playlistDialogTrack = null
+                } else {
+                    AaxionToast.error("Enter a valid playlist name")
+                }
+            }
+        )
+    }
+
+    infoDialogTrack?.let { target ->
+        MusicTrackDetailsDialog(
+            track = target,
+            accentColor = accentColor,
+            onDismiss = { infoDialogTrack = null }
         )
     }
 }

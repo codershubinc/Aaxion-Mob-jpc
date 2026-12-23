@@ -8,10 +8,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,9 +54,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -104,6 +108,8 @@ fun MusicTrackCard(
     isOfflineCached: Boolean = false,
     downloadProgress: Float? = null,
     onToggleOffline: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    menuContent: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
     onPlayPauseToggle: () -> Unit,
     modifier: Modifier = Modifier
@@ -124,6 +130,8 @@ fun MusicTrackCard(
         isOfflineCached = isOfflineCached,
         downloadProgress = downloadProgress,
         onToggleOffline = onToggleOffline,
+        onLongClick = onLongClick,
+        menuContent = menuContent,
         onClick = onClick,
         onPlayPauseToggle = onPlayPauseToggle,
         modifier = modifier
@@ -141,6 +149,7 @@ fun MusicTrackCard(
     siblingFiles: List<FileItem>,
     serverUri: String,
     token: String,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
     onPlayPauseToggle: () -> Unit,
     modifier: Modifier = Modifier
@@ -162,6 +171,8 @@ fun MusicTrackCard(
         isOfflineCached = false,
         downloadProgress = null,
         onToggleOffline = null,
+        onLongClick = onLongClick,
+        menuContent = null,
         onClick = onClick,
         onPlayPauseToggle = onPlayPauseToggle,
         modifier = modifier
@@ -172,6 +183,7 @@ fun MusicTrackCard(
  * Full-Bleed / Split-Bleed Hybrid card:
  * upper square/4:3 artwork fading through a bottom scrim into a dark `#0B0D10` footer.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MusicTrackHybridCardShell(
     title: String,
@@ -186,11 +198,14 @@ private fun MusicTrackHybridCardShell(
     isOfflineCached: Boolean,
     downloadProgress: Float?,
     onToggleOffline: (() -> Unit)?,
+    onLongClick: (() -> Unit)?,
+    menuContent: (@Composable () -> Unit)?,
     onClick: () -> Unit,
     onPlayPauseToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accentColor = LocalAccentColor.current
+    val haptic = LocalHapticFeedback.current
     val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
     val cardShape = RoundedCornerShape(CornerRadiusCardCompact)
     val borderColor by animateColorAsState(
@@ -200,8 +215,9 @@ private fun MusicTrackHybridCardShell(
     )
     val borderWidth = if (isCurrentTrack) 1.5.dp else 1.dp
 
+    Box(modifier = modifier.fillMaxWidth()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .then(
                 if (isCurrentTrack) {
@@ -218,7 +234,15 @@ private fun MusicTrackHybridCardShell(
             .clip(cardShape)
             .background(MusicCardContainerBg)
             .border(width = borderWidth, color = borderColor, shape = cardShape)
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = if (onLongClick != null) {
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongClick()
+                    }
+                } else null
+            )
     ) {
         // Upper cover art cropped identically to the Immersive screen ratio
         Box(
@@ -451,6 +475,8 @@ private fun MusicTrackHybridCardShell(
                 }
             }
         }
+    }
+    menuContent?.invoke()
     }
 }
 

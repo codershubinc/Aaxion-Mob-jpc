@@ -72,8 +72,24 @@ import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.ui.theme.*
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+
+/**
+ * Shared runtime visibility flag for the bottom-docked compact Floating Island capsule,
+ * allowing Drive selection / continue overlays to offset cleanly above the active island.
+ */
+object FloatingIslandHostState {
+    private val _isPillDocked = MutableStateFlow(false)
+    val isPillDocked: StateFlow<Boolean> = _isPillDocked.asStateFlow()
+
+    internal fun setPillDocked(docked: Boolean) {
+        _isPillDocked.value = docked
+    }
+}
 
 /**
  * Format milliseconds into standard mm:ss or hh:mm:ss string.
@@ -196,6 +212,20 @@ fun FloatingIslandPlayer(
         }
     }
 
+    var isVlcExpanded by remember { mutableStateOf(false) }
+
+    val isCompactPillDocked = (hasMusic && !musicMeta.isExpanded) ||
+        (hasInternalVideo && !videoMeta.isExpanded) ||
+        (hasVlc && !isVlcExpanded) ||
+        (hasRemote && !isRemoteViewerOpen)
+
+    LaunchedEffect(isCompactPillDocked) {
+        FloatingIslandHostState.setPillDocked(isCompactPillDocked)
+    }
+    DisposableEffect(Unit) {
+        onDispose { FloatingIslandHostState.setPillDocked(false) }
+    }
+
     if (!hasMusic && !hasInternalVideo && !hasVlc && !hasRemote) return
 
     val appAccentColor = LocalAccentColor.current
@@ -211,8 +241,6 @@ fun FloatingIslandPlayer(
 
     // Dock cleanly above bottom navigation bar on mobile phones
     val bottomMargin = if (isMobile) 84.dp else 16.dp
-
-    var isVlcExpanded by remember { mutableStateOf(false) }
 
     // 1. Active Player Compact Slim Pill
     if (hasMusic) {

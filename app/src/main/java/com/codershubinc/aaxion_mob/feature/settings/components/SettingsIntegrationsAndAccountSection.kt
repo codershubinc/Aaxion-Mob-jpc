@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_mob.feature.settings.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,12 +17,12 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -31,22 +32,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.BuildConfig
 import com.codershubinc.aaxion_mob.core.AppConstants
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryManager
-import com.codershubinc.aaxion_mob.core.network.OmdbClient
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryStore
+import com.codershubinc.aaxion_mob.core.network.ServerImdbStatus
+import com.codershubinc.aaxion_mob.core.update.AppUpdateManager
+import com.codershubinc.aaxion_mob.core.update.UpdateCheckResult
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
 import com.codershubinc.aaxion_mob.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
-import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
-import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
 import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 
 @Composable
@@ -54,65 +58,51 @@ internal fun SettingsIntegrationsAndAccountSection(
     watchLibraryUrl: String,
     watchLibraryApiKey: String,
     autoScrobbleEnabled: Boolean,
-    currentOmdbKey: String,
+    serverImdbStatus: ServerImdbStatus,
     accentColor: Color,
     onEditWatchLibrary: () -> Unit,
     onToggleAutoScrobble: (Boolean) -> Unit,
-    onEditOmdbKey: () -> Unit,
     onOpenAbout: () -> Unit,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
-    var ignoredCount by remember { mutableIntStateOf(WatchLibraryManager.getIgnoredCount(context)) }
+    val watchLibraryConfig by WatchLibraryStore.configState.collectAsState()
+    val ignoredCount = watchLibraryConfig.ignoredCount
+    val hasWatchKey = watchLibraryApiKey.isNotBlank()
 
-    SettingsSectionHeader("API KEYS & INTEGRATIONS")
+    SettingsSectionHeader("INTEGRATIONS")
     InsetGroupedGlassCard {
         SettingsInfoActionRow(
             icon = Icons.Default.Dns,
             iconTint = accentColor,
-            title = "Watch Library URL",
-            subtitle = watchLibraryUrl,
+            title = "Watch Library",
+            subtitle = watchLibraryUrl.ifBlank { "Tap to configure endpoint & key" },
             subtitleFont = JetBrainsMono,
             onClick = onEditWatchLibrary,
             trailing = {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Edit Watch Library URL",
-                    tint = TextTertiary,
-                    modifier = Modifier.size(18.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SettingsSpacing.CompactGap)
+                ) {
+                    SettingsStatusPill(
+                        text = if (hasWatchKey) "KEY SET" else "NO KEY",
+                        color = if (hasWatchKey) AccentEmerald else AccentAmber
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Edit Watch Library configuration",
+                        tint = TextTertiary,
+                        modifier = Modifier.size(SettingsSpacing.ChevronSize)
+                    )
+                }
             }
         )
 
-        InsetGlassDivider(startIndent = 62.dp)
-
-        SettingsInfoActionRow(
-            icon = Icons.Default.Key,
-            iconTint = accentColor,
-            title = "Watch Library API Key",
-            subtitle = if (watchLibraryApiKey.isBlank()) {
-                "Not Configured (Tap to set)"
-            } else {
-                "Configured (••••${watchLibraryApiKey.takeLast(4)})"
-            },
-            subtitleColor = if (watchLibraryApiKey.isBlank()) AccentAmber else TextSecondary,
-            subtitleFont = JetBrainsMono,
-            onClick = onEditWatchLibrary,
-            trailing = {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Edit Watch Library API Key",
-                    tint = TextTertiary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        )
-
-        InsetGlassDivider(startIndent = 62.dp)
+        InsetGlassDivider(startIndent = SettingsSpacing.DividerIndent)
 
         SettingsSwitchRow(
-            title = "Auto-Scrobble at 50% Progress",
-            subtitle = "Automatically scrobble movie or episode once 50% played",
+            title = "Auto-Scrobble at 50%",
+            subtitle = "Scrobble movies and episodes after half watched",
             checked = autoScrobbleEnabled,
             accentColor = accentColor,
             leadingIcon = Icons.Default.Sync,
@@ -121,100 +111,131 @@ internal fun SettingsIntegrationsAndAccountSection(
         )
 
         if (ignoredCount > 0) {
-            InsetGlassDivider(startIndent = 62.dp)
+            InsetGlassDivider(startIndent = SettingsSpacing.DividerIndent)
             SettingsInfoActionRow(
                 icon = Icons.Default.Block,
                 iconTint = AaxionDanger,
-                title = "Ignored Watch Library Titles",
-                subtitle = "$ignoredCount title(s) set to never add",
+                title = "Ignored Titles",
+                subtitle = "$ignoredCount title(s) excluded from auto-add",
                 trailing = {
-                    GlassButton(
+                    AaxionButton(
                         text = "Reset",
                         onClick = {
                             WatchLibraryManager.clearAllIgnored(context)
-                            ignoredCount = 0
                             AaxionToast.show(context, "Cleared excluded titles")
                         },
-                        isPrimary = false,
-                        accentColor = AaxionDanger,
-                        cornerRadius = CornerRadiusSmall
+                        variant = AaxionButtonVariant.DANGER,
+                        size = AaxionButtonSize.SM,
+                        accentColor = accentColor
                     )
                 }
             )
         }
 
-        InsetGlassDivider(startIndent = 62.dp)
+        InsetGlassDivider(startIndent = SettingsSpacing.DividerIndent)
 
+        val (imdbSubtitle, imdbBadge, imdbBadgeColor) = when (serverImdbStatus) {
+            ServerImdbStatus.KEY_NOT_CONFIGURED -> Triple(
+                "Set OMDB_API_KEY on Aaxion server",
+                "NO KEY",
+                AccentAmber
+            )
+            ServerImdbStatus.AUTH_REQUIRED -> Triple(
+                "Sign in with full-access token",
+                "AUTH",
+                AaxionDanger
+            )
+            ServerImdbStatus.ACTIVE -> Triple(
+                "Synced via Aaxion Server (/api/v1/imdb/cache)",
+                "LIVE",
+                AccentEmerald
+            )
+            ServerImdbStatus.ERROR -> Triple(
+                "Server lookup error • check connection",
+                "ERROR",
+                AaxionDanger
+            )
+            ServerImdbStatus.UNKNOWN -> Triple(
+                "Managed by Aaxion Server (/api/v1/imdb/cache)",
+                "SERVER",
+                accentColor
+            )
+        }
         SettingsInfoActionRow(
             icon = Icons.Default.Movie,
-            iconTint = AccentAmber,
-            title = "OMDB API Key",
-            subtitle = if (currentOmdbKey == OmdbClient.DEFAULT_OMDB_KEY) {
-                "Default Community Key ($currentOmdbKey)"
-            } else {
-                "Custom Key (••••${currentOmdbKey.takeLast(4)})"
-            },
+            iconTint = accentColor,
+            title = "IMDb / OMDb Metadata",
+            subtitle = imdbSubtitle,
             subtitleFont = JetBrainsMono,
-            onClick = onEditOmdbKey,
             trailing = {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Edit OMDB Key",
-                    tint = TextTertiary,
-                    modifier = Modifier.size(18.dp)
+                SettingsStatusPill(
+                    text = imdbBadge,
+                    color = imdbBadgeColor
                 )
             }
         )
     }
 
-    SettingsSectionHeader("ABOUT & UPDATES")
-    InsetGroupedGlassCard(accentHighlight = accentColor) {
+    val latestUpdate by AppUpdateManager.latestResult.collectAsState()
+    val updateBadgeVersion = (latestUpdate as? UpdateCheckResult.UpdateAvailable)?.release?.versionName
+
+    SettingsSectionHeader("ABOUT & ACCOUNT")
+    InsetGroupedGlassCard {
         SettingsInfoActionRow(
             icon = Icons.Default.Info,
             iconTint = accentColor,
             iconBackground = accentColor.copy(alpha = 0.14f),
             title = "About ${AppConstants.APP_NAME}",
-            subtitle = "v${BuildConfig.VERSION_NAME} • Updates, repository & project info",
+            subtitle = "v${BuildConfig.VERSION_NAME} • Releases & project info",
             subtitleColor = TextTertiary,
             onClick = onOpenAbout,
             trailing = {
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = "Open About",
-                    tint = TextTertiary,
-                    modifier = Modifier.size(20.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SettingsSpacing.CompactGap)
+                ) {
+                    if (updateBadgeVersion != null) {
+                        SettingsStatusPill(
+                            text = "v$updateBadgeVersion",
+                            color = AccentEmerald,
+                            showDot = true
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Open About",
+                        tint = TextTertiary,
+                        modifier = Modifier.size(SettingsSpacing.ChevronSize)
+                    )
+                }
             }
         )
-    }
 
-    SettingsSectionHeader("ACCOUNT")
-    InsetGroupedGlassCard(accentHighlight = AaxionDanger) {
+        InsetGlassDivider(startIndent = SettingsSpacing.DividerIndent)
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onLogout)
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(
+                    horizontal = SettingsSpacing.RowHorizontal,
+                    vertical = SettingsSpacing.RowVertical
+                )
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.Logout,
-                contentDescription = null,
-                tint = AaxionDanger,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
+            SettingsIconBadge(icon = Icons.AutoMirrored.Filled.Logout, tint = AaxionDanger)
+            Spacer(modifier = Modifier.width(SettingsSpacing.ItemGap))
             Column {
                 Text(
-                    text = "Sign Out & Terminate Session",
+                    text = "Sign Out",
                     color = AaxionDanger,
                     fontSize = 13.sp,
                     fontFamily = ModernSans,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(SettingsSpacing.MicroGap / 2))
                 Text(
-                    text = "Clears master and access tokens (preserves local playback history)",
+                    text = "Clears session tokens (preserves local playback history)",
                     color = TextTertiary,
                     fontSize = 11.sp,
                     fontFamily = ModernSans

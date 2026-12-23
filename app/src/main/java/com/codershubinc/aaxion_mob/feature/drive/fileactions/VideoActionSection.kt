@@ -1,10 +1,18 @@
 package com.codershubinc.aaxion_mob.feature.drive.fileactions
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Launch
-import androidx.compose.material.icons.filled.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -15,12 +23,10 @@ import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.media.ParsedMediaInfo
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
 import com.codershubinc.aaxion_mob.core.model.FileItem
-import com.codershubinc.aaxion_mob.core.network.OmdbClient
-import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
-import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
-import com.codershubinc.aaxion_mob.ui.theme.*
-import kotlinx.coroutines.launch
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 
 @Composable
 fun VideoActionSection(
@@ -36,7 +42,7 @@ fun VideoActionSection(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val accentColor = LocalAccentColor.current
     val vlcManager = remember(context) { VlcPlayerManager.getInstance(context) }
     val videoProgress = remember(file.rawPath) { vlcManager.getProgress(file.rawPath) }
     val hasResume = videoProgress != null && videoProgress.positionMs >= 5000L
@@ -46,8 +52,6 @@ fun VideoActionSection(
         ?: file.displayName(40)
     val vlcPoster = cachedOmdb?.posterUrl
 
-    var isFetchingOmdb by remember { mutableStateOf(false) }
-
     // Card 1: Primary Playback & Alternate Players
     ActionSectionCard {
         if (hasResume) {
@@ -55,7 +59,7 @@ fun VideoActionSection(
                 icon = Icons.Default.PlayArrow,
                 title = "Resume Video (${videoProgress.formattedPosition})",
                 subtitle = "Continue watching in in-app VLC player",
-                accentColor = ActionPrimaryAmber,
+                accentColor = accentColor,
                 isPrimaryHighlight = true,
                 onClick = {
                     onDismiss()
@@ -71,9 +75,12 @@ fun VideoActionSection(
                     )
                 },
                 trailingContent = {
-                    ModalCompactPillButton(
+                    AaxionButton(
                         text = "Restart",
                         icon = Icons.Default.Replay,
+                        variant = AaxionButtonVariant.SECONDARY,
+                        size = AaxionButtonSize.SM,
+                        accentColor = accentColor,
                         onClick = {
                             onDismiss()
                             vlcManager.launchVlc(
@@ -94,8 +101,8 @@ fun VideoActionSection(
             ModalActionItem(
                 icon = Icons.Default.PlayCircle,
                 title = "Play Video",
-                subtitle = "Full-screen in-app player with gestures & track selection",
-                accentColor = ActionPrimaryAmber,
+                subtitle = "Full-screen in-app player with gestures & tracks",
+                accentColor = accentColor,
                 isPrimaryHighlight = true,
                 onClick = {
                     onDismiss()
@@ -113,18 +120,20 @@ fun VideoActionSection(
             )
         }
 
-        ActionCardDivider(startIndent = 56.dp)
+        ActionCardDivider(startIndent = FileActionSpacing.DividerIndent)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = FileActionSpacing.HorizontalPadding, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ModalCompactPillButton(
-                text = "Floating Island",
-                icon = Icons.Default.Tv,
-                accentColor = ActionNeutralIconTint,
+            AaxionButton(
+                text = "Picture Island",
+                icon = Icons.Default.Headphones,
+                variant = AaxionButtonVariant.SECONDARY,
+                size = AaxionButtonSize.SM,
+                accentColor = accentColor,
                 modifier = Modifier.weight(1f),
                 onClick = {
                     onDismiss()
@@ -137,10 +146,12 @@ fun VideoActionSection(
                 }
             )
 
-            ModalCompactPillButton(
-                text = "External VLC / App",
+            AaxionButton(
+                text = "External Player",
                 icon = Icons.AutoMirrored.Filled.Launch,
-                accentColor = ActionNeutralIconTint,
+                variant = AaxionButtonVariant.SECONDARY,
+                size = AaxionButtonSize.SM,
+                accentColor = accentColor,
                 modifier = Modifier.weight(1f),
                 onClick = {
                     onDismiss()
@@ -158,20 +169,8 @@ fun VideoActionSection(
         }
     }
 
-    // Card 2: Metadata & Library
+    // Card 2: IMDb Metadata, Watch Library & Stream Diagnostics
     ActionSectionCard {
-        ModalActionItem(
-            icon = Icons.Default.Info,
-            title = "Video Stats & Media Info",
-            subtitle = "Inspect resolution, bitrate, and playback metrics",
-            accentColor = ActionNeutralIconTint,
-            onClick = {
-                onDismiss()
-                vlcManager.inspectVideo(file, streamUrl, token = token)
-            }
-        )
-
-        ActionCardDivider(startIndent = 56.dp)
         val isSeries = resolvedDirType == DirectoryMediaType.SERIES || parsedMedia?.isSeries == true
         ImdbMetadataSubmenu(
             file = file,
@@ -181,12 +180,24 @@ fun VideoActionSection(
             onOmdbUpdated = onOmdbUpdated
         )
 
-        ActionCardDivider(startIndent = 56.dp)
+        ActionCardDivider(startIndent = FileActionSpacing.DividerIndent)
         WatchLibrarySubmenu(
             file = file,
             cachedOmdb = cachedOmdb,
             parsedMedia = parsedMedia,
             isSeriesDefault = isSeries
+        )
+
+        ActionCardDivider(startIndent = FileActionSpacing.DividerIndent)
+        ModalActionItem(
+            icon = Icons.Default.Info,
+            title = "Stream & Codec Info",
+            subtitle = "Inspect video resolution, audio tracks & streams",
+            accentColor = ActionNeutralIconTint,
+            onClick = {
+                onDismiss()
+                vlcManager.inspectVideo(file, streamUrl, token = token)
+            }
         )
     }
 }

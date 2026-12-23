@@ -1,65 +1,114 @@
 package com.codershubinc.aaxion_mob.core.network
 
 import android.content.Context
-import android.content.SharedPreferences
 import com.codershubinc.aaxion_mob.core.data.OmdbMediaItem
 import com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb
+import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
+import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
 import com.codershubinc.aaxion_mob.core.media.ParsedMediaInfo
 import com.codershubinc.aaxion_mob.core.model.FileItem
+import com.codershubinc.aaxion_mob.core.model.IMDbCacheResponseDto
+import com.codershubinc.aaxion_mob.core.model.IMDbCustomCacheRequestDto
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.Request
-import org.json.JSONObject
-
+import com.google.gson.JsonParser
+import retrofit2.Response
+import java.util.Collections
 import java.util.Locale
 
 /**
- * Model representing search match item returned by OMDB ?s= search endpoint.
+ * Operational state of the Aaxion Server's IMDb / OMDb metadata cache endpoint.
  */
-data class OmdbSearchResult(
-    val imdbId: String,
-    val title: String,
-    val year: String,
-    val type: String,
-    val posterUrl: String
-) {
-    val hasPoster: Boolean
-        get() = posterUrl.isNotBlank() && posterUrl != "N/A"
+enum class ServerImdbStatus {
+    UNKNOWN,
+    ACTIVE,
+    KEY_NOT_CONFIGURED,
+    AUTH_REQUIRED,
+    ERROR
 }
 
 /**
- * Client for fetching movie and TV series metadata, high-resolution posters,
- * and IMDb ratings from the OMDB API.
+ * Structured result returned by server IMDb cache requests so callers can differentiate
+ * cache misses (404) from missing server API keys (503), auth errors (401/403), and upstream errors.
+ */
+sealed class ServerImdbResult {
+    data class Success(val item: OmdbMediaItem, val cachedOnServer: Boolean) : ServerImdbResult()
+    data class NotFound(val message: String) : ServerImdbResult()
+    data class NotConfigured(val message: String) : ServerImdbResult()
+    data class AuthError(val message: String) : ServerImdbResult()
+    data class Failure(val message: String) : ServerImdbResult()
+
+    val itemOrNull: OmdbMediaItem?
+        get() = (this as? Success)?.item
+
+    val errorMessageOrNull: String?
+        get() = when (this) {
+            is Success -> null
+            is NotFound -> message
+            is NotConfigured -> message
+            is AuthError -> message
+            is Failure -> message
+        }
+}
+
+/**
+ * Client for Aaxion Server's IMDb / OMDb metadata cache endpoints:
+ * - GET /api/v1/imdb/cache
+ * - POST /api/v1/imdb/cache/custom
  */
 object OmdbClient {
 
-    private const val PREFS_NAME = "aaxion_omdb_settings"
-    private const val KEY_API_KEY = "omdb_api_key"
+    private val attemptedPaths = Collections.synchronizedSet(mutableSetOf<String>())
+    private val imdbIdRegex = Regex("""(tt\d{5,12})""", RegexOption.IGNORE_CASE)
 
-    // Default community key for OMDB
-    const val DEFAULT_OMDB_KEY = "f6251cd"
+    private val _serverStatus = MutableStateFlow(ServerImdbStatus.UNKNOWN)
+    val serverStatus: StateFlow<ServerImdbStatus> = _serverStatus.asStateFlow()
 
-    private val attemptedPaths = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-
-    fun getApiKey(context: Context): String {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val key = prefs.getString(KEY_API_KEY, null)?.trim()
-        if (key.isNullOrBlank() || key == "b9a5e69d") {
-            return DEFAULT_OMDB_KEY
-        }
-        return key
-    }
-
-    fun setApiKey(context: Context, key: String) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_API_KEY, key.trim()).apply()
+    fun clearLocalAttemptTracking() {
+        attemptedPaths.clear()
     }
 
     /**
-     * Queries OMDB for a single media item by filename and path, with optional force refresh.
+     * Derives the cache key filename parameter expected by the Aaxion server.
+     */
+    internal fun resolveCacheFilename(
+        fileName: String?,
+        rawPath: String,
+        fallbackTitle: String
+    ): String {
+        return fileName?.trim()?.takeIf { it.isNotBlank() }
+            ?: rawPath.substringAfterLast('/').trim().takeIf { it.isNotBlank() }
+            ?: fallbackTitle.trim().ifBlank { "unknown_media" }
+    }
+
+    /**
+     * Returns an isolated local cache key for per-file custom IMDb ID overrides so they never
+     * leak across different files that happen to share a parsed title.
+     */
+    internal fun customCacheKey(rawPath: String, fallbackFilename: String = ""): String {
+        val identity = rawPath.trim().ifBlank { fallbackFilename.trim() }.lowercase(Locale.US)
+        return "custom:$identity"
+    }
+
+    /**
+     * Maps MediaType strings to the server's accepted values: movie | series | episode.
+     */
+    internal fun normalizeServerType(type: String?): String? {
+        return when (type?.trim()?.lowercase(Locale.US)) {
+            "movie", "series", "episode" -> type.trim().lowercase(Locale.US)
+            else -> null
+        }
+    }
+
+    /**
+     * Queries server IMDb cache for a single item by filename and path, with optional refresh bypass.
      */
     suspend fun fetchMovieMetadata(
         context: Context,
@@ -67,201 +116,164 @@ object OmdbClient {
         rawPath: String,
         isSeries: Boolean = false,
         forceRefresh: Boolean = false
-    ): OmdbMediaItem? = withContext(Dispatchers.IO) {
+    ): OmdbMediaItem? = fetchMovieMetadataResult(
+        context = context,
+        fileName = fileName,
+        rawPath = rawPath,
+        isSeries = isSeries,
+        forceRefresh = forceRefresh
+    ).itemOrNull
+
+    suspend fun fetchMovieMetadataResult(
+        context: Context,
+        fileName: String,
+        rawPath: String,
+        isSeries: Boolean = false,
+        forceRefresh: Boolean = false
+    ): ServerImdbResult = withContext(Dispatchers.IO) {
         val info = MediaTitleParser.parse(fileName, isSeriesHint = isSeries)
+        fetchMetadataResult(
+            context = context,
+            info = info,
+            rawPath = rawPath,
+            fileName = fileName,
+            forceRefresh = forceRefresh
+        )
+    }
+
+    /**
+     * Queries server IMDb cache for a given parsed media info with local SQLite cache lookup.
+     */
+    suspend fun fetchMetadata(
+        context: Context,
+        info: ParsedMediaInfo,
+        rawPath: String,
+        fileName: String? = null
+    ): OmdbMediaItem? = fetchMetadataResult(
+        context = context,
+        info = info,
+        rawPath = rawPath,
+        fileName = fileName,
+        forceRefresh = false
+    ).itemOrNull
+
+    suspend fun fetchMetadataResult(
+        context: Context,
+        info: ParsedMediaInfo,
+        rawPath: String,
+        fileName: String? = null,
+        forceRefresh: Boolean = false
+    ): ServerImdbResult = withContext(Dispatchers.IO) {
         val cacheDb = OmdbMetadataCacheDb.getInstance(context)
 
         if (!forceRefresh) {
             val existing = cacheDb.getForMedia(info, rawPath)
             if (existing != null) {
-                return@withContext if (existing.isNotFound) null else existing
+                return@withContext if (existing.isNotFound) {
+                    ServerImdbResult.NotFound("No match cached locally")
+                } else {
+                    ServerImdbResult.Success(existing, cachedOnServer = true)
+                }
             }
             if (attemptedPaths.contains(rawPath)) {
-                return@withContext null
+                return@withContext ServerImdbResult.NotFound("Already attempted")
             }
         }
 
-        val apiKey = getApiKey(context)
-        if (apiKey.isBlank()) return@withContext null
-
+        val exactFilename = resolveCacheFilename(fileName ?: info.rawName, rawPath, info.cleanTitle)
         attemptedPaths.add(rawPath)
-        val item = resolveMetadata(apiKey, info, rawPath)
 
-        if (item != null) {
-            cacheDb.put(item)
-            if (info.isSeries && info.seriesKey != item.queryKey) {
-                cacheDb.put(item.copy(queryKey = info.seriesKey))
-            }
-            if (info.seasonKey != null && info.seasonKey != item.queryKey) {
-                cacheDb.put(item.copy(queryKey = info.seasonKey!!))
-            }
-            if (item.hasPoster) {
-                com.codershubinc.aaxion_mob.core.data.PosterCacheManager.getInstance(context)
-                    .cachePosterAsync(item.posterUrl, this)
-            }
-            item
-        } else {
-            val notFoundItem = OmdbMediaItem(
-                queryKey = info.queryKey,
-                rawPath = rawPath,
-                imdbId = "NOT_FOUND",
-                title = info.cleanTitle,
-                year = info.year ?: "",
-                type = if (info.isSeries) "series" else "movie",
-                posterUrl = "NOT_FOUND",
-                lastUpdatedTs = System.currentTimeMillis()
-            )
-            cacheDb.put(notFoundItem)
-            null
-        }
+        val result = resolveFromServerCandidates(
+            context = context,
+            info = info,
+            rawPath = rawPath,
+            exactFilename = exactFilename,
+            refresh = forceRefresh
+        )
+
+        handleServerFetchPersistence(
+            context = context,
+            cacheDb = cacheDb,
+            info = info,
+            rawPath = rawPath,
+            result = result,
+            persistSharedKeys = true,
+            cacheNotFoundSentinel = true,
+            asyncScope = this
+        )
+        result
     }
 
     /**
-     * Queries OMDB for a given parsed media info with cache lookup and fallback.
+     * Resolves metadata across candidate title variations via GET /api/v1/imdb/cache.
+     * Note: the server matches by exact filename first, then normalized title, then live OMDb fetch.
      */
-    suspend fun fetchMetadata(
+    private suspend fun resolveFromServerCandidates(
         context: Context,
         info: ParsedMediaInfo,
-        rawPath: String
-    ): OmdbMediaItem? = withContext(Dispatchers.IO) {
-        val cacheDb = OmdbMetadataCacheDb.getInstance(context)
+        rawPath: String,
+        exactFilename: String,
+        refresh: Boolean
+    ): ServerImdbResult {
+        val candidates = info.getCandidateTitles().distinct().ifEmpty { listOf(info.cleanTitle) }
+        val mediaType = if (info.isSeries) "series" else null
+        var bestWithoutPoster: ServerImdbResult.Success? = null
 
-        // 1. Check SQLite Cache hierarchically
-        val existing = cacheDb.getForMedia(info, rawPath)
-        if (existing != null) {
-            return@withContext if (existing.isNotFound) null else existing
-        }
-        if (attemptedPaths.contains(rawPath)) {
-            return@withContext null
-        }
-
-        val apiKey = getApiKey(context)
-        if (apiKey.isBlank()) return@withContext null
-
-        attemptedPaths.add(rawPath)
-        val item = resolveMetadata(apiKey, info, rawPath)
-
-        if (item != null) {
-            cacheDb.put(item)
-            if (info.isSeries && info.seriesKey != item.queryKey) {
-                cacheDb.put(item.copy(queryKey = info.seriesKey))
-            }
-            if (info.seasonKey != null && info.seasonKey != item.queryKey) {
-                cacheDb.put(item.copy(queryKey = info.seasonKey!!))
-            }
-            if (item.hasPoster) {
-                com.codershubinc.aaxion_mob.core.data.PosterCacheManager.getInstance(context)
-                    .cachePosterAsync(item.posterUrl, this)
-            }
-            item
-        } else {
-            val notFoundItem = OmdbMediaItem(
-                queryKey = info.queryKey,
-                rawPath = rawPath,
-                imdbId = "NOT_FOUND",
-                title = info.cleanTitle,
-                year = info.year ?: "",
-                type = if (info.isSeries) "series" else "movie",
-                posterUrl = "NOT_FOUND",
-                lastUpdatedTs = System.currentTimeMillis()
-            )
-            cacheDb.put(notFoundItem)
-            null
-        }
-    }
-
-    /**
-     * Resolves metadata across candidate title variations without year first,
-     * falling back to year only when needed, to ensure highest match accuracy.
-     */
-    private fun resolveMetadata(
-        apiKey: String,
-        info: ParsedMediaInfo,
-        rawPath: String
-    ): OmdbMediaItem? {
-        val candidates = info.getCandidateTitles()
-
-        // Pass 1: Try all candidates without year (most accurate across festival premieres, re-releases, and scene years)
-        var bestItemWithoutPoster: OmdbMediaItem? = null
-        for (cand in candidates) {
-            val item = executeQuery(apiKey, cand, null, info.isSeries, info.queryKey, rawPath)
-            if (item != null) {
-                if (item.hasPoster) {
-                    return item
-                }
-                if (bestItemWithoutPoster == null) {
-                    bestItemWithoutPoster = item
-                }
-            }
-        }
-
-        // Pass 2: If a year was parsed from the filename and it's a movie, try primary candidate with year
+        // Pass 1: When year is parsed for a movie, query primary title with year first for exact match.
         if (!info.year.isNullOrBlank() && !info.isSeries) {
-            val primaryCand = candidates.firstOrNull() ?: info.cleanTitle
-            val item = executeQuery(apiKey, primaryCand, info.year, false, info.queryKey, rawPath)
-            if (item != null && item.hasPoster) {
-                return item
+            val primaryCand = candidates.first()
+            val res = executeServerCacheLookup(
+                context = context,
+                title = primaryCand,
+                filename = exactFilename,
+                year = info.year,
+                type = mediaType,
+                refresh = refresh,
+                queryKey = info.queryKey,
+                rawPath = rawPath
+            )
+            when (res) {
+                is ServerImdbResult.Success -> if (res.item.hasPoster) return res else bestWithoutPoster = res
+                is ServerImdbResult.NotConfigured,
+                is ServerImdbResult.AuthError,
+                is ServerImdbResult.Failure -> return res
+                is ServerImdbResult.NotFound -> Unit
             }
         }
 
-        // Pass 3: Fallback to the best match found (even if no poster yet on IMDb, e.g. "The Whisper Man 2026")
-        return bestItemWithoutPoster
-    }
-
-    private fun executeQuery(
-        apiKey: String,
-        title: String,
-        year: String?,
-        isSeries: Boolean,
-        queryKey: String,
-        rawPath: String
-    ): OmdbMediaItem? {
-        val urlBuilder = "https://www.omdbapi.com/".toHttpUrlOrNull()?.newBuilder() ?: return null
-        urlBuilder.addQueryParameter("apikey", apiKey)
-        urlBuilder.addQueryParameter("t", title)
-        if (!year.isNullOrBlank()) {
-            urlBuilder.addQueryParameter("y", year)
-        }
-        if (isSeries) {
-            urlBuilder.addQueryParameter("type", "series")
-        }
-
-        val request = Request.Builder()
-            .url(urlBuilder.build())
-            .get()
-            .build()
-
-        return try {
-            val response = Fetcher.getInstance().getClient().newCall(request).execute()
-            val bodyString = response.body?.string() ?: return null
-            val json = JSONObject(bodyString)
-            if (json.optString("Response", "False").equals("True", ignoreCase = true)) {
-                OmdbMediaItem(
-                    queryKey = queryKey,
-                    rawPath = rawPath,
-                    imdbId = json.optString("imdbID", ""),
-                    title = json.optString("Title", title),
-                    year = json.optString("Year", year ?: ""),
-                    type = json.optString("Type", if (isSeries) "series" else "movie"),
-                    posterUrl = json.optString("Poster", ""),
-                    plot = json.optString("Plot", ""),
-                    genre = json.optString("Genre", ""),
-                    rating = json.optString("imdbRating", ""),
-                    runtime = json.optString("Runtime", ""),
-                    director = json.optString("Director", ""),
-                    actors = json.optString("Actors", ""),
-                    lastUpdatedTs = System.currentTimeMillis()
-                )
-            } else {
-                null
+        // Pass 2: Try candidate titles without year filter (handles scene/festival year variance).
+        var lastNotFound: ServerImdbResult.NotFound = ServerImdbResult.NotFound("No match found")
+        for ((index, cand) in candidates.withIndex()) {
+            // Avoid bypassing server's cached title check repeatedly when trying secondary candidates.
+            val useRefresh = refresh && index == 0
+            val res = executeServerCacheLookup(
+                context = context,
+                title = cand,
+                filename = exactFilename,
+                year = null,
+                type = mediaType,
+                refresh = useRefresh,
+                queryKey = info.queryKey,
+                rawPath = rawPath
+            )
+            when (res) {
+                is ServerImdbResult.Success -> {
+                    if (res.item.hasPoster) return res
+                    if (bestWithoutPoster == null) bestWithoutPoster = res
+                }
+                is ServerImdbResult.NotConfigured,
+                is ServerImdbResult.AuthError,
+                is ServerImdbResult.Failure -> return res
+                is ServerImdbResult.NotFound -> lastNotFound = res
             }
-        } catch (_: Exception) {
-            null
         }
+
+        return bestWithoutPoster ?: lastNotFound
     }
 
     /**
      * Batch synchronizes metadata for files and folders inside designated Movies or Series directories.
+     * Stops early if server OMDb is unconfigured (503) or unauthenticated (401/403).
      */
     suspend fun syncDirectory(
         context: Context,
@@ -270,35 +282,46 @@ object OmdbClient {
     ) = withContext(Dispatchers.IO) {
         if (dirType == DirectoryMediaType.NONE) return@withContext
 
+        val ignoredFolderNames = setOf(
+            "sample", "samples", "sub", "subs", "subtitle", "subtitles",
+            "extra", "extras", "featurette", "featurettes"
+        )
         val itemsToProcess = when (dirType) {
             DirectoryMediaType.MOVIES -> files.filter { it.isVideo }
             DirectoryMediaType.SERIES -> files.filter { file ->
                 if (file.isVideo) true
-                else if (file.isDir) {
-                    val lower = file.name.lowercase().trim()
-                    lower !in setOf("sample", "samples", "sub", "subs", "subtitle", "subtitles", "extra", "extras", "featurette", "featurettes")
-                } else false
+                else if (file.isDir) file.name.lowercase(Locale.US).trim() !in ignoredFolderNames
+                else false
             }
             DirectoryMediaType.NONE -> emptyList()
         }
 
         val cacheDb = OmdbMetadataCacheDb.getInstance(context)
 
-        itemsToProcess.forEach { file ->
+        for (file in itemsToProcess) {
             val info = MediaTitleParser.parse(file.name, isSeriesHint = dirType == DirectoryMediaType.SERIES)
             if (cacheDb.getForMedia(info, file.rawPath) == null) {
-                fetchMetadata(context, info, file.rawPath)
+                val res = fetchMetadataResult(
+                    context = context,
+                    info = info,
+                    rawPath = file.rawPath,
+                    fileName = file.name,
+                    forceRefresh = false
+                )
+                if (res is ServerImdbResult.NotConfigured || res is ServerImdbResult.AuthError) {
+                    break
+                }
             }
         }
     }
 
     /**
      * Extracts an IMDb ID (e.g. "tt1877830") from a raw string, URL, or plain ID input.
+     * Matches server rule: `^tt\d{5,12}$`.
      */
     fun extractImdbId(input: String): String? {
         val trimmed = input.trim()
-        val regex = Regex("""(tt\d{5,10})""", RegexOption.IGNORE_CASE)
-        val match = regex.find(trimmed)
+        val match = imdbIdRegex.find(trimmed)
         if (match != null) {
             return match.value.lowercase(Locale.US)
         }
@@ -309,117 +332,64 @@ object OmdbClient {
     }
 
     /**
-     * Searches OMDB for movies or series matching [query], returning a list of candidates.
-     */
-    suspend fun search(
-        context: Context,
-        query: String,
-        type: String? = null,
-        year: String? = null
-    ): List<OmdbSearchResult> = withContext(Dispatchers.IO) {
-        val apiKey = getApiKey(context)
-        if (apiKey.isBlank()) return@withContext emptyList()
-
-        val urlBuilder = "https://www.omdbapi.com/".toHttpUrlOrNull()?.newBuilder() ?: return@withContext emptyList()
-        urlBuilder.addQueryParameter("apikey", apiKey)
-        urlBuilder.addQueryParameter("s", query.trim())
-        if (!type.isNullOrBlank() && type != "all") {
-            urlBuilder.addQueryParameter("type", type.lowercase(Locale.US))
-        }
-        if (!year.isNullOrBlank()) {
-            urlBuilder.addQueryParameter("y", year.trim())
-        }
-
-        val request = Request.Builder().url(urlBuilder.build()).get().build()
-        try {
-            val response = Fetcher.getInstance().getClient().newCall(request).execute()
-            val bodyString = response.body?.string() ?: return@withContext emptyList()
-            val json = JSONObject(bodyString)
-            if (json.optString("Response", "False").equals("True", ignoreCase = true)) {
-                val array = json.optJSONArray("Search") ?: return@withContext emptyList()
-                val list = mutableListOf<OmdbSearchResult>()
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    list.add(
-                        OmdbSearchResult(
-                            imdbId = obj.optString("imdbID", ""),
-                            title = obj.optString("Title", ""),
-                            year = obj.optString("Year", ""),
-                            type = obj.optString("Type", "movie"),
-                            posterUrl = obj.optString("Poster", "")
-                        )
-                    )
-                }
-                list
-            } else {
-                emptyList()
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    /**
-     * Fetches metadata directly by IMDb ID (e.g. "tt1877830"), caching the result in SQLite.
+     * Saves a custom per-filename IMDb override via POST /api/v1/imdb/cache/custom
+     * and caches it locally isolated to [rawPath].
      */
     suspend fun fetchByImdbId(
         context: Context,
         imdbId: String,
         rawPath: String,
-        queryKey: String = ""
-    ): OmdbMediaItem? = withContext(Dispatchers.IO) {
-        val cleanId = extractImdbId(imdbId) ?: imdbId.trim()
-        val apiKey = getApiKey(context)
-        if (apiKey.isBlank()) return@withContext null
+        queryKey: String = "",
+        fileName: String? = null,
+        titleHint: String? = null
+    ): OmdbMediaItem? = fetchByImdbIdResult(
+        context = context,
+        imdbId = imdbId,
+        rawPath = rawPath,
+        fileName = fileName,
+        titleHint = titleHint
+    ).itemOrNull
 
-        val urlBuilder = "https://www.omdbapi.com/".toHttpUrlOrNull()?.newBuilder() ?: return@withContext null
-        urlBuilder.addQueryParameter("apikey", apiKey)
-        urlBuilder.addQueryParameter("i", cleanId)
-        urlBuilder.addQueryParameter("plot", "full")
+    suspend fun fetchByImdbIdResult(
+        context: Context,
+        imdbId: String,
+        rawPath: String,
+        fileName: String? = null,
+        titleHint: String? = null
+    ): ServerImdbResult = withContext(Dispatchers.IO) {
+        val cleanId = extractImdbId(imdbId)
+            ?: return@withContext ServerImdbResult.Failure("Invalid IMDb ID format (expected tt followed by 5–12 digits)")
 
-        val request = Request.Builder().url(urlBuilder.build()).get().build()
-        try {
-            val response = Fetcher.getInstance().getClient().newCall(request).execute()
-            val bodyString = response.body?.string() ?: return@withContext null
-            val json = JSONObject(bodyString)
-            if (json.optString("Response", "False").equals("True", ignoreCase = true)) {
-                val item = OmdbMediaItem(
-                    queryKey = queryKey.ifBlank { "imdb:$cleanId" },
-                    rawPath = rawPath,
-                    imdbId = json.optString("imdbID", cleanId),
-                    title = json.optString("Title", ""),
-                    year = json.optString("Year", ""),
-                    type = json.optString("Type", "movie"),
-                    posterUrl = json.optString("Poster", ""),
-                    plot = json.optString("Plot", ""),
-                    genre = json.optString("Genre", ""),
-                    rating = json.optString("imdbRating", ""),
-                    runtime = json.optString("Runtime", ""),
-                    director = json.optString("Director", ""),
-                    actors = json.optString("Actors", ""),
-                    lastUpdatedTs = System.currentTimeMillis()
-                )
-                val cacheDb = OmdbMetadataCacheDb.getInstance(context)
-                cacheDb.put(item)
-                if (queryKey.isNotBlank() && queryKey != item.queryKey) {
-                    cacheDb.put(item.copy(queryKey = queryKey))
-                }
-                if (item.hasPoster) {
-                    com.codershubinc.aaxion_mob.core.data.PosterCacheManager.getInstance(context)
-                        .cachePosterAsync(item.posterUrl, this)
-                }
-                item
-            } else {
-                null
+        val exactFilename = resolveCacheFilename(fileName, rawPath, cleanId)
+        val result = executeCustomImdbSave(
+            context = context,
+            filename = exactFilename,
+            imdbId = cleanId,
+            title = titleHint?.trim()?.takeIf { it.isNotBlank() },
+            rawPath = rawPath
+        )
+
+        if (result is ServerImdbResult.Success) {
+            val cacheDb = OmdbMetadataCacheDb.getInstance(context)
+            val customItem = result.item.copy(
+                queryKey = customCacheKey(rawPath, exactFilename),
+                rawPath = rawPath,
+                isCustom = true
+            )
+            cacheDb.delete(rawPath)
+            cacheDb.put(customItem)
+            attemptedPaths.add(rawPath)
+            if (customItem.hasPoster) {
+                PosterCacheManager.getInstance(context).cachePosterAsync(customItem.posterUrl, this)
             }
-        } catch (_: Exception) {
-            null
+            return@withContext ServerImdbResult.Success(customItem, result.cachedOnServer)
         }
+        result
     }
 
     /**
-     * Resolves metadata via custom user query (auto-detecting IMDb ID or exact title search),
-     * caching the result in SQLite.
+     * Resolves metadata via custom user query (auto-detecting IMDb ID -> /cache/custom,
+     * or explicit title/year/type -> /cache?refresh=true) and caches locally.
      */
     suspend fun fetchByCustomQuery(
         context: Context,
@@ -427,48 +397,263 @@ object OmdbClient {
         year: String? = null,
         isSeries: Boolean = false,
         rawPath: String,
-        queryKey: String = ""
-    ): OmdbMediaItem? = withContext(Dispatchers.IO) {
-        val possibleId = extractImdbId(query)
+        queryKey: String = "",
+        fileName: String? = null,
+        explicitType: String? = null
+    ): OmdbMediaItem? = fetchByCustomQueryResult(
+        context = context,
+        query = query,
+        year = year,
+        isSeries = isSeries,
+        rawPath = rawPath,
+        queryKey = queryKey,
+        fileName = fileName,
+        explicitType = explicitType
+    ).itemOrNull
+
+    suspend fun fetchByCustomQueryResult(
+        context: Context,
+        query: String,
+        year: String? = null,
+        isSeries: Boolean = false,
+        rawPath: String,
+        queryKey: String = "",
+        fileName: String? = null,
+        explicitType: String? = null
+    ): ServerImdbResult = withContext(Dispatchers.IO) {
+        val trimmedQuery = query.trim()
+        val possibleId = extractImdbId(trimmedQuery)
         if (possibleId != null) {
-            return@withContext fetchByImdbId(context, possibleId, rawPath, queryKey)
+            return@withContext fetchByImdbIdResult(
+                context = context,
+                imdbId = possibleId,
+                rawPath = rawPath,
+                fileName = fileName
+            )
         }
 
-        val apiKey = getApiKey(context)
-        if (apiKey.isBlank()) return@withContext null
+        val exactFilename = resolveCacheFilename(fileName, rawPath, trimmedQuery)
+        val effectiveType = normalizeServerType(explicitType) ?: if (isSeries) "series" else null
+        val targetKey = queryKey.ifBlank { trimmedQuery.lowercase(Locale.US) }
 
-        val item = executeQuery(
-            apiKey = apiKey,
-            title = query.trim(),
+        val result = executeServerCacheLookup(
+            context = context,
+            title = trimmedQuery,
+            filename = exactFilename,
             year = year?.trim()?.takeIf { it.isNotBlank() },
-            isSeries = isSeries,
-            queryKey = queryKey.ifBlank { query.trim().lowercase(Locale.US) },
+            type = effectiveType,
+            refresh = true,
+            queryKey = targetKey,
             rawPath = rawPath
         )
 
-        if (item != null) {
+        if (result is ServerImdbResult.Success) {
             val cacheDb = OmdbMetadataCacheDb.getInstance(context)
-            cacheDb.put(item)
-            if (queryKey.isNotBlank() && queryKey != item.queryKey) {
-                cacheDb.put(item.copy(queryKey = queryKey))
+            val savedItem = result.item.copy(
+                queryKey = targetKey,
+                rawPath = rawPath
+            )
+            cacheDb.delete(rawPath)
+            cacheDb.put(savedItem)
+            attemptedPaths.add(rawPath)
+            if (savedItem.hasPoster) {
+                PosterCacheManager.getInstance(context).cachePosterAsync(savedItem.posterUrl, this)
             }
-            if (item.hasPoster) {
-                com.codershubinc.aaxion_mob.core.data.PosterCacheManager.getInstance(context)
-                    .cachePosterAsync(item.posterUrl, this)
-            }
+            return@withContext ServerImdbResult.Success(savedItem, result.cachedOnServer)
         }
-        item
+        result
     }
 
     /**
-     * Removes cached OMDB metadata link for this path and query key.
+     * Removes local cached IMDb metadata link for this path and query key.
      */
     suspend fun unlinkMetadata(
         context: Context,
         rawPath: String,
         queryKey: String? = null
     ) = withContext(Dispatchers.IO) {
+        attemptedPaths.remove(rawPath)
         val cacheDb = OmdbMetadataCacheDb.getInstance(context)
-        cacheDb.delete(rawPath, queryKey)
+        cacheDb.delete(rawPath, customCacheKey(rawPath))
+        if (!queryKey.isNullOrBlank()) {
+            cacheDb.delete(rawPath, queryKey)
+        }
+    }
+
+    private fun handleServerFetchPersistence(
+        context: Context,
+        cacheDb: OmdbMetadataCacheDb,
+        info: ParsedMediaInfo,
+        rawPath: String,
+        result: ServerImdbResult,
+        persistSharedKeys: Boolean,
+        cacheNotFoundSentinel: Boolean,
+        asyncScope: CoroutineScope
+    ) {
+        when (result) {
+            is ServerImdbResult.Success -> {
+                val item = result.item
+                if (item.isCustom) {
+                    val customKey = customCacheKey(rawPath, item.title)
+                    val customItem = item.copy(queryKey = customKey, rawPath = rawPath)
+                    cacheDb.delete(rawPath)
+                    cacheDb.put(customItem)
+                } else {
+                    cacheDb.delete(rawPath, customCacheKey(rawPath))
+                    cacheDb.put(item)
+                    if (persistSharedKeys) {
+                        if (info.isSeries && info.seriesKey != item.queryKey) {
+                            cacheDb.put(item.copy(queryKey = info.seriesKey))
+                        }
+                        val seasonKey = info.seasonKey
+                        if (seasonKey != null && seasonKey != item.queryKey) {
+                            cacheDb.put(item.copy(queryKey = seasonKey))
+                        }
+                    }
+                }
+                if (item.hasPoster) {
+                    PosterCacheManager.getInstance(context).cachePosterAsync(item.posterUrl, asyncScope)
+                }
+            }
+            is ServerImdbResult.NotFound -> {
+                if (cacheNotFoundSentinel) {
+                    val notFoundItem = OmdbMediaItem(
+                        queryKey = info.queryKey,
+                        rawPath = rawPath,
+                        imdbId = "NOT_FOUND",
+                        title = info.cleanTitle,
+                        year = info.year ?: "",
+                        type = if (info.isSeries) "series" else "movie",
+                        posterUrl = "NOT_FOUND",
+                        lastUpdatedTs = System.currentTimeMillis()
+                    )
+                    cacheDb.put(notFoundItem)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private suspend fun executeServerCacheLookup(
+        context: Context,
+        title: String,
+        filename: String,
+        year: String?,
+        type: String?,
+        refresh: Boolean,
+        queryKey: String,
+        rawPath: String
+    ): ServerImdbResult {
+        val serverUri = ServerHandler.getServerUri(context)
+        if (serverUri.isBlank()) {
+            return ServerImdbResult.Failure("No active Aaxion server connected")
+        }
+
+        val tokenManager = TokenManager.getInstance(context)
+        return try {
+            val response = tokenManager.withAuthRetry(serverUri) { auth ->
+                Fetcher.getInstance().getService(serverUri).getImdbCache(
+                    title = title,
+                    filename = filename,
+                    year = year?.takeIf { it.isNotBlank() },
+                    type = normalizeServerType(type),
+                    refresh = if (refresh) true else null,
+                    token = "Bearer $auth"
+                )
+            }
+            mapServerResponse(response, queryKey = queryKey, rawPath = rawPath)
+        } catch (e: Exception) {
+            ServerImdbResult.Failure(e.localizedMessage ?: "Failed to reach server IMDb cache")
+        }
+    }
+
+    private suspend fun executeCustomImdbSave(
+        context: Context,
+        filename: String,
+        imdbId: String,
+        title: String?,
+        rawPath: String
+    ): ServerImdbResult {
+        val serverUri = ServerHandler.getServerUri(context)
+        if (serverUri.isBlank()) {
+            return ServerImdbResult.Failure("No active Aaxion server connected")
+        }
+
+        val tokenManager = TokenManager.getInstance(context)
+        return try {
+            val body = IMDbCustomCacheRequestDto(
+                filename = filename,
+                title = title,
+                imdbId = imdbId
+            )
+            val response = tokenManager.withAuthRetry(serverUri) { auth ->
+                Fetcher.getInstance().getService(serverUri).saveCustomImdbCache(
+                    body = body,
+                    token = "Bearer $auth"
+                )
+            }
+            mapServerResponse(
+                response = response,
+                queryKey = customCacheKey(rawPath, filename),
+                rawPath = rawPath
+            )
+        } catch (e: Exception) {
+            ServerImdbResult.Failure(e.localizedMessage ?: "Failed to save custom IMDb override")
+        }
+    }
+
+    internal fun mapServerResponse(
+        response: Response<IMDbCacheResponseDto>,
+        queryKey: String,
+        rawPath: String
+    ): ServerImdbResult {
+        if (response.isSuccessful) {
+            val body = response.body()
+            val entry = body?.data
+            if (entry != null && (entry.title.isNotBlank() || entry.imdbId.isNotBlank())) {
+                _serverStatus.value = ServerImdbStatus.ACTIVE
+                val effectiveKey = if (entry.isCustom) customCacheKey(rawPath, entry.filename) else queryKey
+                return ServerImdbResult.Success(
+                    item = entry.toOmdbMediaItem(queryKey = effectiveKey, rawPath = rawPath),
+                    cachedOnServer = body.cached
+                )
+            }
+            return ServerImdbResult.NotFound("Empty metadata payload returned by server")
+        }
+
+        val errMsg = extractErrorMessage(response)
+        return when (response.code()) {
+            404 -> {
+                _serverStatus.value = ServerImdbStatus.ACTIVE
+                ServerImdbResult.NotFound(errMsg.ifBlank { "No match found" })
+            }
+            503 -> {
+                _serverStatus.value = ServerImdbStatus.KEY_NOT_CONFIGURED
+                ServerImdbResult.NotConfigured(errMsg.ifBlank { "OMDB_API_KEY is not configured on the server" })
+            }
+            401, 403 -> {
+                _serverStatus.value = ServerImdbStatus.AUTH_REQUIRED
+                ServerImdbResult.AuthError(errMsg.ifBlank { "Full-access authentication required" })
+            }
+            else -> {
+                _serverStatus.value = ServerImdbStatus.ERROR
+                ServerImdbResult.Failure(errMsg.ifBlank { "Server returned HTTP ${response.code()}" })
+            }
+        }
+    }
+
+    internal fun extractErrorMessage(response: Response<*>): String {
+        val raw = runCatching { response.errorBody()?.string() }.getOrNull().orEmpty().trim()
+        if (raw.isNotBlank()) {
+            runCatching {
+                val elem = JsonParser.parseString(raw)
+                if (elem.isJsonObject) {
+                    val msg = elem.asJsonObject.get("error")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+                    if (msg.isNotBlank()) return msg
+                }
+            }
+            return raw.take(180)
+        }
+        return response.message().orEmpty()
     }
 }

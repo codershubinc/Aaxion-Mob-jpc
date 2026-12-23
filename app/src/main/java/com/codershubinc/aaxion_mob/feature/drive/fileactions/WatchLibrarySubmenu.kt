@@ -29,13 +29,16 @@ import com.codershubinc.aaxion_mob.core.data.OmdbMediaItem
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryManager
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaStatus
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryResult
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryStore
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
 import com.codershubinc.aaxion_mob.core.media.ParsedMediaInfo
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
 import com.codershubinc.aaxion_mob.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -64,9 +67,10 @@ fun WatchLibrarySubmenu(
     val imdbId = cachedOmdb?.imdbId?.takeIf { it.isNotBlank() && it != "NOT_FOUND" }
     val identifier = imdbId ?: title
 
+    val watchLibraryConfig by WatchLibraryStore.configState.collectAsState()
     var isExpanded by remember { mutableStateOf(false) }
-    var isNeverAdd by remember(imdbId, title) {
-        mutableStateOf(WatchLibraryManager.isNeverAddToWatchLibrary(context, imdbId, title))
+    val isNeverAdd = remember(watchLibraryConfig.ignoredTitles, imdbId, title) {
+        WatchLibraryManager.isNeverAddToWatchLibrary(context, imdbId, title)
     }
     var wlStatus by remember(identifier) {
         mutableStateOf<WatchLibraryMediaStatus>(WatchLibraryMediaStatus.Idle)
@@ -74,7 +78,7 @@ fun WatchLibrarySubmenu(
     var isScrobbling by remember { mutableStateOf(false) }
 
     fun refreshStatus() {
-        if (!WatchLibraryManager.isConfigured(context)) {
+        if (!watchLibraryConfig.isConfigured) {
             wlStatus = WatchLibraryMediaStatus.Unconfigured
             return
         }
@@ -199,7 +203,7 @@ fun WatchLibrarySubmenu(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(CornerRadiusChip))
-                        .background(Color.Black.copy(alpha = 0.45f))
+                        .background(Surface1)
                         .border(0.8.dp, AaxionDanger.copy(alpha = 0.55f), RoundedCornerShape(CornerRadiusChip))
                         .padding(11.dp)
                 ) {
@@ -238,17 +242,17 @@ fun WatchLibrarySubmenu(
                     }
                 }
 
-                GlassButton(
+                AaxionButton(
                     text = "Allow Adding to Watch Library",
+                    variant = AaxionButtonVariant.SUCCESS,
+                    size = AaxionButtonSize.SM,
+                    accentColor = AccentEmerald,
                     onClick = {
                         WatchLibraryManager.setNeverAddToWatchLibrary(context, imdbId, title, false)
-                        isNeverAdd = false
                         AaxionToast.show(context, "Title unblocked for Watch Library")
                         refreshStatus()
                     },
-                    cornerRadius = CornerRadiusBadgeMedium,
-                    accentColor = AccentEmerald,
-                    modifier = Modifier.fillMaxWidth().height(36.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
             } else {
                 // Status banner
@@ -376,7 +380,6 @@ fun WatchLibrarySubmenu(
                         .border(0.7.dp, AaxionDanger.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusBadgeMedium))
                         .clickable {
                             WatchLibraryManager.setNeverAddToWatchLibrary(context, imdbId, title, true)
-                            isNeverAdd = true
                             AaxionToast.show(context, "Title excluded from Watch Library")
                         }
                         .padding(horizontal = 10.dp, vertical = 8.dp),

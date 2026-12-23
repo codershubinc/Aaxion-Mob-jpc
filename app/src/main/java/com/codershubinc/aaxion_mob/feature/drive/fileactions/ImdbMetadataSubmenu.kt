@@ -8,45 +8,88 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.BookmarkAdded
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.MovieFilter
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.core.data.OmdbMediaItem
 import com.codershubinc.aaxion_mob.core.media.ParsedMediaInfo
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
-import com.codershubinc.aaxion_mob.core.network.OmdbSearchResult
+import com.codershubinc.aaxion_mob.core.network.ServerImdbResult
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.theme.AaxionDanger
+import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
+import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusBadge
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
+import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
+import com.codershubinc.aaxion_mob.ui.theme.HairlineBorder
+import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
+import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.Surface1
+import com.codershubinc.aaxion_mob.ui.theme.Surface2
+import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
+import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
+import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 import kotlinx.coroutines.launch
 
 /**
- * Expandable submenu in file actions for IMDb / OMDB metadata lookup.
- * Supports auto-detection, custom text queries, year filtering, and direct IMDb ID (tt...) input.
+ * Expandable submenu in FileActionModal wired to Aaxion Server's IMDb/OMDb cache endpoints:
+ * - GET /api/v1/imdb/cache (auto-match, refresh, custom title + year + type)
+ * - POST /api/v1/imdb/cache/custom (per-filename custom override by IMDb ID)
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImdbMetadataSubmenu(
     file: FileItem,
@@ -57,31 +100,34 @@ fun ImdbMetadataSubmenu(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val accentColor = LocalAccentColor.current
     var isExpanded by remember { mutableStateOf(false) }
 
-    // Search state
     var queryInput by remember { mutableStateOf("") }
     var yearInput by remember { mutableStateOf("") }
-    var selectedType by remember { mutableStateOf(if (isSeriesDefault) "series" else "movie") }
-    var isSearching by remember { mutableStateOf(false) }
-    var isAutoDetecting by remember { mutableStateOf(false) }
-    var searchResults by remember { mutableStateOf<List<OmdbSearchResult>>(emptyList()) }
-    var searchError by remember { mutableStateOf<String?>(null) }
+    var selectedType by remember(isSeriesDefault) { mutableStateOf(if (isSeriesDefault) "series" else "all") }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    var requestError by remember { mutableStateOf<String?>(null) }
 
     val detectedImdbId = remember(queryInput) {
         OmdbClient.extractImdbId(queryInput)
     }
 
-    // Submenu Header Row
     ModalActionItem(
         icon = Icons.Default.MovieFilter,
-        title = if (cachedOmdb != null) "IMDb Metadata (${cachedOmdb.title})" else "IMDb / OMDB Metadata",
+        title = if (cachedOmdb != null) "IMDb Metadata (${cachedOmdb.title})" else "IMDb Metadata",
         subtitle = if (cachedOmdb != null) {
-            "${if (cachedOmdb.year.isNotBlank()) "${cachedOmdb.year} • " else ""}${cachedOmdb.imdbId.ifBlank { "Matched" }} • Tap to edit / custom search"
+            buildString {
+                if (cachedOmdb.year.isNotBlank()) append("${cachedOmdb.year} • ")
+                append(cachedOmdb.imdbId.ifBlank { "Matched" })
+                if (cachedOmdb.isCustom) append(" • Custom")
+                append(" • Tap to refresh or override")
+            }
         } else {
-            "Auto-detect, custom query, or enter IMDb ID (tt...)"
+            "Server IMDb lookup or custom ID (tt...) override"
         },
-        accentColor = ActionNeutralIconTint,
+        accentColor = if (cachedOmdb?.isCustom == true) AccentEmerald else ActionNeutralIconTint,
         onClick = { isExpanded = !isExpanded },
         trailingContent = {
             Icon(
@@ -102,73 +148,184 @@ fun ImdbMetadataSubmenu(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Surface2.copy(alpha = 0.55f))
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 1. Quick Actions Row: Auto-Detect & Clear
+            // Current Server Cache Status Strip
+            if (cachedOmdb != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(CornerRadiusChip))
+                        .background(Surface1)
+                        .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusChip))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (cachedOmdb.isCustom) "Custom filename override" else "Matched via server cache",
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = ModernSans
+                        )
+                        if (cachedOmdb.isCustom) {
+                            Text(
+                                text = "Applies only to ${file.name}",
+                                color = TextTertiary,
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMono,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(CornerRadiusBadge))
+                            .background(
+                                (if (cachedOmdb.isCustom) AccentEmerald else accentColor).copy(alpha = 0.16f)
+                            )
+                            .border(
+                                width = 0.7.dp,
+                                color = (if (cachedOmdb.isCustom) AccentEmerald else accentColor).copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(CornerRadiusBadge)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (cachedOmdb.isCustom) "CUSTOM • ${cachedOmdb.imdbId}" else cachedOmdb.imdbId,
+                            color = if (cachedOmdb.isCustom) AccentEmerald else accentColor,
+                            fontSize = 9.5.sp,
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // 1. Quick Actions Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ModalCompactPillButton(
-                    text = if (isAutoDetecting) "Detecting..." else "Auto-Detect",
-                    icon = Icons.Default.AutoFixHigh,
-                    accentColor = AccentAmber,
-                    isPrimary = cachedOmdb == null,
-                    modifier = Modifier.weight(1f),
+                AaxionButton(
+                    text = when {
+                        isRefreshing -> "Fetching..."
+                        cachedOmdb != null -> "Refresh"
+                        else -> "Auto-Match"
+                    },
+                    icon = if (cachedOmdb != null) Icons.Default.Refresh else Icons.Default.AutoFixHigh,
                     onClick = {
-                        if (!isAutoDetecting) {
-                            isAutoDetecting = true
+                        if (!isRefreshing && !isSubmitting) {
+                            isRefreshing = true
+                            requestError = null
                             scope.launch {
-                                val res = OmdbClient.fetchMovieMetadata(
-                                    context = context,
-                                    fileName = file.name,
-                                    rawPath = file.rawPath,
-                                    isSeries = isSeriesDefault,
-                                    forceRefresh = true
-                                )
-                                isAutoDetecting = false
-                                onOmdbUpdated(res)
-                                if (res != null) {
-                                    AaxionToast.show(context, "Matched: ${res.title} (${res.year})")
+                                val res = if (cachedOmdb?.isCustom == true && cachedOmdb.imdbId.isNotBlank()) {
+                                    OmdbClient.fetchByImdbIdResult(
+                                        context = context,
+                                        imdbId = cachedOmdb.imdbId,
+                                        rawPath = file.rawPath,
+                                        fileName = file.name,
+                                        titleHint = parsedMedia?.cleanTitle
+                                    )
                                 } else {
-                                    AaxionToast.show(context, "No automatic match. Try custom search or IMDb ID below.")
+                                    OmdbClient.fetchMovieMetadataResult(
+                                        context = context,
+                                        fileName = file.name,
+                                        rawPath = file.rawPath,
+                                        isSeries = isSeriesDefault,
+                                        forceRefresh = true
+                                    )
                                 }
+                                isRefreshing = false
+                                handleServerOutcome(
+                                    result = res,
+                                    onMatched = { item ->
+                                        onOmdbUpdated(item)
+                                        AaxionToast.show(context, "Matched: ${item.title} (${item.year})")
+                                    },
+                                    onError = { msg -> requestError = msg }
+                                )
                             }
                         }
-                    }
+                    },
+                    variant = if (cachedOmdb == null) AaxionButtonVariant.PRIMARY else AaxionButtonVariant.SECONDARY,
+                    size = AaxionButtonSize.SM,
+                    isLoading = isRefreshing,
+                    enabled = !isRefreshing && !isSubmitting,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f)
                 )
 
+                if (cachedOmdb?.isCustom == true) {
+                    AaxionButton(
+                        text = "Auto-Match",
+                        icon = Icons.Default.AutoFixHigh,
+                        onClick = {
+                            if (!isRefreshing && !isSubmitting) {
+                                isRefreshing = true
+                                requestError = null
+                                scope.launch {
+                                    val res = OmdbClient.fetchMovieMetadataResult(
+                                        context = context,
+                                        fileName = file.name,
+                                        rawPath = file.rawPath,
+                                        isSeries = isSeriesDefault,
+                                        forceRefresh = true
+                                    )
+                                    isRefreshing = false
+                                    handleServerOutcome(
+                                        result = res,
+                                        onMatched = { item ->
+                                            onOmdbUpdated(item)
+                                            AaxionToast.show(context, "Reset to auto-match: ${item.title}")
+                                        },
+                                        onError = { msg -> requestError = msg }
+                                    )
+                                }
+                            }
+                        },
+                        variant = AaxionButtonVariant.TONAL,
+                        size = AaxionButtonSize.SM,
+                        enabled = !isRefreshing && !isSubmitting,
+                        accentColor = accentColor
+                    )
+                }
+
                 if (cachedOmdb != null) {
-                    ModalCompactPillButton(
-                        text = "Unlink",
+                    AaxionButton(
+                        text = "Clear",
                         icon = Icons.Default.LinkOff,
-                        accentColor = AaxionDanger,
-                        modifier = Modifier.weight(0.6f),
                         onClick = {
                             scope.launch {
                                 OmdbClient.unlinkMetadata(context, file.rawPath, parsedMedia?.queryKey)
                                 onOmdbUpdated(null)
-                                AaxionToast.show(context, "IMDb metadata unlinked")
+                                requestError = null
+                                AaxionToast.show(context, "Local IMDb cache cleared")
                             }
-                        }
+                        },
+                        variant = AaxionButtonVariant.DANGER,
+                        size = AaxionButtonSize.SM,
+                        enabled = !isRefreshing && !isSubmitting,
+                        accentColor = accentColor
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
             InsetGlassDivider(startIndent = 0.dp)
-            Spacer(modifier = Modifier.height(10.dp))
 
-            // 2. Custom Match / IMDb ID Header
+            // 2. Title Match or Custom IMDb ID Override Section
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "CUSTOM QUERY OR IMDB ID",
-                    color = AccentAmber,
+                    text = "TITLE MATCH OR CUSTOM IMDb ID",
+                    color = accentColor,
                     fontSize = 10.sp,
                     fontFamily = ModernSans,
                     fontWeight = FontWeight.Bold,
@@ -193,18 +350,15 @@ fun ImdbMetadataSubmenu(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // 3. Search / ID Input Field
             OutlinedTextField(
                 value = queryInput,
                 onValueChange = {
                     queryInput = it
-                    searchError = null
+                    requestError = null
                 },
                 placeholder = {
                     Text(
-                        text = "Title or IMDb ID (e.g. Inception or tt1375666)",
+                        text = "Title or IMDb ID (e.g. Interstellar or tt0816692)",
                         color = TextTertiary,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -221,7 +375,7 @@ fun ImdbMetadataSubmenu(
                 },
                 trailingIcon = {
                     if (queryInput.isNotBlank()) {
-                        IconButton(onClick = { queryInput = ""; searchResults = emptyList(); searchError = null }) {
+                        IconButton(onClick = { queryInput = ""; requestError = null }) {
                             Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextTertiary, modifier = Modifier.size(16.dp))
                         }
                     }
@@ -229,88 +383,16 @@ fun ImdbMetadataSubmenu(
                 singleLine = true,
                 shape = RoundedCornerShape(CornerRadiusPill),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = if (detectedImdbId != null) AccentEmerald else AccentAmber,
+                    focusedBorderColor = if (detectedImdbId != null) AccentEmerald else accentColor,
                     unfocusedBorderColor = GlassHairline,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
-                    cursorColor = AccentAmber
+                    cursorColor = if (detectedImdbId != null) AccentEmerald else accentColor
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
-                    executeSearch(
-                        context = context,
-                        scope = scope,
-                        query = queryInput,
-                        detectedId = detectedImdbId,
-                        year = yearInput,
-                        type = selectedType,
-                        rawPath = file.rawPath,
-                        queryKey = parsedMedia?.queryKey ?: "",
-                        onSearching = { isSearching = it },
-                        onResults = { searchResults = it },
-                        onError = { searchError = it },
-                        onSuccess = { item ->
-                            onOmdbUpdated(item)
-                            searchResults = emptyList()
-                            queryInput = ""
-                        }
-                    )
-                }),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 4. Filters & Controls Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Type selector chips
-                listOf("movie" to "Movie", "series" to "Series", "all" to "All").forEach { (typeKey, label) ->
-                    val isSelected = selectedType == typeKey
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(CornerRadiusPill))
-                            .background(if (isSelected) AccentAmber.copy(alpha = 0.2f) else Surface1)
-                            .border(0.7.dp, if (isSelected) AccentAmber.copy(alpha = 0.6f) else HairlineBorder, RoundedCornerShape(CornerRadiusPill))
-                            .clickable { selectedType = typeKey }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (isSelected) AccentAmber else TextTertiary,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                // Optional Year Box
-                OutlinedTextField(
-                    value = yearInput,
-                    onValueChange = { if (it.length <= 4) yearInput = it },
-                    placeholder = { Text("Year", color = TextTertiary, fontSize = 11.sp) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(CornerRadiusChip),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AccentAmber,
-                        unfocusedBorderColor = GlassHairline,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        cursorColor = AccentAmber
-                    ),
-                    modifier = Modifier.width(76.dp)
-                )
-
-                // Search / Fetch Button
-                GlassButton(
-                    text = if (detectedImdbId != null) "Fetch ID" else "Search",
-                    onClick = {
-                        executeSearch(
+                    if (queryInput.isNotBlank() && !isSubmitting && !isRefreshing) {
+                        executeServerMatchOrOverride(
                             context = context,
                             scope = scope,
                             query = queryInput,
@@ -318,244 +400,197 @@ fun ImdbMetadataSubmenu(
                             year = yearInput,
                             type = selectedType,
                             rawPath = file.rawPath,
+                            fileName = file.name,
                             queryKey = parsedMedia?.queryKey ?: "",
-                            onSearching = { isSearching = it },
-                            onResults = { searchResults = it },
-                            onError = { searchError = it },
+                            titleHint = parsedMedia?.cleanTitle,
+                            onBusy = { isSubmitting = it },
+                            onError = { requestError = it },
                             onSuccess = { item ->
                                 onOmdbUpdated(item)
-                                searchResults = emptyList()
                                 queryInput = ""
                             }
                         )
-                    },
-                    icon = if (detectedImdbId != null) Icons.Default.CloudDownload else Icons.Default.Search,
-                    isPrimary = true,
-                    isLoading = isSearching,
-                    enabled = queryInput.isNotBlank() && !isSearching,
-                    accentColor = if (detectedImdbId != null) AccentEmerald else AccentAmber,
-                    cornerRadius = CornerRadiusChip
-                )
+                    }
+                }),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Type & Year filters (relevant for /api/v1/imdb/cache title lookup; hidden for direct IMDb ID)
+            AnimatedVisibility(visible = detectedImdbId == null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FlowRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("all" to "All", "movie" to "Movie", "series" to "Series", "episode" to "Episode").forEach { (typeKey, label) ->
+                            val isSelected = selectedType == typeKey
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(CornerRadiusPill))
+                                    .background(if (isSelected) accentColor.copy(alpha = 0.2f) else Surface1)
+                                    .border(
+                                        0.7.dp,
+                                        if (isSelected) accentColor.copy(alpha = 0.6f) else HairlineBorder,
+                                        RoundedCornerShape(CornerRadiusPill)
+                                    )
+                                    .clickable { selectedType = typeKey }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSelected) accentColor else TextTertiary,
+                                    fontSize = 11.sp,
+                                    fontFamily = ModernSans,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = yearInput,
+                        onValueChange = { input ->
+                            val digits = input.filter { it.isDigit() }
+                            if (digits.length <= 4) yearInput = digits
+                        },
+                        placeholder = { Text("Year", color = TextTertiary, fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        shape = RoundedCornerShape(CornerRadiusChip),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = GlassHairline,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            cursorColor = accentColor
+                        ),
+                        modifier = Modifier.width(76.dp)
+                    )
+                }
             }
 
-            // 5. Search Results / Errors
-            if (searchError != null) {
-                Spacer(modifier = Modifier.height(8.dp))
+            if (detectedImdbId != null) {
                 Text(
-                    text = searchError!!,
-                    color = AaxionDanger,
-                    fontSize = 11.sp,
+                    text = "Locks IMDb ID $detectedImdbId specifically to ${file.name} via server custom override.",
+                    color = AccentEmerald,
+                    fontSize = 10.5.sp,
                     fontFamily = ModernSans
                 )
             }
 
-            if (searchResults.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "SEARCH RESULTS (${searchResults.size}) • TAP TO LINK",
-                    color = TextSecondary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp
-                )
-                Spacer(modifier = Modifier.height(6.dp))
+            AaxionButton(
+                text = if (detectedImdbId != null) "Save Custom IMDb ID" else "Fetch Server Match",
+                icon = if (detectedImdbId != null) Icons.Default.BookmarkAdded else Icons.Default.CloudDownload,
+                onClick = {
+                    executeServerMatchOrOverride(
+                        context = context,
+                        scope = scope,
+                        query = queryInput,
+                        detectedId = detectedImdbId,
+                        year = yearInput,
+                        type = selectedType,
+                        rawPath = file.rawPath,
+                        fileName = file.name,
+                        queryKey = parsedMedia?.queryKey ?: "",
+                        titleHint = parsedMedia?.cleanTitle,
+                        onBusy = { isSubmitting = it },
+                        onError = { requestError = it },
+                        onSuccess = { item ->
+                            onOmdbUpdated(item)
+                            queryInput = ""
+                        }
+                    )
+                },
+                variant = AaxionButtonVariant.PRIMARY,
+                size = AaxionButtonSize.SM,
+                isLoading = isSubmitting,
+                enabled = queryInput.isNotBlank() && !isSubmitting && !isRefreshing,
+                accentColor = if (detectedImdbId != null) AccentEmerald else accentColor,
+                modifier = Modifier.fillMaxWidth()
+            )
 
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp)
-                ) {
-                    items(searchResults) { result ->
-                        SearchResultCard(
-                            result = result,
-                            onClick = {
-                                isSearching = true
-                                scope.launch {
-                                    val item = OmdbClient.fetchByImdbId(
-                                        context = context,
-                                        imdbId = result.imdbId,
-                                        rawPath = file.rawPath,
-                                        queryKey = parsedMedia?.queryKey ?: ""
-                                    )
-                                    isSearching = false
-                                    if (item != null) {
-                                        onOmdbUpdated(item)
-                                        searchResults = emptyList()
-                                        queryInput = ""
-                                        AaxionToast.show(context, "Linked: ${item.title} (${item.year})")
-                                    } else {
-                                        AaxionToast.show(context, "Failed to load details for ${result.imdbId}")
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
+            if (requestError != null) {
+                Text(
+                    text = requestError!!,
+                    color = if (requestError!!.contains("OMDB_API_KEY", ignoreCase = true)) AccentAmber else AaxionDanger,
+                    fontSize = 11.sp,
+                    fontFamily = ModernSans
+                )
             }
         }
     }
 }
 
-private fun executeSearch(
+private fun executeServerMatchOrOverride(
     context: android.content.Context,
     scope: kotlinx.coroutines.CoroutineScope,
     query: String,
     detectedId: String?,
     year: String?,
-    type: String?,
+    type: String,
     rawPath: String,
+    fileName: String,
     queryKey: String,
-    onSearching: (Boolean) -> Unit,
-    onResults: (List<OmdbSearchResult>) -> Unit,
+    titleHint: String?,
+    onBusy: (Boolean) -> Unit,
     onError: (String?) -> Unit,
     onSuccess: (OmdbMediaItem) -> Unit
 ) {
     val trimmed = query.trim()
     if (trimmed.isBlank()) return
 
-    onSearching(true)
+    onBusy(true)
     onError(null)
-    onResults(emptyList())
 
     scope.launch {
-        if (detectedId != null) {
-            // Direct IMDb ID Lookup
-            val item = OmdbClient.fetchByImdbId(
+        val result = if (detectedId != null) {
+            OmdbClient.fetchByImdbIdResult(
                 context = context,
                 imdbId = detectedId,
                 rawPath = rawPath,
-                queryKey = queryKey
+                fileName = fileName,
+                titleHint = titleHint
             )
-            onSearching(false)
-            if (item != null) {
-                onSuccess(item)
-                AaxionToast.show(context, "Matched: ${item.title} (${item.year})")
-            } else {
-                onError("No title found on IMDb for ID $detectedId")
-            }
         } else {
-            // Query OMDB search API
-            val results = OmdbClient.search(
+            OmdbClient.fetchByCustomQueryResult(
                 context = context,
                 query = trimmed,
-                type = type,
-                year = year?.takeIf { it.isNotBlank() }
+                year = year?.takeIf { it.isNotBlank() },
+                isSeries = type == "series",
+                rawPath = rawPath,
+                queryKey = queryKey,
+                fileName = fileName,
+                explicitType = type
             )
-            onSearching(false)
-            if (results.isNotEmpty()) {
-                onResults(results)
-            } else {
-                // Try exact title lookup fallback
-                val item = OmdbClient.fetchByCustomQuery(
-                    context = context,
-                    query = trimmed,
-                    year = year,
-                    isSeries = type == "series",
-                    rawPath = rawPath,
-                    queryKey = queryKey
-                )
-                if (item != null) {
-                    onSuccess(item)
-                    AaxionToast.show(context, "Matched: ${item.title} (${item.year})")
-                } else {
-                    onError("No OMDB matches found for '$trimmed'. Try entering the IMDb ID (tt...) directly.")
-                }
-            }
         }
+        onBusy(false)
+        handleServerOutcome(
+            result = result,
+            onMatched = { item ->
+                onSuccess(item)
+                val label = if (item.isCustom) "Custom ID saved" else "Matched"
+                AaxionToast.show(context, "$label: ${item.title} (${item.year})")
+            },
+            onError = onError
+        )
     }
 }
 
-@Composable
-private fun SearchResultCard(
-    result: OmdbSearchResult,
-    onClick: () -> Unit
+private fun handleServerOutcome(
+    result: ServerImdbResult,
+    onMatched: (OmdbMediaItem) -> Unit,
+    onError: (String) -> Unit
 ) {
-    val context = LocalContext.current
-    val cardShape = RoundedCornerShape(CornerRadiusChip)
-    Column(
-        modifier = Modifier
-            .width(108.dp)
-            .clip(cardShape)
-            .background(Surface1)
-            .border(0.8.dp, GlassHairline, cardShape)
-            .clickable(onClick = onClick)
-            .padding(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .width(96.dp)
-                .height(130.dp)
-                .clip(RoundedCornerShape(CornerRadiusCompact))
-                .background(Surface2),
-            contentAlignment = Alignment.Center
-        ) {
-            if (result.hasPoster) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(result.posterUrl)
-                        .crossfade(true)
-                        .size(220)
-                        .build(),
-                    contentDescription = result.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Icon(
-                    imageVector = if (result.type.equals("series", ignoreCase = true)) Icons.Default.Tv else Icons.Default.Movie,
-                    contentDescription = null,
-                    tint = TextTertiary,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(2.dp)
-                    .clip(RoundedCornerShape(CornerRadiusBar))
-                    .background(Color.Black.copy(alpha = 0.85f))
-                    .padding(horizontal = 3.dp, vertical = 1.dp)
-            ) {
-                Text(
-                    text = result.type.uppercase(),
-                    color = if (result.type.equals("series", ignoreCase = true)) AccentViolet else AccentAmber,
-                    fontSize = 7.5.sp,
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(5.dp))
-
-        Text(
-            text = result.title,
-            color = TextPrimary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = result.year,
-                color = TextTertiary,
-                fontSize = 10.sp,
-                fontFamily = JetBrainsMono
-            )
-            Text(
-                text = result.imdbId,
-                color = TextTertiary,
-                fontSize = 8.5.sp,
-                fontFamily = JetBrainsMono
-            )
-        }
+    when (result) {
+        is ServerImdbResult.Success -> onMatched(result.item)
+        is ServerImdbResult.NotFound -> onError("No match found on server — try refining title or enter an IMDb ID (tt...) override.")
+        is ServerImdbResult.NotConfigured -> onError(result.message)
+        is ServerImdbResult.AuthError -> onError(result.message)
+        is ServerImdbResult.Failure -> onError(result.message)
     }
 }

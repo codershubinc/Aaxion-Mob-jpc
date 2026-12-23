@@ -4,18 +4,31 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -27,14 +40,31 @@ import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
 import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
-import com.codershubinc.aaxion_mob.feature.drive.fileactions.*
-import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.feature.drive.fileactions.AudioActionSection
+import com.codershubinc.aaxion_mob.feature.drive.fileactions.CommonFileFooterSection
+import com.codershubinc.aaxion_mob.feature.drive.fileactions.DirectoryActionSection
+import com.codershubinc.aaxion_mob.feature.drive.fileactions.DocumentActionSection
+import com.codershubinc.aaxion_mob.feature.drive.fileactions.FileActionSpacing
+import com.codershubinc.aaxion_mob.feature.drive.fileactions.FileModalHeader
+import com.codershubinc.aaxion_mob.feature.drive.fileactions.VideoActionSection
+import com.codershubinc.aaxion_mob.feature.viewer.code.CodeViewerModal
+import com.codershubinc.aaxion_mob.feature.viewer.text.TextViewerModal
+import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
 import com.codershubinc.aaxion_mob.ui.designsystem.components.resolveFileStyle
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMicro
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusModal
+import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
+import com.codershubinc.aaxion_mob.ui.theme.ScrimDark
+import com.codershubinc.aaxion_mob.ui.theme.SurfaceModalOled
+import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 
 /**
- * Modularized file actions modal presenting contextual actions based on file type.
- * Uses an opaque dark surface (#0D1117) and heavy scrim overlay to prevent background bleed-through.
+ * Modularized file option modal presenting contextual actions based on file type.
+ * Uses an opaque OLED container surface and themed scrim overlay.
  */
 @Composable
 fun FileActionModal(
@@ -42,7 +72,9 @@ fun FileActionModal(
     baseUrl: String,
     token: String,
     onDismiss: () -> Unit,
-    onOpen: () -> Unit
+    onOpen: () -> Unit,
+    onOpenAsText: (() -> Unit)? = null,
+    onOpenAsCode: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val currentAccent = LocalAccentColor.current
@@ -83,6 +115,48 @@ fun FileActionModal(
     var cachedOmdb by remember(omdbMap, file.rawPath, parsedMedia) {
         mutableStateOf(omdbDb.getForMedia(parsedMedia, file.rawPath) ?: omdbDb.getByPath(file.rawPath))
     }
+    var showShareModal by remember(file.rawPath) { mutableStateOf(false) }
+    var showInlineTextViewer by remember(file.rawPath) { mutableStateOf(false) }
+    var showInlineCodeViewer by remember(file.rawPath) { mutableStateOf(false) }
+
+    if (showShareModal) {
+        FileShareModal(
+            file = file,
+            activeServerUri = baseUrl,
+            token = token,
+            onDismiss = {
+                showShareModal = false
+                onDismiss()
+            }
+        )
+        return
+    }
+
+    if (showInlineTextViewer) {
+        TextViewerModal(
+            file = file,
+            serverUri = baseUrl,
+            token = token,
+            onDismiss = {
+                showInlineTextViewer = false
+                onDismiss()
+            }
+        )
+        return
+    }
+
+    if (showInlineCodeViewer) {
+        CodeViewerModal(
+            file = file,
+            serverUri = baseUrl,
+            token = token,
+            onDismiss = {
+                showInlineCodeViewer = false
+                onDismiss()
+            }
+        )
+        return
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -95,13 +169,10 @@ fun FileActionModal(
     ) {
         SyncDialogWindow(clearDimBehind = true)
 
-        val configuration = LocalConfiguration.current
-        val isTablet = configuration.screenWidthDp >= 600
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.85f))
+                .background(ScrimDark)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -118,18 +189,18 @@ fun FileActionModal(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = {} // Intercept clicks inside card
+                        onClick = {}
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Drag Handle
                 Box(
                     modifier = Modifier
-                        .padding(bottom = 10.dp)
+                        .padding(bottom = FileActionSpacing.CardGap)
                         .width(36.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(CornerRadiusMicro))
-                        .background(Color.White.copy(alpha = 0.25f))
+                        .background(TextTertiary.copy(alpha = 0.45f))
                 )
 
                 val modalShape = RoundedCornerShape(CornerRadiusModal)
@@ -152,9 +223,9 @@ fun FileActionModal(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(bottom = 14.dp)
+                            .padding(bottom = FileActionSpacing.HorizontalPadding)
                     ) {
-                        // 1. File Summary & OMDB Header
+                        // 1. File Summary & IMDb Synopsis Header
                         FileModalHeader(
                             file = file,
                             baseUrl = baseUrl,
@@ -170,7 +241,7 @@ fun FileActionModal(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(FileActionSpacing.CardGap)
                         ) {
                             // 2. Type-Specific Actions
                             when {
@@ -209,23 +280,42 @@ fun FileActionModal(
                                 else -> {
                                     DocumentActionSection(
                                         file = file,
-                                        onOpen = onOpen
+                                        downloadUrl = downloadUrl,
+                                        onOpen = onOpen,
+                                        onDismiss = onDismiss,
+                                        onOpenAsText = {
+                                            if (onOpenAsText != null) {
+                                                onOpenAsText()
+                                            } else {
+                                                showInlineTextViewer = true
+                                            }
+                                        },
+                                        onOpenAsCode = {
+                                            if (onOpenAsCode != null) {
+                                                onOpenAsCode()
+                                            } else {
+                                                showInlineCodeViewer = true
+                                            }
+                                        }
                                     )
                                 }
                             }
 
-                            // 3. Common Footer: Download, Copy Stream Link, Copy Path
+                            // 3. Common Footer: Share QR/Link, Download, Copy Stream URL & Path
                             CommonFileFooterSection(
                                 file = file,
                                 streamUrl = streamUrl,
                                 downloadUrl = downloadUrl,
                                 token = token,
-                                onDismiss = onDismiss
+                                onDismiss = onDismiss,
+                                onShareFile = if (!file.isDir) {
+                                    { showShareModal = true }
+                                } else null
                             )
                         }
                     }
 
-                    // Bottom 20.dp scroll fade overlay
+                    // Bottom scroll fade overlay
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -242,12 +332,13 @@ fun FileActionModal(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(FileActionSpacing.CardGap))
 
-                // Dismiss Action Button
-                GlassButton(
-                    text = "Cancel",
-                    isPrimary = false,
+                AaxionButton(
+                    text = "Close",
+                    variant = AaxionButtonVariant.SECONDARY,
+                    size = AaxionButtonSize.LG,
+                    accentColor = currentAccent,
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth()
                 )

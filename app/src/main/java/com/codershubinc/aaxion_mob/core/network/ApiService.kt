@@ -5,6 +5,7 @@ import com.codershubinc.aaxion_mob.core.model.LoginResponse
 import com.codershubinc.aaxion_mob.core.model.RootPathResponse
 import com.codershubinc.aaxion_mob.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_mob.core.model.SystemInfoResponse
+import com.codershubinc.aaxion_mob.core.model.TempShareResponse
 import com.codershubinc.aaxion_mob.core.model.TokenGenerateResponse
 import retrofit2.Response
 import retrofit2.http.*
@@ -49,6 +50,12 @@ interface ApiService {
         @Header("Authorization") token: String,
         @Part file: okhttp3.MultipartBody.Part
     ): Response<okhttp3.ResponseBody>
+
+    @GET(ApiEndpoints.FILES.SHARE_REQUEST)
+    suspend fun requestTempShare(
+        @Query("file_path") filePath: String,
+        @Header("Authorization") token: String
+    ): Response<TempShareResponse>
 
     @GET(ApiEndpoints.SYSTEM.GET_ROOT_PATH)
     suspend fun getRootPath(
@@ -250,4 +257,23 @@ interface ApiService {
     suspend fun deletePlaybackQueue(
         @Header("Authorization") token: String
     ): Response<Void>
+
+    // ==========================================
+    // IMDb / OMDb Server Metadata Cache
+    // ==========================================
+    @GET(ApiEndpoints.IMDB.CACHE)
+    suspend fun getImdbCache(
+        @Query("title") title: String,
+        @Query("filename") filename: String,
+        @Query("year") year: String? = null,
+        @Query("type") type: String? = null,
+        @Query("refresh") refresh: Boolean? = null,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.model.IMDbCacheResponseDto>
+
+    @POST(ApiEndpoints.IMDB.CACHE_CUSTOM)
+    suspend fun saveCustomImdbCache(
+        @Body body: com.codershubinc.aaxion_mob.core.model.IMDbCustomCacheRequestDto,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.model.IMDbCacheResponseDto>
 }

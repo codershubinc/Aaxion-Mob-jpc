@@ -33,20 +33,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.Coil
-import com.codershubinc.aaxion_mob.core.data.DataStoreManager
+import com.codershubinc.aaxion_mob.core.data.AppPreferencesStore
+import com.codershubinc.aaxion_mob.core.data.LocalAppPreferences
+import com.codershubinc.aaxion_mob.core.data.LocalAuthState
+import com.codershubinc.aaxion_mob.core.data.LocalTokenManager
 import com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb
 import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryManager
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryStore
 import com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_mob.core.model.AccentTheme
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
+import com.codershubinc.aaxion_mob.core.network.ServerImdbStatus
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
-import com.codershubinc.aaxion_mob.feature.settings.components.OmdbApiKeyDialog
 import com.codershubinc.aaxion_mob.feature.settings.components.SettingsAppearanceAndStorageSection
+import com.codershubinc.aaxion_mob.feature.settings.components.SettingsBackgroundMusicSection
 import com.codershubinc.aaxion_mob.feature.settings.components.SettingsConnectionAndSecuritySection
 import com.codershubinc.aaxion_mob.feature.settings.components.SettingsIntegrationsAndAccountSection
+import com.codershubinc.aaxion_mob.feature.settings.components.SettingsSpacing
 import com.codershubinc.aaxion_mob.feature.settings.components.WatchLibraryConfigDialog
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.AmoledGlassBackground
@@ -75,23 +81,24 @@ fun SettingsScreen(
     val accentColor = LocalAccentColor.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val tokenManager = remember { TokenManager.getInstance(context) }
-    val dataStoreManager = remember { DataStoreManager(context) }
+    val tokenManager = LocalTokenManager.current ?: remember { TokenManager.getInstance(context) }
+    val authState = LocalAuthState.current
+    val prefsStore = LocalAppPreferences.current ?: remember { AppPreferencesStore.getInstance(context) }
+    val prefsSnapshot by prefsStore.state.collectAsState()
     val serverHandler = remember { ServerHandler.getInstance(context) }
     val liveServerState by serverHandler.state.collectAsState()
     val resolvedServerUri = liveServerState.activeServerUri.ifBlank {
         ServerHandler.resolveForRequest(serverUri)
     }
 
-    val savedAccentId by dataStoreManager.accentTheme.collectAsState(initial = null)
-    val hideStatusBar by dataStoreManager.hideStatusBar.collectAsState(initial = false)
-    val hideNavBar by dataStoreManager.hideNavigationBar.collectAsState(initial = false)
-    val currentAccent = remember(savedAccentId) { AccentTheme.fromId(savedAccentId) }
+    val currentAccent = prefsSnapshot.accentTheme
+    val hideStatusBar = prefsSnapshot.hideStatusBar
+    val hideNavBar = prefsSnapshot.hideNavigationBar
 
-    val isRefreshingToken by tokenManager.isRefreshing.collectAsState()
-    val lastRefreshTs by tokenManager.lastRefreshTimestamp.collectAsState()
-    val activeMasterToken by tokenManager.masterTokenState.collectAsState()
-    val activeAccessToken by tokenManager.accessTokenState.collectAsState()
+    val isRefreshingToken = authState.isRefreshing
+    val lastRefreshTs = authState.lastRefreshTimestamp
+    val activeMasterToken = authState.masterToken
+    val activeAccessToken = authState.accessToken
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
 
     val omdbDb = remember { OmdbMetadataCacheDb.getInstance(context) }
@@ -102,12 +109,15 @@ fun SettingsScreen(
     val offlineMusicRecords by musicOfflineCacheManager.offlineRecords.collectAsState()
     val musicCacheBytes by musicOfflineCacheManager.cacheStorageBytes.collectAsState()
 
-    var currentOmdbKey by remember { mutableStateOf(OmdbClient.getApiKey(context)) }
-    var showApiKeyDialog by remember { mutableStateOf(false) }
+    val serverImdbStatus by OmdbClient.serverStatus.collectAsState()
 
-    var watchLibraryUrl by remember { mutableStateOf(WatchLibraryManager.getBaseUrl(context)) }
-    var watchLibraryApiKey by remember { mutableStateOf(WatchLibraryManager.getApiKey(context)) }
-    var autoScrobbleEnabled by remember { mutableStateOf(WatchLibraryManager.isAutoScrobbleEnabled(context)) }
+    LaunchedEffect(context) {
+        WatchLibraryStore.ensureInitialized(context)
+    }
+    val watchLibraryConfig by WatchLibraryStore.configState.collectAsState()
+    val watchLibraryUrl = watchLibraryConfig.baseUrl
+    val watchLibraryApiKey = watchLibraryConfig.apiKey
+    val autoScrobbleEnabled = watchLibraryConfig.isAutoScrobbleEnabled
     var showWatchLibraryConfigDialog by remember { mutableStateOf(false) }
 
     val initialCacheSize = remember {
@@ -146,11 +156,11 @@ fun SettingsScreen(
                             onClick = onBackClick,
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            size = 36.dp,
-                            iconSize = 18.dp,
+                            size = SettingsSpacing.HeaderButtonSize,
+                            iconSize = SettingsSpacing.HeaderIconSize,
                             tint = TextPrimary,
                             accentHighlight = accentColor,
-                            modifier = Modifier.padding(start = 8.dp)
+                            modifier = Modifier.padding(start = SettingsSpacing.CompactGap)
                         )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -162,11 +172,16 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(
+                        horizontal = SettingsSpacing.ScreenHorizontal,
+                        vertical = SettingsSpacing.ScreenVertical
+                    ),
+                verticalArrangement = Arrangement.spacedBy(SettingsSpacing.SectionGap)
             ) {
                 SettingsConnectionAndSecuritySection(
                     resolvedServerUri = resolvedServerUri,
+                    connectionStatus = liveServerState.status,
+                    latencyMs = liveServerState.latencyMs,
                     masterToken = activeMasterToken.orEmpty(),
                     bearerToken = if (activeAccessToken.isNullOrBlank()) token else activeAccessToken!!,
                     lastRefreshLabel = if (lastRefreshTs > 0) dateFormat.format(Date(lastRefreshTs)) else "Upon sign-in",
@@ -195,13 +210,13 @@ fun SettingsScreen(
                     musicCacheBytes = musicCacheBytes,
                     designatedDirsCount = designatedDirs.size,
                     onSelectAccent = { themeItem ->
-                        scope.launch { dataStoreManager.setAccentTheme(themeItem.id) }
+                        prefsStore.setAccentTheme(themeItem)
                     },
                     onToggleHideStatusBar = { hidden ->
-                        scope.launch { dataStoreManager.setHideStatusBar(hidden) }
+                        prefsStore.setHideStatusBar(hidden)
                     },
                     onToggleHideNavBar = { hidden ->
-                        scope.launch { dataStoreManager.setHideNavigationBar(hidden) }
+                        prefsStore.setHideNavigationBar(hidden)
                     },
                     onClearImageCache = {
                         val imageLoader = Coil.imageLoader(context)
@@ -219,8 +234,9 @@ fun SettingsScreen(
                     onClearOmdbCache = {
                         scope.launch(Dispatchers.IO) {
                             omdbDb.clear()
+                            OmdbClient.clearLocalAttemptTracking()
                             withContext(Dispatchers.Main) {
-                                AaxionToast.show(context, "OMDB cache cleared")
+                                AaxionToast.show(context, "IMDb cache cleared")
                             }
                         }
                     },
@@ -238,20 +254,20 @@ fun SettingsScreen(
                     watchLibraryUrl = watchLibraryUrl,
                     watchLibraryApiKey = watchLibraryApiKey,
                     autoScrobbleEnabled = autoScrobbleEnabled,
-                    currentOmdbKey = currentOmdbKey,
+                    serverImdbStatus = serverImdbStatus,
                     accentColor = accentColor,
                     onEditWatchLibrary = { showWatchLibraryConfigDialog = true },
                     onToggleAutoScrobble = { checked ->
-                        autoScrobbleEnabled = checked
                         WatchLibraryManager.setAutoScrobbleEnabled(context, checked)
                         AaxionToast.show(context, if (checked) "Auto-scrobble enabled (50%)" else "Auto-scrobble disabled")
                     },
-                    onEditOmdbKey = { showApiKeyDialog = true },
                     onOpenAbout = onOpenAbout,
                     onLogout = onLogout
                 )
 
-                Spacer(modifier = Modifier.height(80.dp))
+                SettingsBackgroundMusicSection(accentColor = accentColor)
+
+                Spacer(modifier = Modifier.height(SettingsSpacing.BottomSpacer))
             }
         }
     }
@@ -264,25 +280,13 @@ fun SettingsScreen(
         content()
     }
 
-    if (showApiKeyDialog) {
-        OmdbApiKeyDialog(
-            initialKey = currentOmdbKey,
-            accentColor = accentColor,
-            onDismiss = { showApiKeyDialog = false },
-            onSaved = { currentOmdbKey = it }
-        )
-    }
-
     if (showWatchLibraryConfigDialog) {
         WatchLibraryConfigDialog(
             initialUrl = watchLibraryUrl,
             initialApiKey = watchLibraryApiKey,
             accentColor = accentColor,
             onDismiss = { showWatchLibraryConfigDialog = false },
-            onSaved = { url, key ->
-                watchLibraryUrl = url
-                watchLibraryApiKey = key
-            }
+            onSaved = { _, _ -> }
         )
     }
 }

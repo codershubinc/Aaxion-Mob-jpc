@@ -3,6 +3,7 @@ package com.codershubinc.aaxion_mob.feature.drive.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -75,6 +76,10 @@ import com.codershubinc.aaxion_mob.feature.viewer.code.CodeViewerModal
 import com.codershubinc.aaxion_mob.feature.viewer.text.TextViewerModal
 import com.codershubinc.aaxion_mob.feature.viewer.video.VideoResumeModal
 import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 import java.util.Locale
 
@@ -96,6 +101,7 @@ fun DriveFilesView(
 ) {
     val context = LocalContext.current
     val accentColor = LocalAccentColor.current
+    val driveUiState by viewModel.uiState.collectAsState()
     val tokenManager = androidx.compose.runtime.remember { TokenManager.getInstance(context) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var activeViewingFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
@@ -107,9 +113,24 @@ fun DriveFilesView(
     var showCreateFolderDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showVolumeSwitcher by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var singleFileActionTarget by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
+    var shareTargetFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
 
     val selectedFiles = androidx.compose.runtime.remember { mutableStateListOf<FileItem>() }
     val isSelectionMode = androidx.compose.runtime.remember { derivedStateOf { selectedFiles.isNotEmpty() } }
+    val isIslandDocked by FloatingIslandHostState.isPillDocked.collectAsState()
+    val overlayBottomOffset by animateDpAsState(
+        targetValue = when {
+            isIslandDocked && isTablet -> 94.dp
+            isIslandDocked -> 82.dp
+            else -> 14.dp
+        },
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "drive_bottom_overlay_offset"
+    )
+    val listBottomExtra = if (isIslandDocked) 78.dp else 0.dp
 
     // Intercept Back button to clear selection when in multi-select mode
     BackHandler(enabled = isSelectionMode.value) {
@@ -117,17 +138,17 @@ fun DriveFilesView(
     }
 
     // Intercept Back button to clear search filter if user is actively searching
-    BackHandler(enabled = !isSelectionMode.value && viewModel.searchQuery.isNotBlank()) {
+    BackHandler(enabled = !isSelectionMode.value && driveUiState.searchQuery.isNotBlank()) {
         viewModel.searchQuery = ""
     }
 
     // Intercept Back button / gesture to navigate to previous directory in Drive
-    BackHandler(enabled = !isSelectionMode.value && viewModel.searchQuery.isBlank() && viewModel.canNavigateUp) {
+    BackHandler(enabled = !isSelectionMode.value && driveUiState.searchQuery.isBlank() && driveUiState.canNavigateUp) {
         viewModel.navigateUp(serverUri, token, tokenManager = tokenManager)
     }
 
     // Auto-clear selection when navigating to a different directory
-    androidx.compose.runtime.LaunchedEffect(viewModel.currentPath) {
+    androidx.compose.runtime.LaunchedEffect(driveUiState.currentPath) {
         selectedFiles.clear()
     }
 
@@ -139,7 +160,7 @@ fun DriveFilesView(
                 context = context,
                 serverUri = serverUri,
                 token = token,
-                targetDir = viewModel.currentPath,
+                targetDir = driveUiState.currentPath,
                 uris = uris
             )
             com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast.show(
@@ -151,7 +172,7 @@ fun DriveFilesView(
 
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
-    val currentDirType by viewModel.currentDirectoryMediaType.collectAsState()
+    val currentDirType = driveUiState.currentDirectoryMediaType
     val dirManager = androidx.compose.runtime.remember(context) { com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager.getInstance(context) }
     val dirTypesMap by dirManager.directoryTypes.collectAsState()
     val omdbDb = androidx.compose.runtime.remember(context) { com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb.getInstance(context) }
@@ -160,19 +181,19 @@ fun DriveFilesView(
         com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context)
     }
     val recentItems by recentManager.recentItems.collectAsState()
-    val effectiveDirType = androidx.compose.runtime.remember(viewModel.currentPath, dirTypesMap) {
-        dirManager.resolveDirectoryType(viewModel.currentPath)
+    val effectiveDirType = androidx.compose.runtime.remember(driveUiState.currentPath, dirTypesMap) {
+        dirManager.resolveDirectoryType(driveUiState.currentPath)
     }
     val lastPlayedSeriesEpisode = androidx.compose.runtime.remember(
         effectiveDirType,
-        viewModel.currentPath,
-        viewModel.searchQuery,
+        driveUiState.currentPath,
+        driveUiState.searchQuery,
         recentItems
     ) {
         if (effectiveDirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES &&
-            viewModel.searchQuery.isBlank()
+            driveUiState.searchQuery.isBlank()
         ) {
-            SeriesContinueHelper.findLastPlayedEpisode(viewModel.currentPath, recentItems)
+            SeriesContinueHelper.findLastPlayedEpisode(driveUiState.currentPath, recentItems)
         } else {
             null
         }
@@ -180,7 +201,7 @@ fun DriveFilesView(
 
     val onResumeSeriesEpisode: (com.codershubinc.aaxion_mob.core.media.RecentMediaItem, String, String?, Boolean) -> Unit =
         { ep, formattedTitle, posterUrl, shouldResume ->
-            val fileItem = viewModel.files.firstOrNull { it.rawPath == ep.rawPath }
+            val fileItem = driveUiState.files.firstOrNull { it.rawPath == ep.rawPath }
                 ?: FileItem(
                     name = ep.rawPath.substringAfterLast('/').ifBlank { ep.title },
                     isDir = false,
@@ -202,29 +223,29 @@ fun DriveFilesView(
         }
 
     // Sync directory media type when path changes
-    androidx.compose.runtime.LaunchedEffect(viewModel.currentPath) {
+    androidx.compose.runtime.LaunchedEffect(driveUiState.currentPath) {
         viewModel.updateCurrentDirectoryType(context)
     }
 
     // Dynamically sync artwork when folder contents load or change
-    androidx.compose.runtime.LaunchedEffect(viewModel.files) {
-        if (viewModel.files.isNotEmpty()) {
-            MusicPlayerHandler.getInstance(context).syncArtworkIfAvailable(viewModel.files, serverUri, token)
-            MediaPlayerManager.getInstance(context).syncArtworkIfAvailable(viewModel.files, serverUri, token)
+    androidx.compose.runtime.LaunchedEffect(driveUiState.files) {
+        if (driveUiState.files.isNotEmpty()) {
+            MusicPlayerHandler.getInstance(context).syncArtworkIfAvailable(driveUiState.files, serverUri, token)
+            MediaPlayerManager.getInstance(context).syncArtworkIfAvailable(driveUiState.files, serverUri, token)
         }
     }
 
     // Auto-sync OMDB metadata when in Movies or Series directory
-    androidx.compose.runtime.LaunchedEffect(viewModel.files, currentDirType) {
-        if (viewModel.files.isNotEmpty() && currentDirType != com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE) {
-            com.codershubinc.aaxion_mob.core.network.OmdbClient.syncDirectory(context, viewModel.files, currentDirType)
+    androidx.compose.runtime.LaunchedEffect(driveUiState.files, currentDirType) {
+        if (driveUiState.files.isNotEmpty() && currentDirType != com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE) {
+            com.codershubinc.aaxion_mob.core.network.OmdbClient.syncDirectory(context, driveUiState.files, currentDirType)
         }
     }
 
     // Auto-refresh active directory when background upload finishes
-    androidx.compose.runtime.LaunchedEffect(viewModel.currentPath, serverUri, token) {
+    androidx.compose.runtime.LaunchedEffect(driveUiState.currentPath, serverUri, token) {
         com.codershubinc.aaxion_mob.core.upload.UploadManager.getInstance(context).uploadCompletedEvents.collect { completedTask ->
-            val cur = viewModel.currentPath.trimEnd('/')
+            val cur = driveUiState.currentPath.trimEnd('/')
             val target = completedTask.targetDir.trimEnd('/')
             val serverMatches = completedTask.serverUri.isBlank() || serverUri.isBlank() ||
                 completedTask.serverUri.trimEnd('/').equals(serverUri.trimEnd('/'), ignoreCase = true)
@@ -232,7 +253,7 @@ fun DriveFilesView(
                 viewModel.fetchFiles(
                     baseUrl = serverUri,
                     token = token,
-                    path = viewModel.currentPath,
+                    path = driveUiState.currentPath,
                     tokenManager = tokenManager,
                     context = context
                 )
@@ -271,9 +292,9 @@ fun DriveFilesView(
         // Files Area (Wrapped in PullToRefreshBox with Obsidian Glass styling)
         val pullRefreshState = rememberPullToRefreshState()
         PullToRefreshBox(
-            isRefreshing = viewModel.isLoading,
+            isRefreshing = driveUiState.isLoading,
             onRefresh = {
-                viewModel.fetchFiles(serverUri, token, viewModel.currentPath, tokenManager = tokenManager)
+                viewModel.fetchFiles(serverUri, token, driveUiState.currentPath, tokenManager = tokenManager)
             },
             state = pullRefreshState,
             modifier = Modifier
@@ -281,18 +302,18 @@ fun DriveFilesView(
                 .weight(1f),
             indicator = {
                 PulseRefreshBar(
-                    isRefreshing = viewModel.isLoading,
+                    isRefreshing = driveUiState.isLoading,
                     distanceFraction = pullRefreshState.distanceFraction,
                     accentColor = accentColor,
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
             }
         ) {
-            if (viewModel.isLoading && viewModel.files.isEmpty()) {
+            if (driveUiState.isLoading && driveUiState.files.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CloudLoadingIcon(color = accentColor)
                 }
-            } else if (viewModel.filteredFiles.isEmpty()) {
+            } else if (driveUiState.filteredFiles.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -308,7 +329,7 @@ fun DriveFilesView(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = if (viewModel.searchQuery.isNotEmpty()) "No files match '${viewModel.searchQuery}'" else "Folder is empty",
+                            text = if (driveUiState.searchQuery.isNotEmpty()) "No files match '${driveUiState.searchQuery}'" else "Folder is empty",
                             color = TextSecondary,
                             fontSize = 13.sp
                         )
@@ -323,19 +344,19 @@ fun DriveFilesView(
                         start = 16.dp,
                         top = 12.dp,
                         end = 16.dp,
-                        bottom = if (lastPlayedSeriesEpisode != null && !isSelectionMode.value) 136.dp else 96.dp
+                        bottom = (if (lastPlayedSeriesEpisode != null && !isSelectionMode.value) 136.dp else 96.dp) + listBottomExtra
                     ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(
-                        items = viewModel.filteredFiles,
+                        items = driveUiState.filteredFiles,
                         key = { it.rawPath },
                         contentType = { if (it.isDir) "dir" else if (it.isImage) "image" else "file" }
                     ) { file ->
                         val isSelected = selectedFiles.any { it.rawPath == file.rawPath }
                         val isMediaPosterGrid = currentDirType != com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE ||
-                            viewModel.filteredFiles.any { it.isVideo }
+                            driveUiState.filteredFiles.any { it.isVideo }
                         Box(
                             modifier = Modifier.animateItem(
                                 fadeInSpec = tween(180),
@@ -372,7 +393,7 @@ fun DriveFilesView(
                                             streamUrl = streamUrl,
                                             token = token,
                                             baseUrl = serverUri,
-                                            siblingFiles = viewModel.files
+                                            siblingFiles = driveUiState.files
                                         )
                                     } else if (file.isVideo) {
                                         val streamUrl = file.buildStreamUrl(serverUri, token)
@@ -410,12 +431,12 @@ fun DriveFilesView(
                         start = 8.dp,
                         top = 8.dp,
                         end = 8.dp,
-                        bottom = if (lastPlayedSeriesEpisode != null && !isSelectionMode.value) 136.dp else 96.dp
+                        bottom = (if (lastPlayedSeriesEpisode != null && !isSelectionMode.value) 136.dp else 96.dp) + listBottomExtra
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(
-                        items = viewModel.filteredFiles,
+                        items = driveUiState.filteredFiles,
                         key = { it.rawPath },
                         contentType = { if (it.isDir) "dir" else if (it.isImage) "image" else "file" }
                     ) { file ->
@@ -455,7 +476,7 @@ fun DriveFilesView(
                                             streamUrl = streamUrl,
                                             token = token,
                                             baseUrl = serverUri,
-                                            siblingFiles = viewModel.files
+                                            siblingFiles = driveUiState.files
                                         )
                                     } else if (file.isVideo) {
                                         val streamUrl = file.buildStreamUrl(serverUri, token)
@@ -494,7 +515,7 @@ fun DriveFilesView(
                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(bottom = 14.dp, end = 16.dp)
+                    .padding(bottom = overlayBottomOffset, end = 16.dp)
             ) {
                 lastPlayedSeriesEpisode?.let { ep ->
                     SeriesContinueEpisodeHeader(
@@ -514,7 +535,7 @@ fun DriveFilesView(
                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = overlayBottomOffset)
                     .fillMaxWidth()
             ) {
                 val downloadableFiles: List<FileItem> = remember(selectedFiles.toList()) {
@@ -535,38 +556,40 @@ fun DriveFilesView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f, fill = false)
                         ) {
-                            IconButton(
+                            AaxionIconButton(
+                                icon = Icons.Default.Close,
+                                contentDescription = "Cancel Selection",
                                 onClick = { selectedFiles.clear() },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Cancel Selection",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                                variant = AaxionButtonVariant.GHOST,
+                                size = 32.dp,
+                                iconSize = 18.dp,
+                                accentColor = accentColor,
+                                tintOverride = TextSecondary
+                            )
 
                             Column {
                                 Text(
                                     text = "${selectedFiles.size} selected",
                                     color = TextPrimary,
                                     fontSize = 13.sp,
+                                    fontFamily = ModernSans,
                                     fontWeight = FontWeight.Bold
                                 )
                                 if (downloadableFiles.isNotEmpty()) {
                                     Text(
                                         text = "${downloadableFiles.size} files • ${IntentUtils.formatFileSize(totalDownloadBytes)}",
                                         color = TextTertiary,
-                                        fontSize = 11.sp
+                                        fontFamily = JetBrainsMono,
+                                        fontSize = 10.5.sp
                                     )
                                 }
                             }
@@ -578,42 +601,50 @@ fun DriveFilesView(
                         ) {
                             if (selectedFiles.size == 1) {
                                 val singleFile = selectedFiles.first()
-                                IconButton(
-                                    onClick = { singleFileActionTarget = singleFile },
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.12f))
-                                        .border(0.8.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Menu,
-                                        contentDescription = "Options for ${singleFile.name}",
-                                        tint = TextPrimary,
-                                        modifier = Modifier.size(18.dp)
+                                if (!singleFile.isDir) {
+                                    AaxionIconButton(
+                                        icon = Icons.Default.QrCode2,
+                                        contentDescription = "Share ${singleFile.name}",
+                                        onClick = { shareTargetFile = singleFile },
+                                        variant = AaxionButtonVariant.TONAL,
+                                        size = 34.dp,
+                                        iconSize = 17.dp,
+                                        accentColor = accentColor,
+                                        tintOverride = accentColor
                                     )
                                 }
+                                AaxionIconButton(
+                                    icon = Icons.Default.Menu,
+                                    contentDescription = "Options for ${singleFile.name}",
+                                    onClick = { singleFileActionTarget = singleFile },
+                                    variant = AaxionButtonVariant.SECONDARY,
+                                    size = 34.dp,
+                                    iconSize = 17.dp,
+                                    accentColor = accentColor,
+                                    tintOverride = TextPrimary
+                                )
                             }
 
-                            val allCurrentSelected = viewModel.filteredFiles.isNotEmpty() &&
-                                    selectedFiles.size >= viewModel.filteredFiles.size
-                            GlassButton(
+                            val allCurrentSelected = driveUiState.filteredFiles.isNotEmpty() &&
+                                selectedFiles.size >= driveUiState.filteredFiles.size
+                            AaxionButton(
                                 text = if (allCurrentSelected) "Deselect All" else "Select All",
                                 onClick = {
                                     if (allCurrentSelected) {
                                         selectedFiles.clear()
                                     } else {
                                         selectedFiles.clear()
-                                        selectedFiles.addAll(viewModel.filteredFiles)
+                                        selectedFiles.addAll(driveUiState.filteredFiles)
                                     }
                                 },
-                                isPrimary = false,
-                                accentColor = accentColor,
-                                cornerRadius = CornerRadiusPill
+                                variant = AaxionButtonVariant.SECONDARY,
+                                size = AaxionButtonSize.SM,
+                                accentColor = accentColor
                             )
 
-                            GlassButton(
+                            AaxionButton(
                                 text = "Download (${downloadableFiles.size})",
+                                icon = Icons.Default.Download,
                                 onClick = {
                                     if (downloadableFiles.isEmpty()) {
                                         AaxionToast.show(context, "No downloadable files selected")
@@ -629,11 +660,10 @@ fun DriveFilesView(
                                         selectedFiles.clear()
                                     }
                                 },
-                                icon = Icons.Default.Download,
+                                variant = AaxionButtonVariant.PRIMARY,
+                                size = AaxionButtonSize.SM,
                                 enabled = downloadableFiles.isNotEmpty(),
-                                isPrimary = true,
-                                accentColor = accentColor,
-                                cornerRadius = CornerRadiusPill
+                                accentColor = accentColor
                             )
                         }
                     }
@@ -710,6 +740,16 @@ fun DriveFilesView(
         )
     }
 
+    // Share File QR & Local/Tunnel link modal
+    shareTargetFile?.let { file ->
+        com.codershubinc.aaxion_mob.feature.drive.modals.FileShareModal(
+            file = file,
+            activeServerUri = serverUri,
+            token = token,
+            onDismiss = { shareTargetFile = null }
+        )
+    }
+
     // Contextual options modal for single selected item from selection island
     singleFileActionTarget?.let { file ->
         FileActionModal(
@@ -717,6 +757,16 @@ fun DriveFilesView(
             baseUrl = serverUri,
             token = token,
             onDismiss = { singleFileActionTarget = null },
+            onOpenAsText = {
+                singleFileActionTarget = null
+                selectedFiles.clear()
+                forcedTextViewerFile = file
+            },
+            onOpenAsCode = {
+                singleFileActionTarget = null
+                selectedFiles.clear()
+                forcedCodeViewerFile = file
+            },
             onOpen = {
                 singleFileActionTarget = null
                 selectedFiles.clear()
@@ -729,7 +779,7 @@ fun DriveFilesView(
                         streamUrl = streamUrl,
                         token = token,
                         baseUrl = serverUri,
-                        siblingFiles = viewModel.files
+                        siblingFiles = driveUiState.files
                     )
                 } else if (file.isVideo) {
                     val streamUrl = file.buildStreamUrl(serverUri, token)
@@ -751,7 +801,7 @@ fun DriveFilesView(
 
     if (showCreateFolderDialog) {
         CreateFolderModal(
-            parentPath = viewModel.currentPath,
+            parentPath = driveUiState.currentPath,
             onDismiss = { showCreateFolderDialog = false },
             onConfirm = { name ->
                 showCreateFolderDialog = false
@@ -838,7 +888,7 @@ fun DriveFilesView(
                                 fontFamily = JetBrainsMono
                             )
                         }
-                        if (viewModel.currentPath == "/") {
+                        if (driveUiState.currentPath == "/") {
                             Icon(Icons.Default.Check, contentDescription = null, tint = AccentPrimary, modifier = Modifier.size(18.dp))
                         }
                     }
@@ -877,7 +927,7 @@ fun DriveFilesView(
                                     fontFamily = JetBrainsMono
                                 )
                             }
-                            if (viewModel.currentPath.startsWith(dev.mountPoint) && dev.mountPoint.isNotBlank()) {
+                            if (driveUiState.currentPath.startsWith(dev.mountPoint) && dev.mountPoint.isNotBlank()) {
                                 Icon(Icons.Default.Check, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(18.dp))
                             }
                         }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FolderSpecial
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -30,24 +30,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.model.AccentTheme
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
 import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
 import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.AccentViolet
-import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
-import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusTiny
 import com.codershubinc.aaxion_mob.ui.theme.HairlineBorder
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
-import com.codershubinc.aaxion_mob.ui.theme.Surface2
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
 import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 
@@ -73,60 +71,46 @@ internal fun SettingsAppearanceAndStorageSection(
 
     SettingsSectionHeader("APPEARANCE & DISPLAY")
     InsetGroupedGlassCard {
-        SettingsInfoActionRow(
-            icon = Icons.Default.DarkMode,
-            iconTint = TextPrimary,
-            iconBackground = Surface2,
-            title = "Theme Canvas",
-            subtitle = "AMOLED True Black (#000000)",
-            subtitleFont = JetBrainsMono,
-            trailing = {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(CornerRadiusTiny))
-                        .background(AccentEmerald.copy(alpha = 0.16f))
-                        .border(0.5.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusTiny))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "ACTIVE",
-                        color = AccentEmerald,
-                        fontSize = 8.5.sp,
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        )
-
-        InsetGlassDivider(startIndent = 62.dp)
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(
+                    horizontal = SettingsSpacing.RowHorizontal,
+                    vertical = SettingsSpacing.RowVertical
+                )
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Accent Theme",
+                    color = TextPrimary,
+                    fontSize = 13.sp,
+                    fontFamily = ModernSans,
+                    fontWeight = FontWeight.SemiBold
+                )
+                SettingsStatusPill(
+                    text = "AMOLED BLACK",
+                    color = AccentEmerald
+                )
+            }
+            Spacer(modifier = Modifier.height(SettingsSpacing.MicroGap / 2))
             Text(
-                text = "Accent Color",
-                color = TextPrimary,
-                fontSize = 13.sp,
-                fontFamily = ModernSans,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Interactive highlights, status indicators, and micro-badges",
+                text = "Highlights, badges, and interactive controls across every screen",
                 color = TextTertiary,
                 fontSize = 11.sp,
                 fontFamily = ModernSans
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(SettingsSpacing.ItemGap))
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(SettingsSpacing.ItemGap),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(AccentTheme.values().size) { idx ->
-                    val themeItem = AccentTheme.values()[idx]
+                val themes = AccentTheme.entries
+                items(themes.size) { idx ->
+                    val themeItem = themes[idx]
                     val isSelected = currentAccent == themeItem
                     val swatchColor = Color(themeItem.colorHex)
 
@@ -138,16 +122,16 @@ internal fun SettingsAppearanceAndStorageSection(
                                 onSelectAccent(themeItem)
                                 AaxionToast.show(context, "Accent set to ${themeItem.title}")
                             }
-                            .padding(4.dp)
+                            .padding(SettingsSpacing.MicroGap)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(SettingsSpacing.SwatchSize)
                                 .clip(CircleShape)
                                 .background(swatchColor)
                                 .border(
-                                    width = if (isSelected) 2.5.dp else 0.5.dp,
-                                    color = if (isSelected) Color.White else HairlineBorder,
+                                    width = if (isSelected) SettingsSpacing.SwatchBorderSelected else SettingsSpacing.SwatchBorderThin,
+                                    color = if (isSelected) TextPrimary else HairlineBorder,
                                     shape = CircleShape
                                 ),
                             contentAlignment = Alignment.Center
@@ -156,15 +140,15 @@ internal fun SettingsAppearanceAndStorageSection(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                                    tint = TextPrimary,
+                                    modifier = Modifier.size(SettingsSpacing.SmallActionIconSize)
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(SettingsSpacing.MicroGap))
                         Text(
                             text = themeItem.title.substringBefore(" "),
-                            color = if (isSelected) Color.White else TextTertiary,
+                            color = if (isSelected) TextPrimary else TextTertiary,
                             fontSize = 10.sp,
                             fontFamily = ModernSans,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
@@ -174,28 +158,28 @@ internal fun SettingsAppearanceAndStorageSection(
             }
         }
 
-        InsetGlassDivider(startIndent = 16.dp)
+        InsetGlassDivider(startIndent = SettingsSpacing.DividerEdgeIndent)
 
         SettingsSwitchRow(
             title = "Hide Status Bar",
-            subtitle = "Maximize screen real estate by collapsing top system bar",
+            subtitle = "Collapse top system bar for extra vertical room",
             checked = hideStatusBar,
             accentColor = accentColor,
             onCheckedChange = onToggleHideStatusBar
         )
 
-        InsetGlassDivider(startIndent = 16.dp)
+        InsetGlassDivider(startIndent = SettingsSpacing.DividerEdgeIndent)
 
         SettingsSwitchRow(
             title = "Hide Navigation Bar",
-            subtitle = "Enable immersive full-bleed edge-to-edge gestures",
+            subtitle = "Full-bleed edge-to-edge system gesture bar",
             checked = hideNavBar,
             accentColor = accentColor,
             onCheckedChange = onToggleHideNavBar
         )
     }
 
-    SettingsSectionHeader("STORAGE, CACHE & METADATA")
+    SettingsSectionHeader("STORAGE & CACHES")
     InsetGroupedGlassCard {
         SettingsInfoActionRow(
             icon = Icons.Default.Image,
@@ -204,38 +188,38 @@ internal fun SettingsAppearanceAndStorageSection(
             subtitle = imageCacheSizeLabel,
             subtitleFont = JetBrainsMono,
             trailing = {
-                GlassButton(
+                AaxionButton(
                     text = "Clear",
                     onClick = onClearImageCache,
-                    isPrimary = false,
-                    cornerRadius = CornerRadiusChip,
+                    variant = AaxionButtonVariant.SECONDARY,
+                    size = AaxionButtonSize.SM,
                     accentColor = accentColor
                 )
             }
         )
 
-        InsetGlassDivider(startIndent = 62.dp)
+        InsetGlassDivider(startIndent = SettingsSpacing.DividerIndent)
 
         SettingsInfoActionRow(
             icon = Icons.Default.Movie,
             iconTint = AccentViolet,
-            title = "OMDB Posters & Info Cache",
-            subtitle = "$omdbCacheCount titles cached in SQLite",
+            title = "IMDb Posters & Info",
+            subtitle = "$omdbCacheCount titles cached locally",
             subtitleFont = JetBrainsMono,
             trailing = if (omdbCacheCount > 0) {
                 {
-                    GlassButton(
+                    AaxionButton(
                         text = "Clear",
                         onClick = onClearOmdbCache,
-                        isPrimary = false,
-                        cornerRadius = CornerRadiusChip,
+                        variant = AaxionButtonVariant.SECONDARY,
+                        size = AaxionButtonSize.SM,
                         accentColor = accentColor
                     )
                 }
             } else null
         )
 
-        InsetGlassDivider(startIndent = 62.dp)
+        InsetGlassDivider(startIndent = SettingsSpacing.DividerIndent)
 
         val trackLabel = if (offlineMusicTrackCount == 1) "1 track" else "$offlineMusicTrackCount tracks"
         SettingsInfoActionRow(
@@ -246,18 +230,18 @@ internal fun SettingsAppearanceAndStorageSection(
             subtitleFont = JetBrainsMono,
             trailing = if (offlineMusicTrackCount > 0 || musicCacheBytes > 0L) {
                 {
-                    GlassButton(
+                    AaxionButton(
                         text = "Clear",
                         onClick = onClearMusicCache,
-                        isPrimary = false,
-                        cornerRadius = CornerRadiusChip,
+                        variant = AaxionButtonVariant.SECONDARY,
+                        size = AaxionButtonSize.SM,
                         accentColor = accentColor
                     )
                 }
             } else null
         )
 
-        InsetGlassDivider(startIndent = 62.dp)
+        InsetGlassDivider(startIndent = SettingsSpacing.DividerIndent)
 
         SettingsInfoActionRow(
             icon = Icons.Default.FolderSpecial,

@@ -3,45 +3,55 @@ package com.codershubinc.aaxion_mob.feature.drive.modals
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Launch
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.DropdownMenuItem
-import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
-import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
-import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.codershubinc.aaxion_mob.core.model.FileItem
-import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
-import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
-import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.ui.Alignment
 import com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager
+import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
+import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
+import com.codershubinc.aaxion_mob.core.model.FileItem
+import com.codershubinc.aaxion_mob.core.network.OmdbClient
+import com.codershubinc.aaxion_mob.core.network.ServerImdbResult
+import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
+import com.codershubinc.aaxion_mob.core.network.buildStreamUrl
+import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
+import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassContextMenu
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassMenuDivider
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
+import com.codershubinc.aaxion_mob.ui.theme.AccentViolet
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
+import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
+import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
 
 /**
  * Spatial glass floating action menu for file items.
@@ -53,9 +63,11 @@ fun FileActionMenu(
     file: FileItem,
     baseUrl: String,
     token: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onShareFile: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val accentColor = LocalAccentColor.current
 
     val streamUrl = remember(baseUrl, file.rawPath, token) {
@@ -73,12 +85,12 @@ fun FileActionMenu(
     ) {
         if (file.isAudio) {
             DropdownMenuItem(
-                text = { Text("Play in Island", color = TextPrimary, fontSize = 13.sp) },
+                text = { Text("Play in Audio Island", color = TextPrimary, fontSize = 13.sp) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = null,
-                        tint = StreamerGreen,
+                        tint = accentColor,
                         modifier = Modifier.size(16.dp)
                     )
                 },
@@ -104,9 +116,7 @@ fun FileActionMenu(
                 }
             )
 
-            if (!file.isDir) {
-                GlassMenuDivider()
-            }
+            GlassMenuDivider()
         } else if (file.isVideo) {
             val vlcManager = remember(context) { VlcPlayerManager.getInstance(context) }
             val videoProgress = remember(file.rawPath) { vlcManager.getProgress(file.rawPath) }
@@ -126,7 +136,7 @@ fun FileActionMenu(
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
                             contentDescription = null,
-                            tint = StreamerOrange,
+                            tint = accentColor,
                             modifier = Modifier.size(16.dp)
                         )
                     },
@@ -158,7 +168,7 @@ fun FileActionMenu(
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
                             contentDescription = null,
-                            tint = StreamerOrange,
+                            tint = accentColor,
                             modifier = Modifier.size(16.dp)
                         )
                     },
@@ -170,12 +180,28 @@ fun FileActionMenu(
             }
 
             DropdownMenuItem(
-                text = { Text("Video Stats in Floating Island", color = TextPrimary, fontSize = 13.sp) },
+                text = { Text("Play in Picture Island", color = TextPrimary, fontSize = 13.sp) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                onClick = {
+                    onDismissRequest()
+                    MediaPlayerManager.getInstance(context).play(file, streamUrl, token = token, baseUrl = baseUrl)
+                }
+            )
+
+            DropdownMenuItem(
+                text = { Text("Stream & Codec Info", color = TextPrimary, fontSize = 13.sp) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Info,
                         contentDescription = null,
-                        tint = StreamerOrange,
+                        tint = TextSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                 },
@@ -186,18 +212,31 @@ fun FileActionMenu(
             )
 
             DropdownMenuItem(
-                text = { Text("Play in Internal Player", color = TextPrimary, fontSize = 13.sp) },
+                text = { Text("Refresh IMDb Cache", color = TextPrimary, fontSize = 13.sp) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Default.PlayArrow,
+                        imageVector = Icons.Default.Refresh,
                         contentDescription = null,
-                        tint = StreamerOrange,
+                        tint = TextSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                 },
                 onClick = {
                     onDismissRequest()
-                    MusicPlayerHandler.getInstance(context).playAudioFile(file, streamUrl, token = token, baseUrl = baseUrl)
+                    scope.launch {
+                        val res = OmdbClient.fetchMovieMetadataResult(
+                            context = context,
+                            fileName = file.name,
+                            rawPath = file.rawPath,
+                            isSeries = parsedMedia.isSeries,
+                            forceRefresh = true
+                        )
+                        val msg = when (res) {
+                            is ServerImdbResult.Success -> "IMDb matched: ${res.item.title}"
+                            else -> res.errorMessageOrNull ?: "IMDb match failed"
+                        }
+                        AaxionToast.show(context, msg)
+                    }
                 }
             )
 
@@ -217,9 +256,7 @@ fun FileActionMenu(
                 }
             )
 
-            if (!file.isDir) {
-                GlassMenuDivider()
-            }
+            GlassMenuDivider()
         }
 
         if (file.isDir) {
@@ -231,12 +268,12 @@ fun FileActionMenu(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("TV Series Folder", color = TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         if (currentExplicitType == DirectoryMediaType.SERIES) {
-                            Icon(Icons.Default.Check, contentDescription = "Active", tint = StreamerPurple, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Check, contentDescription = "Active", tint = AccentViolet, modifier = Modifier.size(16.dp))
                         }
                     }
                 },
                 leadingIcon = {
-                    Icon(Icons.Default.LiveTv, contentDescription = null, tint = StreamerPurple, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.LiveTv, contentDescription = null, tint = AccentViolet, modifier = Modifier.size(16.dp))
                 },
                 onClick = {
                     onDismissRequest()
@@ -250,12 +287,12 @@ fun FileActionMenu(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("Movies Folder", color = TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         if (currentExplicitType == DirectoryMediaType.MOVIES) {
-                            Icon(Icons.Default.Check, contentDescription = "Active", tint = StreamerOrange, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Check, contentDescription = "Active", tint = AccentAmber, modifier = Modifier.size(16.dp))
                         }
                     }
                 },
                 leadingIcon = {
-                    Icon(Icons.Default.Movie, contentDescription = null, tint = StreamerOrange, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Movie, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(16.dp))
                 },
                 onClick = {
                     onDismissRequest()
@@ -287,6 +324,24 @@ fun FileActionMenu(
         }
 
         if (!file.isDir) {
+            if (onShareFile != null) {
+                DropdownMenuItem(
+                    text = { Text("Share File (QR & Link)", color = TextPrimary, fontSize = 13.sp) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.QrCode2,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    onClick = {
+                        onDismissRequest()
+                        onShareFile()
+                    }
+                )
+            }
+
             DropdownMenuItem(
                 text = { Text("Download", color = TextPrimary, fontSize = 13.sp) },
                 leadingIcon = {
@@ -306,7 +361,7 @@ fun FileActionMenu(
             GlassMenuDivider()
 
             DropdownMenuItem(
-                text = { Text("Copy Stream Link", color = TextPrimary, fontSize = 13.sp) },
+                text = { Text("Copy Stream URL", color = TextPrimary, fontSize = 13.sp) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.ContentCopy,

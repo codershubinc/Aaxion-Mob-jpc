@@ -39,6 +39,17 @@ import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
 import com.codershubinc.aaxion_mob.ui.designsystem.components.FileVisualIcon
 import com.codershubinc.aaxion_mob.ui.theme.*
 
+internal object FileActionSpacing {
+    val HorizontalPadding = 14.dp
+    val VerticalPadding = 11.dp
+    val CardGap = 10.dp
+    val ActionCircleSize = 38.dp
+    val ActionIconSize = 18.dp
+    val DividerIndent = 56.dp
+    val PosterWidth = 46.dp
+    val PosterHeight = 64.dp
+}
+
 /**
  * Neutral slate/silver-indigo tint for utility and metadata action icons.
  */
@@ -482,27 +493,51 @@ fun FileModalHeader(
             }
         }
 
-        // Collapsible OMDB Synopsis
-        if (hasPoster && (cachedOmdb.plot.isNotBlank() || cachedOmdb.rating.isNotBlank())) {
-            InsetGlassDivider(startIndent = 14.dp)
+        // Server IMDb Synopsis & Curated Details
+        if (hasPoster && (cachedOmdb.plot.isNotBlank() || cachedOmdb.rating.isNotBlank() || cachedOmdb.director.isNotBlank())) {
+            val activeAccent = LocalAccentColor.current
+            InsetGlassDivider(startIndent = FileActionSpacing.HorizontalPadding)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = FileActionSpacing.HorizontalPadding, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "OMDB SYNOPSIS",
-                        color = AccentAmber,
-                        fontSize = 10.sp,
-                        fontFamily = ModernSans,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "IMDb SYNOPSIS",
+                            color = activeAccent,
+                            fontSize = 10.sp,
+                            fontFamily = ModernSans,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                        if (cachedOmdb.isCustom) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(CornerRadiusBadge))
+                                    .background(AccentEmerald.copy(alpha = 0.16f))
+                                    .border(0.6.dp, AccentEmerald.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusBadge))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = "CUSTOM",
+                                    color = AccentEmerald,
+                                    fontSize = 8.5.sp,
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                     if (cachedOmdb.rating.isNotBlank() && cachedOmdb.rating != "N/A") {
                         Text(
                             text = "★ ${cachedOmdb.rating}/10 IMDb",
@@ -514,7 +549,6 @@ fun FileModalHeader(
                     }
                 }
                 if (cachedOmdb.plot.isNotBlank() && cachedOmdb.plot != "N/A") {
-                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = cachedOmdb.plot,
                         color = TextSecondary,
@@ -525,13 +559,29 @@ fun FileModalHeader(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (cachedOmdb.genre.isNotBlank() && cachedOmdb.genre != "N/A") {
-                    Spacer(modifier = Modifier.height(3.dp))
+                val metaParts = listOfNotNull(
+                    cachedOmdb.rated.takeIf { it.isNotBlank() && it != "N/A" },
+                    cachedOmdb.runtime.takeIf { it.isNotBlank() && it != "N/A" },
+                    cachedOmdb.genre.takeIf { it.isNotBlank() && it != "N/A" }
+                )
+                if (metaParts.isNotEmpty()) {
                     Text(
-                        text = "Genre: ${cachedOmdb.genre}",
+                        text = metaParts.joinToString(" • "),
                         color = TextTertiary,
                         fontSize = 10.5.sp,
-                        fontFamily = ModernSans
+                        fontFamily = ModernSans,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (cachedOmdb.director.isNotBlank() && cachedOmdb.director != "N/A") {
+                    Text(
+                        text = "Director: ${cachedOmdb.director}",
+                        color = TextTertiary,
+                        fontSize = 10.sp,
+                        fontFamily = ModernSans,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

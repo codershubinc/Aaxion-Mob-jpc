@@ -137,6 +137,14 @@ object ApiEndpoints {
     }
 
     // ==========================================
+    // IMDb / OMDb Metadata Cache (Server-Managed)
+    // ==========================================
+    object IMDB {
+        const val CACHE = "/api/v1/imdb/cache"
+        const val CACHE_CUSTOM = "/api/v1/imdb/cache/custom"
+    }
+
+    // ==========================================
     // Watch Library (Scrobbler & Watch Tracker)
     // ==========================================
     object WATCH_LIBRARY {

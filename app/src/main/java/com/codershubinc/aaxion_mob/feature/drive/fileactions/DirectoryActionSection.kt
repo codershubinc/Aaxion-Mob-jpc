@@ -31,6 +31,7 @@ fun DirectoryActionSection(
     onOpen: () -> Unit
 ) {
     val context = LocalContext.current
+    val accentColor = LocalAccentColor.current
     val dirManager = remember(context) { MediaDirectoryManager.getInstance(context) }
     val directoryTypesMap by dirManager.directoryTypes.collectAsState()
 
@@ -62,7 +63,7 @@ fun DirectoryActionSection(
             icon = Icons.Default.FolderOpen,
             title = "Open Directory",
             subtitle = "Browse contents of this folder",
-            accentColor = AccentPrimary,
+            accentColor = accentColor,
             isPrimaryHighlight = true,
             onClick = onOpen
         )

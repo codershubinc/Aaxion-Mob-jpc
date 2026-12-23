@@ -26,6 +26,10 @@ data class OmdbMediaItem(
     val runtime: String = "",
     val director: String = "",
     val actors: String = "",
+    val rated: String = "",
+    val released: String = "",
+    val imdbVotes: String = "",
+    val isCustom: Boolean = false,
     val lastUpdatedTs: Long = System.currentTimeMillis()
 ) {
     val isNotFound: Boolean
@@ -72,6 +76,10 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
                 $COL_RUNTIME TEXT,
                 $COL_DIRECTOR TEXT,
                 $COL_ACTORS TEXT,
+                $COL_RATED TEXT DEFAULT '',
+                $COL_RELEASED TEXT DEFAULT '',
+                $COL_IMDB_VOTES TEXT DEFAULT '',
+                $COL_IS_CUSTOM INTEGER DEFAULT 0,
                 $COL_LAST_UPDATED INTEGER
             )
             """.trimIndent()
@@ -80,8 +88,12 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_OMDB")
-        onCreate(db)
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE $TABLE_OMDB ADD COLUMN $COL_RATED TEXT DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE $TABLE_OMDB ADD COLUMN $COL_RELEASED TEXT DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE $TABLE_OMDB ADD COLUMN $COL_IMDB_VOTES TEXT DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE $TABLE_OMDB ADD COLUMN $COL_IS_CUSTOM INTEGER DEFAULT 0") }
+        }
     }
 
     private fun loadAllIntoMemory() {
@@ -110,6 +122,10 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
                 val runIdx = c.getColumnIndex(COL_RUNTIME)
                 val dIdx = c.getColumnIndex(COL_DIRECTOR)
                 val aIdx = c.getColumnIndex(COL_ACTORS)
+                val ratedIdx = c.getColumnIndex(COL_RATED)
+                val releasedIdx = c.getColumnIndex(COL_RELEASED)
+                val votesIdx = c.getColumnIndex(COL_IMDB_VOTES)
+                val customIdx = c.getColumnIndex(COL_IS_CUSTOM)
                 val luIdx = c.getColumnIndex(COL_LAST_UPDATED)
 
                 while (c.moveToNext()) {
@@ -128,6 +144,10 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
                         runtime = c.getString(runIdx) ?: "",
                         director = c.getString(dIdx) ?: "",
                         actors = c.getString(aIdx) ?: "",
+                        rated = if (ratedIdx >= 0) c.getString(ratedIdx) ?: "" else "",
+                        released = if (releasedIdx >= 0) c.getString(releasedIdx) ?: "" else "",
+                        imdbVotes = if (votesIdx >= 0) c.getString(votesIdx) ?: "" else "",
+                        isCustom = if (customIdx >= 0) c.getInt(customIdx) == 1 else false,
                         lastUpdatedTs = c.getLong(luIdx)
                     )
                     map[key] = item
@@ -199,6 +219,10 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
             put(COL_RUNTIME, item.runtime)
             put(COL_DIRECTOR, item.director)
             put(COL_ACTORS, item.actors)
+            put(COL_RATED, item.rated)
+            put(COL_RELEASED, item.released)
+            put(COL_IMDB_VOTES, item.imdbVotes)
+            put(COL_IS_CUSTOM, if (item.isCustom) 1 else 0)
             put(COL_LAST_UPDATED, item.lastUpdatedTs)
         }
 
@@ -252,6 +276,7 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
     fun clear() {
         try {
             writableDatabase.delete(TABLE_OMDB, null, null)
+            _byPathMap.clear()
             _cachedItems.value = emptyMap()
         } catch (_: Exception) {
         }
@@ -259,7 +284,7 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "aaxion_omdb_metadata_cache.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
 
         private const val TABLE_OMDB = "omdb_metadata_cache"
         private const val COL_QUERY_KEY = "query_key"
@@ -275,6 +300,10 @@ class OmdbMetadataCacheDb private constructor(context: Context) :
         private const val COL_RUNTIME = "runtime"
         private const val COL_DIRECTOR = "director"
         private const val COL_ACTORS = "actors"
+        private const val COL_RATED = "rated"
+        private const val COL_RELEASED = "released"
+        private const val COL_IMDB_VOTES = "imdb_votes"
+        private const val COL_IS_CUSTOM = "is_custom"
         private const val COL_LAST_UPDATED = "last_updated_ts"
 
         @Volatile

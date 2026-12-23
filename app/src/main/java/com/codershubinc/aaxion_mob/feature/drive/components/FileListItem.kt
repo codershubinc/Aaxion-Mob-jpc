@@ -34,6 +34,8 @@ import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.feature.drive.modals.FileActionModal
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionCard
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.designsystem.components.FileVisualIcon
 import com.codershubinc.aaxion_mob.ui.designsystem.components.resolveFileStyle
 import com.codershubinc.aaxion_mob.ui.theme.*
@@ -374,30 +376,51 @@ fun FileListItem(
             }
 
             if (!isSelectionMode) {
-                if (isAudio) {
-                    IconButton(
-                        onClick = { MusicPlayerHandler.getInstance(context).playAudioFile(file, streamUrl, token = token, baseUrl = baseUrl) },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (isAudio) {
+                        AaxionIconButton(
+                            icon = Icons.Default.PlayArrow,
                             contentDescription = "Play in Floating Island",
-                            tint = StreamerGreen,
-                            modifier = Modifier.size(18.dp)
+                            variant = AaxionButtonVariant.GHOST,
+                            size = 32.dp,
+                            iconSize = 18.dp,
+                            accentColor = accentColor,
+                            tintOverride = accentColor,
+                            onClick = {
+                                MusicPlayerHandler.getInstance(context).playAudioFile(
+                                    file,
+                                    streamUrl,
+                                    token = token,
+                                    baseUrl = baseUrl
+                                )
+                            }
                         )
-                    }
-                } else if (isVideo) {
-                    IconButton(
-                        onClick = onClick,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
+                    } else if (isVideo) {
+                        AaxionIconButton(
+                            icon = Icons.Default.PlayArrow,
                             contentDescription = "Play in VLC",
-                            tint = StreamerOrange,
-                            modifier = Modifier.size(18.dp)
+                            variant = AaxionButtonVariant.GHOST,
+                            size = 32.dp,
+                            iconSize = 18.dp,
+                            accentColor = accentColor,
+                            tintOverride = accentColor,
+                            onClick = onClick
                         )
                     }
+
+                    AaxionIconButton(
+                        icon = Icons.Default.MoreVert,
+                        contentDescription = "Options for ${file.name}",
+                        variant = AaxionButtonVariant.GHOST,
+                        size = 32.dp,
+                        iconSize = 17.dp,
+                        accentColor = accentColor,
+                        tintOverride = TextTertiary,
+                        onClick = { showActionModal = true }
+                    )
                 }
             }
         }

@@ -34,7 +34,10 @@ import coil.Coil
 import coil.ImageLoader
 import coil.disk.DiskCache
 import okhttp3.OkHttpClient
-import com.codershubinc.aaxion_mob.core.data.DataStoreManager
+import com.codershubinc.aaxion_mob.core.data.AppPreferencesStore
+import com.codershubinc.aaxion_mob.core.data.LocalAppPreferences
+import com.codershubinc.aaxion_mob.core.data.LocalAuthState
+import com.codershubinc.aaxion_mob.core.data.LocalTokenManager
 import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.model.AccentTheme
 import com.codershubinc.aaxion_mob.core.model.IconPackTheme
@@ -100,6 +103,52 @@ class MainActivity : ComponentActivity() {
     }
 
     private val sharedUrisState = mutableStateOf<List<android.net.Uri>?>(null)
+    private val isInPipModeState = mutableStateOf(false)
+    private var lastVideoSourceRect: android.graphics.Rect? = null
+
+    private fun enterAaxionPipMode() {
+        val vlcManager = com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(applicationContext)
+        if (vlcManager.inAppPlayerRequest.value == null) return
+        if (!com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PipHelper.isPipSupported(this)) return
+        if (isInPictureInPictureMode) return
+
+        val pipState = vlcManager.inAppPipState.value
+        val params = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PipHelper.buildPipParams(
+            context = this,
+            isPlaying = pipState.isPlaying,
+            videoWidth = pipState.videoWidth,
+            videoHeight = pipState.videoHeight,
+            sourceRectHint = lastVideoSourceRect,
+            autoEnterEnabled = true
+        )
+        try {
+            enterPictureInPictureMode(params)
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+            val vlcManager = com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(applicationContext)
+            if (vlcManager.inAppPlayerRequest.value != null) {
+                enterAaxionPipMode()
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: android.content.res.Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPipModeState.value = isInPictureInPictureMode
+        com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(applicationContext)
+            .setInPictureInPictureMode(isInPictureInPictureMode)
+        if (!isInPictureInPictureMode) {
+            applySystemBars()
+        }
+    }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -145,6 +194,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        isInPipModeState.value = isInPictureInPictureMode
         applySystemBars()
         handleShareIntent(intent)
 
@@ -156,23 +206,18 @@ class MainActivity : ComponentActivity() {
 
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(applicationContext).setLauncher(vlcVideoResultLauncher)
 
+        val prefsStore = AppPreferencesStore.getInstance(applicationContext)
         lifecycleScope.launch {
-            val dataStoreManager = DataStoreManager(this@MainActivity)
-            dataStoreManager.hideStatusBar.collect { hidden ->
-                isStatusBarHiddenCached = hidden
-                applySystemBars()
-            }
-        }
-        lifecycleScope.launch {
-            val dataStoreManager = DataStoreManager(this@MainActivity)
-            dataStoreManager.hideNavigationBar.collect { hidden ->
-                isNavBarHiddenCached = hidden
+            prefsStore.state.collect { prefs ->
+                isStatusBarHiddenCached = prefs.hideStatusBar
+                isNavBarHiddenCached = prefs.hideNavigationBar
                 applySystemBars()
             }
         }
 
         HttpClientFactory.initialize(applicationContext)
         ServerHandler.initialize(applicationContext).start(lifecycleScope)
+        com.codershubinc.aaxion_mob.feature.music.player.MusicBackgroundScheduler.syncSchedule(applicationContext)
 
         val coilOkHttpClient = HttpClientFactory.getMediaCoilClient(applicationContext)
 
@@ -189,33 +234,28 @@ class MainActivity : ComponentActivity() {
         Coil.setImageLoader(imageLoader)
         setContent {
             val context = LocalContext.current
-            val dataStoreManager = remember { DataStoreManager(context) }
-            val savedAccentId by dataStoreManager.accentTheme.collectAsState(initial = null)
-            val savedIconPackId by dataStoreManager.iconPackTheme.collectAsState(initial = null)
-            val hideStatusBar by dataStoreManager.hideStatusBar.collectAsState(initial = isStatusBarHiddenCached)
-            val hideNavBar by dataStoreManager.hideNavigationBar.collectAsState(initial = isNavBarHiddenCached)
+            val prefsStore = remember(context) { AppPreferencesStore.getInstance(context) }
+            val prefsSnapshot by prefsStore.state.collectAsState()
+            val tokenManager = remember(context) { TokenManager.getInstance(context) }
+            val authSnapshot by tokenManager.authState.collectAsState()
 
             val window = (context as? ComponentActivity)?.window
-            LaunchedEffect(hideStatusBar, hideNavBar, window) {
-                isStatusBarHiddenCached = hideStatusBar
-                isNavBarHiddenCached = hideNavBar
+            LaunchedEffect(prefsSnapshot.hideStatusBar, prefsSnapshot.hideNavigationBar, window) {
+                isStatusBarHiddenCached = prefsSnapshot.hideStatusBar
+                isNavBarHiddenCached = prefsSnapshot.hideNavigationBar
                 applySystemBars()
             }
 
-            val activeAccent = remember(savedAccentId) {
-                AccentTheme.fromId(savedAccentId)
-            }
-            val activeIconPack = remember(savedIconPackId) {
-                IconPackTheme.fromId(savedIconPackId)
-            }
-
             AaxionMobTheme(
-                accentTheme = activeAccent,
-                iconPackTheme = activeIconPack
+                accentTheme = prefsSnapshot.accentTheme,
+                iconPackTheme = prefsSnapshot.iconPackTheme
             ) {
                 val rootServerHandler = remember(context) { ServerHandler.getInstance(context) }
                 CompositionLocalProvider(
-                    LocalServerHandler provides rootServerHandler
+                    LocalServerHandler provides rootServerHandler,
+                    LocalAppPreferences provides prefsStore,
+                    LocalTokenManager provides tokenManager,
+                    LocalAuthState provides authSnapshot
                 ) {
                     Box(
                         modifier = Modifier
@@ -229,9 +269,40 @@ class MainActivity : ComponentActivity() {
                         )
                         com.codershubinc.aaxion_mob.ui.designsystem.AaxionToastHost()
 
-                        // Global Built-in LibVLC Video Player Modal
+                        // Global Built-in LibVLC Video Player Overlay (supports Android PiP)
                         val vlcManager = remember(context) { com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context) }
                         val inAppVideoReq by vlcManager.inAppPlayerRequest.collectAsState()
+                        val inAppPipState by vlcManager.inAppPipState.collectAsState()
+                        val isInPipMode by isInPipModeState
+                        val pipSupported = remember(context) {
+                            com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PipHelper.isPipSupported(context)
+                        }
+
+                        LaunchedEffect(inAppVideoReq, inAppPipState.isPlaying, inAppPipState.videoWidth, inAppPipState.videoHeight) {
+                            if (!pipSupported) return@LaunchedEffect
+                            if (inAppVideoReq != null) {
+                                val params = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PipHelper.buildPipParams(
+                                    context = this@MainActivity,
+                                    isPlaying = inAppPipState.isPlaying,
+                                    videoWidth = inAppPipState.videoWidth,
+                                    videoHeight = inAppPipState.videoHeight,
+                                    sourceRectHint = lastVideoSourceRect,
+                                    autoEnterEnabled = true
+                                )
+                                try {
+                                    setPictureInPictureParams(params)
+                                } catch (_: Exception) {
+                                }
+                            } else {
+                                com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.PipHelper.buildDisabledAutoEnterParams()?.let { params ->
+                                    try {
+                                        setPictureInPictureParams(params)
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            }
+                        }
+
                         inAppVideoReq?.let { req ->
                             FullScreenVideoPlayer(
                                 file = req.file,
@@ -240,6 +311,13 @@ class MainActivity : ComponentActivity() {
                                 serverUri = req.serverUri,
                                 artworkUrl = req.artworkUrl,
                                 initialResumePositionMs = req.initialPositionMs,
+                                isInPictureInPictureMode = isInPipMode,
+                                onEnterPip = if (pipSupported) {
+                                    { enterAaxionPipMode() }
+                                } else null,
+                                onVideoBoundsChanged = { rect ->
+                                    lastVideoSourceRect = rect
+                                },
                                 onDismiss = { vlcManager.dismissInAppPlayer() }
                             )
                         }
@@ -251,7 +329,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
+        val isVideoActive = com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
+            .getInstance(applicationContext).inAppPlayerRequest.value != null
+        if (hasFocus && !isInPictureInPictureMode && !isVideoActive) {
             applySystemBars()
         }
     }
@@ -280,8 +360,11 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(applicationContext).setLauncher(null)
         if (!isChangingConfigurations) {
-            ServerHandler.getInstance(applicationContext).stop()
-            com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(applicationContext).release()
+            val musicHandler = com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(applicationContext)
+            if (!musicHandler.hasActiveBackgroundSession()) {
+                ServerHandler.getInstance(applicationContext).stop()
+                musicHandler.release()
+            }
             com.codershubinc.aaxion_mob.core.media.MediaPlayerManager.getInstance(applicationContext).release()
         }
     }

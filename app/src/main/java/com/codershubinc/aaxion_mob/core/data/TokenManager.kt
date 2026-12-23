@@ -2,6 +2,7 @@ package com.codershubinc.aaxion_mob.core.data
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.codershubinc.aaxion_mob.core.model.TokenGenerateResponse
 
 import com.codershubinc.aaxion_mob.core.network.Fetcher
@@ -15,10 +16,29 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+/**
+ * Immutable global authentication state snapshot exposed via [TokenManager.authState]
+ * and [LocalAuthState].
+ */
+data class AuthSnapshot(
+    val isInitialized: Boolean = false,
+    val accessToken: String? = null,
+    val masterToken: String? = null,
+    val isRefreshing: Boolean = false,
+    val lastRefreshTimestamp: Long = 0L
+) {
+    val isLoggedIn: Boolean
+        get() = !accessToken.isNullOrBlank() && !masterToken.isNullOrBlank()
+}
+
+val LocalAuthState = staticCompositionLocalOf { AuthSnapshot() }
+val LocalTokenManager = staticCompositionLocalOf<TokenManager?> { null }
 
 class TokenManager private constructor(private val context: Context) {
 
@@ -40,6 +60,19 @@ class TokenManager private constructor(private val context: Context) {
 
     private val _isInitialized = MutableStateFlow(false)
     val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
+
+    private val _authState = MutableStateFlow(AuthSnapshot())
+    val authState: StateFlow<AuthSnapshot> = _authState.asStateFlow()
+
+    private fun publishAuthSnapshot() {
+        _authState.value = AuthSnapshot(
+            isInitialized = _isInitialized.value,
+            accessToken = _accessTokenState.value,
+            masterToken = _masterTokenState.value,
+            isRefreshing = _isRefreshing.value,
+            lastRefreshTimestamp = _lastRefreshTimestamp.value
+        )
+    }
 
     companion object {
         private const val TAG = "TokenManager"
@@ -64,6 +97,7 @@ class TokenManager private constructor(private val context: Context) {
         _accessTokenState.value = access
         _lastRefreshTimestamp.value = ts
         _isInitialized.value = true
+        publishAuthSnapshot()
     }
 
     suspend fun saveTokens(
@@ -87,6 +121,7 @@ class TokenManager private constructor(private val context: Context) {
         _masterTokenState.value = masterToken
         _accessTokenState.value = accessToken
         _lastRefreshTimestamp.value = now
+        publishAuthSnapshot()
     }
 
     suspend fun refreshAccessToken(serverUri: String = ServerHandler.getServerUri(context)): Boolean = refreshMutex.withLock {
@@ -104,6 +139,7 @@ class TokenManager private constructor(private val context: Context) {
         }
 
         _isRefreshing.value = true
+        publishAuthSnapshot()
         return try {
             Log.d(TAG, "Requesting new access token from $resolvedServerUri using master token...")
             val apiService = Fetcher.getInstance().getService(resolvedServerUri)
@@ -116,6 +152,7 @@ class TokenManager private constructor(private val context: Context) {
                     dataStore.updateAccessToken(newToken, now)
                     _accessTokenState.value = newToken
                     _lastRefreshTimestamp.value = now
+                    publishAuthSnapshot()
                     Log.i(TAG, "Access token successfully refreshed!")
                     true
                 } else {
@@ -131,6 +168,7 @@ class TokenManager private constructor(private val context: Context) {
             false
         } finally {
             _isRefreshing.value = false
+            publishAuthSnapshot()
         }
     }
 
@@ -222,5 +260,6 @@ class TokenManager private constructor(private val context: Context) {
         _masterTokenState.value = null
         _accessTokenState.value = null
         _lastRefreshTimestamp.value = 0L
+        publishAuthSnapshot()
     }
 }

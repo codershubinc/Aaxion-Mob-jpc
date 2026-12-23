@@ -1,10 +1,7 @@
 package com.codershubinc.aaxion_mob.feature.drive
 
 import android.content.Context
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.codershubinc.aaxion_mob.core.data.TokenManager
@@ -30,176 +27,151 @@ enum class SortField(val displayName: String) {
 }
 
 class DriveViewModel : ViewModel() {
-    private val _files = MutableStateFlow<List<FileItem>>(emptyList())
-    val filesFlow: StateFlow<List<FileItem>> = _files.asStateFlow()
 
-    private val _searchQuery = MutableStateFlow("")
-    val searchQueryFlow: StateFlow<String> = _searchQuery.asStateFlow()
+    // Single atomic source of truth for all Drive UI state
+    private val _uiState = MutableStateFlow(DriveUiState())
+    val uiState: StateFlow<DriveUiState> = _uiState.asStateFlow()
 
-    private val _selectedCategory = MutableStateFlow(FileCategory.ALL)
-    val selectedCategoryFlow: StateFlow<FileCategory> = _selectedCategory.asStateFlow()
+    val filesFlow: StateFlow<List<FileItem>> = uiState.map { it.files }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
-    private val _sortField = MutableStateFlow(SortField.NAME)
-    val sortFieldFlow: StateFlow<SortField> = _sortField.asStateFlow()
+    val searchQueryFlow: StateFlow<String> = uiState.map { it.searchQuery }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), "")
 
-    private val _sortAscending = MutableStateFlow(true)
-    val sortAscendingFlow: StateFlow<Boolean> = _sortAscending.asStateFlow()
+    val selectedCategoryFlow: StateFlow<FileCategory> = uiState.map { it.selectedCategory }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), FileCategory.ALL)
 
-    private val _currentDirectoryMediaType = MutableStateFlow(DirectoryMediaType.NONE)
-    val currentDirectoryMediaType: StateFlow<DirectoryMediaType> = _currentDirectoryMediaType.asStateFlow()
+    val sortFieldFlow: StateFlow<SortField> = uiState.map { it.sortField }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), SortField.NAME)
 
-    private val _selectedItem = MutableStateFlow<FileItem?>(null)
-    val selectedItemFlow: StateFlow<FileItem?> = _selectedItem.asStateFlow()
+    val sortAscendingFlow: StateFlow<Boolean> = uiState.map { it.sortAscending }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), true)
 
-    private val _isGridView = MutableStateFlow(true)
-    val isGridViewFlow: StateFlow<Boolean> = _isGridView.asStateFlow()
+    val currentDirectoryMediaType: StateFlow<DirectoryMediaType> = uiState.map { it.currentDirectoryMediaType }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), DirectoryMediaType.NONE)
+
+    val selectedItemFlow: StateFlow<FileItem?> = uiState.map { it.selectedItem }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
+
+    val isGridViewFlow: StateFlow<Boolean> = uiState.map { it.isGridView }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), true)
+
+    val filteredFilesFlow: StateFlow<List<FileItem>> = uiState.map { it.filteredFiles }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val streamableMediaFlow: StateFlow<List<FileItem>> = uiState.map { state ->
+        state.files.filter { it.isVideo || it.isAudio }
+    }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val streamableVideosFlow: StateFlow<List<FileItem>> = uiState.map { state ->
+        state.files.filter { it.isVideo }
+    }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val streamableAudioFlow: StateFlow<List<FileItem>> = uiState.map { state ->
+        state.files.filter { it.isAudio }
+    }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     var files: List<FileItem>
-        get() = _files.value
-        private set(value) {
-            _files.value = value
-            updateUiState()
-        }
+        get() = _uiState.value.files
+        private set(value) = updateState { it.copy(files = value) }
 
     var searchQuery: String
-        get() = _searchQuery.value
-        set(value) {
-            _searchQuery.value = value
-            updateUiState()
-        }
+        get() = _uiState.value.searchQuery
+        set(value) = updateState { it.copy(searchQuery = value) }
 
     var selectedCategory: FileCategory
-        get() = _selectedCategory.value
-        set(value) {
-            _selectedCategory.value = value
-            updateUiState()
-        }
+        get() = _uiState.value.selectedCategory
+        set(value) = updateState { it.copy(selectedCategory = value) }
 
     var sortField: SortField
-        get() = _sortField.value
-        set(value) {
-            _sortField.value = value
-            updateUiState()
-        }
+        get() = _uiState.value.sortField
+        set(value) = updateState { it.copy(sortField = value) }
 
     var sortAscending: Boolean
-        get() = _sortAscending.value
-        set(value) {
-            _sortAscending.value = value
-            updateUiState()
-        }
+        get() = _uiState.value.sortAscending
+        set(value) = updateState { it.copy(sortAscending = value) }
 
     var selectedItem: FileItem?
-        get() = _selectedItem.value
-        set(value) {
-            _selectedItem.value = value
-            updateUiState()
-        }
+        get() = _uiState.value.selectedItem
+        set(value) = updateState { it.copy(selectedItem = value) }
 
     var isGridView: Boolean
-        get() = _isGridView.value
-        set(value) {
-            _isGridView.value = value
-            updateUiState()
-        }
+        get() = _uiState.value.isGridView
+        set(value) = updateState { it.copy(isGridView = value) }
 
-    var currentPath by mutableStateOf("/")
-        private set
+    val currentPath: String
+        get() = _uiState.value.currentPath
 
-    var isLoading by mutableStateOf(false)
-        private set
+    val isLoading: Boolean
+        get() = _uiState.value.isLoading
 
-    var errorMessage by mutableStateOf<String?>(null)
-        private set
+    val errorMessage: String?
+        get() = _uiState.value.errorMessage
+
+    val filteredFiles: List<FileItem>
+        get() = _uiState.value.filteredFiles
+
+    val streamableMedia: List<FileItem>
+        get() = streamableMediaFlow.value
+
+    val streamableVideos: List<FileItem>
+        get() = streamableVideosFlow.value
+
+    val streamableAudio: List<FileItem>
+        get() = streamableAudioFlow.value
 
     val pathHistory = mutableStateListOf<String>()
 
     val canNavigateUp: Boolean
-        get() = DrivePathHelper.canNavigateUp(currentPath)
+        get() = _uiState.value.canNavigateUp
 
     private var lastBaseUrl: String = ""
     private var lastToken: String = ""
 
-    val filteredFilesFlow: StateFlow<List<FileItem>> = combine(
-        _files,
-        _searchQuery,
-        _selectedCategory,
-        _sortField,
-        _sortAscending
-    ) { filesList, query, category, field, ascending ->
-        filterAndSortFiles(filesList, query, category, field, ascending)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    val streamableMediaFlow: StateFlow<List<FileItem>> = _files.map { list ->
-        list.filter { it.isVideo || it.isAudio }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    val streamableVideosFlow: StateFlow<List<FileItem>> = _files.map { list ->
-        list.filter { it.isVideo }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    val streamableAudioFlow: StateFlow<List<FileItem>> = _files.map { list ->
-        list.filter { it.isAudio }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    private val _filteredFiles = mutableStateOf<List<FileItem>>(emptyList())
-    val filteredFiles: List<FileItem> by _filteredFiles
-
-    private val _streamableMedia = mutableStateOf<List<FileItem>>(emptyList())
-    val streamableMedia: List<FileItem> by _streamableMedia
-
-    private val _streamableVideos = mutableStateOf<List<FileItem>>(emptyList())
-    val streamableVideos: List<FileItem> by _streamableVideos
-
-    private val _streamableAudio = mutableStateOf<List<FileItem>>(emptyList())
-    val streamableAudio: List<FileItem> by _streamableAudio
-
-    // Dedicated, unified StateFlow for Drive UI state
-    private val _uiState = MutableStateFlow(DriveUiState())
-    val uiState: StateFlow<DriveUiState> = _uiState.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            filteredFilesFlow.collect {
-                _filteredFiles.value = it
-                updateUiState()
+    private inline fun updateState(transform: (DriveUiState) -> DriveUiState) {
+        _uiState.update { current ->
+            val next = transform(current)
+            val needsFilterRecompute = next.files !== current.files ||
+                next.searchQuery != current.searchQuery ||
+                next.selectedCategory != current.selectedCategory ||
+                next.sortField != current.sortField ||
+                next.sortAscending != current.sortAscending
+            val resolvedFiltered = if (needsFilterRecompute) {
+                filterAndSortFiles(
+                    filesList = next.files,
+                    query = next.searchQuery,
+                    category = next.selectedCategory,
+                    field = next.sortField,
+                    ascending = next.sortAscending
+                )
+            } else {
+                next.filteredFiles
             }
+            next.copy(
+                filteredFiles = resolvedFiltered,
+                canNavigateUp = DrivePathHelper.canNavigateUp(next.currentPath)
+            )
         }
-        viewModelScope.launch {
-            streamableMediaFlow.collect { _streamableMedia.value = it }
-        }
-        viewModelScope.launch {
-            streamableVideosFlow.collect { _streamableVideos.value = it }
-        }
-        viewModelScope.launch {
-            streamableAudioFlow.collect { _streamableAudio.value = it }
-        }
-    }
-
-    private fun updateUiState() {
-        _uiState.value = DriveUiState(
-            currentPath = currentPath,
-            files = files,
-            filteredFiles = _filteredFiles.value,
-            isLoading = isLoading,
-            errorMessage = errorMessage,
-            searchQuery = searchQuery,
-            selectedItem = selectedItem,
-            selectedCategory = selectedCategory,
-            sortField = sortField,
-            sortAscending = sortAscending,
-            currentDirectoryMediaType = _currentDirectoryMediaType.value,
-            canNavigateUp = canNavigateUp,
-            isGridView = isGridView
-        )
     }
 
     fun selectItem(item: FileItem?) {
-        selectedItem = item
+        updateState { it.copy(selectedItem = item) }
     }
 
     fun toggleViewMode() {
-        isGridView = !isGridView
+        updateState { it.copy(isGridView = !it.isGridView) }
     }
 
     fun fetchFiles(
@@ -216,13 +188,9 @@ class DriveViewModel : ViewModel() {
         val effectiveBase = resolvedIncoming.ifBlank { lastBaseUrl }
         val effectiveTok = token.ifBlank { lastToken }
 
-        currentPath = path
-        updateUiState()
+        updateState { it.copy(currentPath = path, isLoading = true, errorMessage = null) }
 
         viewModelScope.launch {
-            isLoading = true
-            errorMessage = null
-            updateUiState()
             try {
                 val apiService = Fetcher.getInstance().getService(effectiveBase)
                 val response = if (tokenManager != null) {
@@ -234,27 +202,46 @@ class DriveViewModel : ViewModel() {
                 }
 
                 if (response.isSuccessful) {
-                    files = response.body() ?: emptyList()
-                    currentPath = path
-                    if (context != null) {
-                        updateCurrentDirectoryType(context)
+                    val loadedFiles = response.body() ?: emptyList()
+                    val resolvedType = if (context != null) {
+                        MediaDirectoryManager.getInstance(context).resolveDirectoryType(path)
+                    } else {
+                        _uiState.value.currentDirectoryMediaType
+                    }
+                    updateState {
+                        it.copy(
+                            files = loadedFiles,
+                            currentPath = path,
+                            currentDirectoryMediaType = resolvedType,
+                            isLoading = false,
+                            errorMessage = null
+                        )
+                    }
+                    if (context != null && resolvedType != DirectoryMediaType.NONE && loadedFiles.isNotEmpty()) {
+                        triggerOmdbSync(context)
                     }
                 } else {
-                    errorMessage = "Error ${response.code()}: ${response.message()}"
+                    updateState {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "Error ${response.code()}: ${response.message()}"
+                        )
+                    }
                 }
             } catch (e: Exception) {
-                errorMessage = e.localizedMessage ?: "Failed to connect to server"
-            } finally {
-                isLoading = false
-                updateUiState()
+                updateState {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.localizedMessage ?: "Failed to connect to server"
+                    )
+                }
             }
         }
     }
 
     fun updateCurrentDirectoryType(context: Context) {
         val resolved = MediaDirectoryManager.getInstance(context).resolveDirectoryType(currentPath)
-        _currentDirectoryMediaType.value = resolved
-        updateUiState()
+        updateState { it.copy(currentDirectoryMediaType = resolved) }
         if (resolved != DirectoryMediaType.NONE && files.isNotEmpty()) {
             triggerOmdbSync(context)
         }
@@ -262,9 +249,9 @@ class DriveViewModel : ViewModel() {
 
     fun setDirectoryMediaType(context: Context, path: String, type: DirectoryMediaType) {
         MediaDirectoryManager.getInstance(context).setDirectoryType(path, type)
-        _currentDirectoryMediaType.value = MediaDirectoryManager.getInstance(context).resolveDirectoryType(currentPath)
-        updateUiState()
-        if (_currentDirectoryMediaType.value != DirectoryMediaType.NONE) {
+        val resolved = MediaDirectoryManager.getInstance(context).resolveDirectoryType(currentPath)
+        updateState { it.copy(currentDirectoryMediaType = resolved) }
+        if (resolved != DirectoryMediaType.NONE) {
             triggerOmdbSync(context)
         }
     }
@@ -274,10 +261,11 @@ class DriveViewModel : ViewModel() {
     }
 
     fun triggerOmdbSync(context: Context) {
-        val dirType = _currentDirectoryMediaType.value
-        if (dirType != DirectoryMediaType.NONE && files.isNotEmpty()) {
+        val dirType = _uiState.value.currentDirectoryMediaType
+        val currentFiles = _uiState.value.files
+        if (dirType != DirectoryMediaType.NONE && currentFiles.isNotEmpty()) {
             viewModelScope.launch {
-                OmdbClient.syncDirectory(context, files, dirType)
+                OmdbClient.syncDirectory(context, currentFiles, dirType)
             }
         }
     }

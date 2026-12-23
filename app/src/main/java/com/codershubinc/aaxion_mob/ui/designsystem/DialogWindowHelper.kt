@@ -21,7 +21,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.codershubinc.aaxion_mob.MainActivity
-import com.codershubinc.aaxion_mob.core.data.DataStoreManager
+import com.codershubinc.aaxion_mob.core.data.AppPreferencesStore
+import com.codershubinc.aaxion_mob.core.data.LocalAppPreferences
 
 /**
  * Traverses view hierarchy to locate the host window provider.
@@ -86,9 +87,10 @@ fun SyncDialogWindow(
 ) {
     val view = LocalView.current
     val context = LocalContext.current
-    val dataStoreManager = remember { DataStoreManager(context) }
-    val hideStatusBar by dataStoreManager.hideStatusBar.collectAsState(initial = MainActivity.isStatusBarHiddenCached)
-    val hideNavBar by dataStoreManager.hideNavigationBar.collectAsState(initial = MainActivity.isNavBarHiddenCached)
+    val prefsStore = LocalAppPreferences.current ?: remember(context) { AppPreferencesStore.getInstance(context) }
+    val prefsState by prefsStore.state.collectAsState()
+    val hideStatusBar = if (prefsState.isLoaded) prefsState.hideStatusBar else MainActivity.isStatusBarHiddenCached
+    val hideNavBar = if (prefsState.isLoaded) prefsState.hideNavigationBar else MainActivity.isNavBarHiddenCached
 
     val dialogWindow = remember(view) { findDialogWindow(view) }
 

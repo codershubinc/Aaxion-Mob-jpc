@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,6 +34,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +68,8 @@ fun TabletSidebarItem(
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    selectedColor: Color = LocalAccentColor.current
+    selectedColor: Color = LocalAccentColor.current,
+    showBadgeDot: Boolean = false
 ) {
     val shape = RoundedCornerShape(CornerRadiusPill)
     val iconContainerShape = RoundedCornerShape(CornerRadiusSmall)
@@ -114,8 +119,17 @@ fun TabletSidebarItem(
             text = label,
             color = if (isSelected) Color.White else TextSecondary,
             fontSize = 12.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.weight(1f)
         )
+        if (showBadgeDot) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(AccentEmerald)
+            )
+        }
     }
 }
 
@@ -137,6 +151,16 @@ fun SidebarContent(
     modifier: Modifier = Modifier
 ) {
     val accentColor = LocalAccentColor.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(context) {
+        com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryStore.ensureInitialized(context)
+        com.codershubinc.aaxion_mob.core.update.AppUpdateManager.ensureInitialized(context)
+    }
+    val watchLibraryConfig by com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryStore.configState.collectAsState()
+    val latestUpdateResult by com.codershubinc.aaxion_mob.core.update.AppUpdateManager.latestResult.collectAsState()
+    val skippedUpdateTag by com.codershubinc.aaxion_mob.core.update.AppUpdateManager.skippedReleaseTag.collectAsState()
+    val hasPendingUpdate = (latestUpdateResult as? com.codershubinc.aaxion_mob.core.update.UpdateCheckResult.UpdateAvailable)
+        ?.let { it.release.tagName != skippedUpdateTag } == true
     val sidebarShape = RoundedCornerShape(topEnd = CornerRadiusSheetLarge, bottomEnd = CornerRadiusSheetLarge)
 
     Column(
@@ -271,11 +295,7 @@ fun SidebarContent(
                 onClick = { onTabSelected(3) },
                 selectedColor = accentColor
             )
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val isWatchLibraryAvailable = remember(currentTab) {
-                com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryManager.isConfigured(context)
-            }
-            if (isWatchLibraryAvailable) {
+            if (watchLibraryConfig.isConfigured) {
                 Spacer(modifier = Modifier.height(4.dp))
                 TabletSidebarItem(
                     icon = Icons.Default.MovieFilter,
@@ -323,7 +343,8 @@ fun SidebarContent(
                 label = "Settings",
                 isSelected = currentTab == 4,
                 onClick = { onTabSelected(4) },
-                selectedColor = accentColor
+                selectedColor = accentColor,
+                showBadgeDot = hasPendingUpdate
             )
         }
     }

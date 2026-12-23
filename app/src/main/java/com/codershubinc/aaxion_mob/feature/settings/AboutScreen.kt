@@ -7,17 +7,46 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.MovieFilter
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,12 +70,47 @@ import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
+import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_mob.ui.theme.AccentViolet
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusBadgeMedium
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSearchPill
+import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
+import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.Surface1
+import com.codershubinc.aaxion_mob.ui.theme.Surface2
+import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
+import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
+import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 import kotlinx.coroutines.launch
+
+private object AboutSpacing {
+    val ScreenHorizontal = 16.dp
+    val TopBarHorizontal = 14.dp
+    val TopBarVertical = 10.dp
+    val SectionGap = 14.dp
+    val RowHorizontal = 14.dp
+    val RowVertical = 12.dp
+    val ItemGap = 12.dp
+    val HeroPadding = 20.dp
+    val HeroLogoSize = 56.dp
+    val IconBoxSize = 34.dp
+    val IconSize = 18.dp
+    val HeaderButtonSize = 36.dp
+    val DividerIndent = 60.dp
+    val BottomSpacer = 92.dp
+    val BorderThin = 0.9.dp
+}
 
 /**
  * Dedicated About screen displaying AaxionMob project info, repository links,
- * tech stack, and interactive update checking.
+ * stack overview, and interactive release checking.
  */
 @Composable
 fun AboutScreen(
@@ -56,10 +120,26 @@ fun AboutScreen(
     val accentColor = LocalAccentColor.current
     val scope = rememberCoroutineScope()
 
-    var isCheckingUpdate by remember { mutableStateOf(false) }
-    var availableRelease by remember { mutableStateOf<AppReleaseInfo?>(null) }
-    var autoCheckEnabled by remember { mutableStateOf(AppUpdateManager.isAutoCheckEnabled(context)) }
-    var lastCheckStatus by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(context) {
+        AppUpdateManager.ensureInitialized(context)
+    }
+
+    val isCheckingUpdate by AppUpdateManager.isChecking.collectAsState()
+    val latestUpdateResult by AppUpdateManager.latestResult.collectAsState()
+    val autoCheckEnabled by AppUpdateManager.autoCheckEnabled.collectAsState()
+    var availableRelease by remember(latestUpdateResult) {
+        mutableStateOf((latestUpdateResult as? UpdateCheckResult.UpdateAvailable)?.release)
+    }
+    var lastCheckStatus by remember(latestUpdateResult) {
+        mutableStateOf(
+            when (val r = latestUpdateResult) {
+                is UpdateCheckResult.UpdateAvailable -> "Update available: v${r.release.versionName}"
+                is UpdateCheckResult.UpToDate -> "Up to date (v${r.currentVersion})"
+                is UpdateCheckResult.Error -> r.message
+                else -> null
+            }
+        )
+    }
 
     BackHandler(onBack = onBackClick)
 
@@ -79,24 +159,26 @@ fun AboutScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        // Top Bar
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(
+                    horizontal = AboutSpacing.TopBarHorizontal,
+                    vertical = AboutSpacing.TopBarVertical
+                )
         ) {
             GlassPillIconButton(
                 onClick = onBackClick,
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Back",
-                size = 36.dp,
-                iconSize = 18.dp,
+                size = AboutSpacing.HeaderButtonSize,
+                iconSize = AboutSpacing.IconSize,
                 tint = TextPrimary,
                 accentHighlight = accentColor
             )
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(AboutSpacing.ItemGap))
 
             Column {
                 Text(
@@ -107,7 +189,7 @@ fun AboutScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Project info, releases & updates",
+                    text = "Releases, links & build info",
                     color = TextTertiary,
                     fontSize = 11.sp,
                     fontFamily = ModernSans
@@ -119,10 +201,9 @@ fun AboutScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = AboutSpacing.ScreenHorizontal, vertical = AboutSpacing.TopBarVertical),
+            verticalArrangement = Arrangement.spacedBy(AboutSpacing.SectionGap)
         ) {
-            // 1. Hero App Identity Card
             val heroShape = RoundedCornerShape(CornerRadiusSearchPill)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -137,18 +218,18 @@ fun AboutScreen(
                             )
                         )
                     )
-                    .border(0.9.dp, accentColor.copy(alpha = 0.35f), heroShape)
-                    .padding(horizontal = 20.dp, vertical = 22.dp)
+                    .border(AboutSpacing.BorderThin, accentColor.copy(alpha = 0.35f), heroShape)
+                    .padding(AboutSpacing.HeroPadding)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.aaxion_logo),
                     contentDescription = AppConstants.APP_NAME,
                     modifier = Modifier
-                        .size(64.dp)
+                        .size(AboutSpacing.HeroLogoSize)
                         .clip(RoundedCornerShape(CornerRadiusMedium))
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(AboutSpacing.ItemGap))
 
                 Text(
                     text = AppConstants.APP_NAME,
@@ -168,20 +249,21 @@ fun AboutScreen(
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(AboutSpacing.TopBarVertical))
 
+                val chipShape = RoundedCornerShape(CornerRadiusPill)
+                val versionLabel = if (BuildConfig.VERSION_CODENAME.isNotBlank()) {
+                    "v${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE} • ${BuildConfig.VERSION_CODENAME}"
+                } else {
+                    "v${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE}"
+                }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .clip(chipShape)
                         .background(accentColor.copy(alpha = 0.16f))
-                        .border(0.8.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusPill))
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                        .border(AboutSpacing.BorderThin, accentColor.copy(alpha = 0.45f), chipShape)
+                        .padding(horizontal = AboutSpacing.ItemGap, vertical = 5.dp)
                 ) {
-                    val versionLabel = if (BuildConfig.VERSION_CODENAME.isNotBlank()) {
-                        "v${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE} • ${BuildConfig.VERSION_CODENAME}"
-                    } else {
-                        "v${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE}"
-                    }
                     Text(
                         text = versionLabel,
                         color = accentColor,
@@ -192,48 +274,26 @@ fun AboutScreen(
                 }
             }
 
-            // 2. Auto-Update & Releases
             AboutSectionLabel("UPDATES")
             InsetGroupedGlassCard(accentHighlight = accentColor) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = !isCheckingUpdate) {
-                            isCheckingUpdate = true
-                            lastCheckStatus = null
-                            scope.launch {
-                                when (val result = AppUpdateManager.checkForUpdate()) {
-                                    is UpdateCheckResult.UpdateAvailable -> {
-                                        availableRelease = result.release
-                                        lastCheckStatus = "Update available: v${result.release.versionName}"
-                                    }
-                                    is UpdateCheckResult.UpToDate -> {
-                                        lastCheckStatus = "Up to date (v${result.currentVersion})"
-                                        AaxionToast.success("AaxionMob is up to date (v${result.currentVersion})")
-                                    }
-                                    is UpdateCheckResult.Error -> {
-                                        lastCheckStatus = result.message
-                                        AaxionToast.error(result.message)
-                                    }
-                                }
-                                isCheckingUpdate = false
-                            }
-                        }
-                        .padding(horizontal = 16.dp, vertical = 13.dp)
+                        .padding(horizontal = AboutSpacing.RowHorizontal, vertical = AboutSpacing.RowVertical)
                 ) {
                     AboutIconBox(icon = Icons.Default.SystemUpdate, tint = accentColor)
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(AboutSpacing.ItemGap))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isCheckingUpdate) "Checking GitHub Releases..." else "Check for Updates",
+                            text = if (isCheckingUpdate) "Checking Releases..." else "App Updates",
                             color = TextPrimary,
                             fontSize = 13.5.sp,
                             fontFamily = ModernSans,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = lastCheckStatus ?: "Check ${AppConstants.REPO_OWNER}/${AppConstants.REPO_NAME}",
+                            text = lastCheckStatus ?: "${AppConstants.REPO_OWNER}/${AppConstants.REPO_NAME}",
                             color = TextTertiary,
                             fontSize = 11.sp,
                             fontFamily = JetBrainsMono,
@@ -241,32 +301,43 @@ fun AboutScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (isCheckingUpdate) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = accentColor,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Check Updates",
-                            tint = accentColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    AaxionButton(
+                        text = "Check",
+                        icon = Icons.Default.Refresh,
+                        variant = AaxionButtonVariant.TONAL,
+                        size = AaxionButtonSize.SM,
+                        isLoading = isCheckingUpdate,
+                        enabled = !isCheckingUpdate,
+                        accentColor = accentColor,
+                        onClick = {
+                            scope.launch {
+                                when (val result = AppUpdateManager.checkForUpdate()) {
+                                    is UpdateCheckResult.UpdateAvailable -> {
+                                        availableRelease = result.release
+                                    }
+                                    is UpdateCheckResult.UpToDate -> {
+                                        AaxionToast.success("AaxionMob is up to date (v${result.currentVersion})")
+                                    }
+                                    is UpdateCheckResult.Error -> {
+                                        AaxionToast.error(result.message)
+                                    }
+                                }
+                            }
+                        }
+                    )
                 }
 
-                InsetGlassDivider(startIndent = 62.dp)
+                InsetGlassDivider(startIndent = AboutSpacing.DividerIndent)
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .padding(horizontal = AboutSpacing.RowHorizontal, vertical = AboutSpacing.TopBarVertical)
                 ) {
                     AboutIconBox(icon = Icons.Default.AutoAwesome, tint = AccentEmerald)
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(AboutSpacing.ItemGap))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Auto-Check on Startup",
@@ -285,11 +356,10 @@ fun AboutScreen(
                     Switch(
                         checked = autoCheckEnabled,
                         onCheckedChange = { enabled ->
-                            autoCheckEnabled = enabled
                             AppUpdateManager.setAutoCheckEnabled(context, enabled)
                         },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
+                            checkedThumbColor = TextPrimary,
                             checkedTrackColor = accentColor,
                             uncheckedThumbColor = TextTertiary,
                             uncheckedTrackColor = Surface2
@@ -298,18 +368,17 @@ fun AboutScreen(
                 }
             }
 
-            // 3. Project & Repository Links
             AboutSectionLabel("PROJECT")
             InsetGroupedGlassCard {
                 AboutLinkRow(
                     icon = Icons.Default.Code,
-                    tint = AccentPrimary,
+                    tint = accentColor,
                     title = "Source Repository",
                     subtitle = AppConstants.REPO_URL,
                     onClick = { openUrl(AppConstants.REPO_URL) }
                 )
 
-                InsetGlassDivider(startIndent = 62.dp)
+                InsetGlassDivider(startIndent = AboutSpacing.DividerIndent)
 
                 AboutLinkRow(
                     icon = Icons.Default.NewReleases,
@@ -319,7 +388,7 @@ fun AboutScreen(
                     onClick = { openUrl(AppConstants.GITHUB_RELEASES_URL) }
                 )
 
-                InsetGlassDivider(startIndent = 62.dp)
+                InsetGlassDivider(startIndent = AboutSpacing.DividerIndent)
 
                 AboutLinkRow(
                     icon = Icons.Default.BugReport,
@@ -330,30 +399,29 @@ fun AboutScreen(
                 )
             }
 
-            // 4. Tech Stack & Credits
-            AboutSectionLabel("ARCHITECTURE & STACK")
+            AboutSectionLabel("STACK & MAINTAINER")
             InsetGroupedGlassCard {
                 AboutInfoRow(
                     icon = Icons.Default.Layers,
-                    tint = AccentPrimary,
+                    tint = accentColor,
                     title = "UI Framework",
-                    subtitle = "Jetpack Compose (Material 3) • Obsidian Glass"
+                    subtitle = "Jetpack Compose • Obsidian Glass"
                 )
-                InsetGlassDivider(startIndent = 62.dp)
+                InsetGlassDivider(startIndent = AboutSpacing.DividerIndent)
                 AboutInfoRow(
                     icon = Icons.Default.PlayCircle,
                     tint = AccentAmber,
                     title = "Media Engine",
-                    subtitle = "LibVLC In-App Player • MediaSession • Floating Island"
+                    subtitle = "LibVLC • MediaSession • Floating Island"
                 )
-                InsetGlassDivider(startIndent = 62.dp)
+                InsetGlassDivider(startIndent = AboutSpacing.DividerIndent)
                 AboutInfoRow(
                     icon = Icons.Default.MovieFilter,
                     tint = AccentViolet,
                     title = "Metadata & Sync",
-                    subtitle = "OMDB Posters • Watch Library Scrobble • mDNS Failover"
+                    subtitle = "OMDB • Watch Library • mDNS Failover"
                 )
-                InsetGlassDivider(startIndent = 62.dp)
+                InsetGlassDivider(startIndent = AboutSpacing.DividerIndent)
                 AboutInfoRow(
                     icon = Icons.Default.Business,
                     tint = AccentEmerald,
@@ -362,7 +430,7 @@ fun AboutScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(92.dp))
+            Spacer(modifier = Modifier.height(AboutSpacing.BottomSpacer))
         }
     }
 
@@ -380,10 +448,10 @@ private fun AboutSectionLabel(text: String) {
         text = text,
         color = TextTertiary,
         fontSize = 10.5.sp,
-        fontFamily = ModernSans,
+        fontFamily = JetBrainsMono,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(start = 6.dp)
+        letterSpacing = 0.9.sp,
+        modifier = Modifier.padding(start = 4.dp)
     )
 }
 
@@ -391,7 +459,7 @@ private fun AboutSectionLabel(text: String) {
 private fun AboutIconBox(icon: ImageVector, tint: Color) {
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(AboutSpacing.IconBoxSize)
             .clip(RoundedCornerShape(CornerRadiusBadgeMedium))
             .background(tint.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center
@@ -400,7 +468,7 @@ private fun AboutIconBox(icon: ImageVector, tint: Color) {
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(AboutSpacing.IconSize)
         )
     }
 }
@@ -418,10 +486,10 @@ private fun AboutLinkRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = AboutSpacing.RowHorizontal, vertical = AboutSpacing.RowVertical)
     ) {
         AboutIconBox(icon = icon, tint = tint)
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(AboutSpacing.ItemGap))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -459,10 +527,10 @@ private fun AboutInfoRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = AboutSpacing.RowHorizontal, vertical = AboutSpacing.RowVertical)
     ) {
         AboutIconBox(icon = icon, tint = tint)
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(AboutSpacing.ItemGap))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,

@@ -59,6 +59,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import com.codershubinc.aaxion_mob.core.data.DataStoreManager
+import com.codershubinc.aaxion_mob.core.data.LocalAuthState
+import com.codershubinc.aaxion_mob.core.data.LocalTokenManager
 import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.model.FileItem
@@ -112,13 +114,14 @@ fun AaxionDriveScreen(
     val isDesktop = screenWidth >= 840
     val isTablet = !isMobile && !isDesktop
 
-    val tokenManager = remember { TokenManager.getInstance(context) }
-    val isRefreshingToken by tokenManager.isRefreshing.collectAsState()
-    val lastRefreshTs by tokenManager.lastRefreshTimestamp.collectAsState()
-    val activeAccessToken by tokenManager.accessTokenState.collectAsState()
-    val activeMasterToken by tokenManager.masterTokenState.collectAsState()
+    val tokenManager = LocalTokenManager.current ?: remember { TokenManager.getInstance(context) }
+    val authState = LocalAuthState.current
+    val isRefreshingToken = authState.isRefreshing
+    val lastRefreshTs = authState.lastRefreshTimestamp
+    val activeAccessToken = authState.accessToken
+    val activeMasterToken = authState.masterToken
 
-    val effectiveToken = if (!activeAccessToken.isNullOrBlank()) activeAccessToken!! else token
+    val effectiveToken = if (!activeAccessToken.isNullOrBlank()) activeAccessToken else token
 
     // Tabs: 0 = Drive, 1 = Music, 2 = Storage & Tokens, 3 = Settings
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
@@ -143,7 +146,8 @@ fun AaxionDriveScreen(
     val isMusicVisible by remember(musicHandler) {
         musicHandler.state.map { it.isVisible }.distinctUntilChanged()
     }.collectAsState(initial = false)
-    val isPlayerVisible = isVideoVisible || isMusicVisible
+    val isIslandDocked by FloatingIslandHostState.isPillDocked.collectAsState()
+    val isPlayerVisible = isVideoVisible || isMusicVisible || isIslandDocked
 
     // Live server ping, discovery, and LAN <-> Tunnel failover managed centrally by ServerHandler
     val serverHandler = remember(context) { ServerHandler.getInstance(context) }
@@ -164,8 +168,9 @@ fun AaxionDriveScreen(
 
     var pendingUpdateRelease by remember { mutableStateOf<AppReleaseInfo?>(null) }
 
-    // Silent background auto-update check on startup
+    // Silent background auto-update check on startup (reactive via AppUpdateManager)
     LaunchedEffect(Unit) {
+        AppUpdateManager.ensureInitialized(context)
         if (AppUpdateManager.shouldRunAutoCheck(context)) {
             AppUpdateManager.recordAutoCheckTimestamp(context)
             val result = AppUpdateManager.checkForUpdate()

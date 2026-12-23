@@ -7,6 +7,9 @@ import com.codershubinc.aaxion_mob.BuildConfig
 import com.codershubinc.aaxion_mob.core.AppConstants
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -39,6 +42,32 @@ object AppUpdateManager {
     private const val KEY_LAST_AUTO_CHECK_TS = "last_auto_check_ts"
     private const val AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L // 6 hours
 
+    private val _latestResult = MutableStateFlow<UpdateCheckResult?>(null)
+    val latestResult: StateFlow<UpdateCheckResult?> = _latestResult.asStateFlow()
+
+    private val _isChecking = MutableStateFlow(false)
+    val isChecking: StateFlow<Boolean> = _isChecking.asStateFlow()
+
+    private val _autoCheckEnabled = MutableStateFlow(true)
+    val autoCheckEnabled: StateFlow<Boolean> = _autoCheckEnabled.asStateFlow()
+
+    private val _skippedReleaseTag = MutableStateFlow<String?>(null)
+    val skippedReleaseTag: StateFlow<String?> = _skippedReleaseTag.asStateFlow()
+
+    @Volatile
+    private var initialized = false
+
+    fun ensureInitialized(context: Context) {
+        if (initialized) return
+        synchronized(this) {
+            if (initialized) return
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            _autoCheckEnabled.value = prefs.getBoolean(KEY_AUTO_CHECK, true)
+            _skippedReleaseTag.value = prefs.getString(KEY_SKIPPED_TAG, null)
+            initialized = true
+        }
+    }
+
     // Dedicated unauthenticated client for GitHub API & release asset downloads (no Aaxion Bearer token)
     private val githubClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -49,28 +78,31 @@ object AppUpdateManager {
     }
 
     fun isAutoCheckEnabled(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_AUTO_CHECK, true)
+        ensureInitialized(context)
+        return _autoCheckEnabled.value
     }
 
     fun setAutoCheckEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        ensureInitialized(context)
+        _autoCheckEnabled.value = enabled
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_AUTO_CHECK, enabled)
             .apply()
     }
 
     fun skipReleaseTag(context: Context, tag: String) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        ensureInitialized(context)
+        _skippedReleaseTag.value = tag
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_SKIPPED_TAG, tag)
             .apply()
     }
 
     fun isReleaseSkipped(context: Context, tag: String): Boolean {
-        val skipped = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_SKIPPED_TAG, null)
-        return skipped == tag
+        ensureInitialized(context)
+        return _skippedReleaseTag.value == tag
     }
 
     fun shouldRunAutoCheck(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
@@ -154,35 +186,41 @@ object AppUpdateManager {
 
     suspend fun checkForUpdate(
         currentVersion: String = BuildConfig.VERSION_NAME
-    ): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(AppConstants.GITHUB_LATEST_RELEASE_API)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "${AppConstants.APP_NAME}/${currentVersion}")
-            .get()
-            .build()
+    ): UpdateCheckResult {
+        _isChecking.value = true
+        val result = withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(AppConstants.GITHUB_LATEST_RELEASE_API)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "${AppConstants.APP_NAME}/${currentVersion}")
+                .get()
+                .build()
 
-        try {
-            githubClient.newCall(request).execute().use { response ->
-                if (response.code == 404) {
-                    return@withContext UpdateCheckResult.UpToDate(currentVersion)
-                }
-                if (!response.isSuccessful) {
-                    return@withContext UpdateCheckResult.Error("GitHub API returned ${response.code}")
-                }
-                val body = response.body?.string() ?: return@withContext UpdateCheckResult.Error("Empty response")
-                val release = parseLatestReleaseJson(body)
-                    ?: return@withContext UpdateCheckResult.Error("Could not parse release metadata")
+            try {
+                githubClient.newCall(request).execute().use { response ->
+                    if (response.code == 404) {
+                        return@withContext UpdateCheckResult.UpToDate(currentVersion)
+                    }
+                    if (!response.isSuccessful) {
+                        return@withContext UpdateCheckResult.Error("GitHub API returned ${response.code}")
+                    }
+                    val body = response.body?.string() ?: return@withContext UpdateCheckResult.Error("Empty response")
+                    val release = parseLatestReleaseJson(body)
+                        ?: return@withContext UpdateCheckResult.Error("Could not parse release metadata")
 
-                if (isNewerVersion(release.versionName, currentVersion)) {
-                    UpdateCheckResult.UpdateAvailable(release)
-                } else {
-                    UpdateCheckResult.UpToDate(currentVersion)
+                    if (isNewerVersion(release.versionName, currentVersion)) {
+                        UpdateCheckResult.UpdateAvailable(release)
+                    } else {
+                        UpdateCheckResult.UpToDate(currentVersion)
+                    }
                 }
+            } catch (e: Exception) {
+                UpdateCheckResult.Error(e.localizedMessage ?: "Failed to check for updates")
             }
-        } catch (e: Exception) {
-            UpdateCheckResult.Error(e.localizedMessage ?: "Failed to check for updates")
         }
+        _latestResult.value = result
+        _isChecking.value = false
+        return result
     }
 
     suspend fun downloadAndInstallApk(

@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -59,8 +60,9 @@ fun DriveTopBar(
     modifier: Modifier = Modifier
 ) {
     val accentColor = LocalAccentColor.current
+    val driveUiState by viewModel.uiState.collectAsState()
     val topBarShape = RoundedCornerShape(bottomStart = CornerRadiusMedium, bottomEnd = CornerRadiusMedium)
-    var isSearchExpanded by remember { mutableStateOf(viewModel.searchQuery.isNotBlank()) }
+    var isSearchExpanded by remember { mutableStateOf(driveUiState.searchQuery.isNotBlank()) }
 
     Surface(
         color = Color.Transparent,
@@ -106,8 +108,8 @@ fun DriveTopBar(
                 // Interactive Breadcrumbs taking the flexible center space
                 Box(modifier = Modifier.weight(1f)) {
                     InteractiveBreadcrumbs(
-                        currentPath = viewModel.currentPath,
-                        itemCount = viewModel.filteredFiles.size,
+                        currentPath = driveUiState.currentPath,
+                        itemCount = driveUiState.filteredFiles.size,
                         accentColor = accentColor,
                         onNavigate = { targetPath ->
                             viewModel.navigateTo(serverUri, token, targetPath, tokenManager = tokenManager)
@@ -174,9 +176,9 @@ fun DriveTopBar(
                 Box(
                     modifier = Modifier
                         .size(32.dp)
-                        .clip(RoundedCornerShape(50))
+                        .clip(CircleShape)
                         .background(statusColor.copy(alpha = 0.12f))
-                        .border(0.8.dp, statusColor.copy(alpha = 0.3f), RoundedCornerShape(50))
+                        .border(0.8.dp, statusColor.copy(alpha = 0.3f), CircleShape)
                         .clickable(enabled = onOpenConnectionManager != null) { onOpenConnectionManager?.invoke() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -196,7 +198,7 @@ fun DriveTopBar(
                 exit = shrinkVertically() + fadeOut()
             ) {
                 SearchBar(
-                    query = viewModel.searchQuery,
+                    query = driveUiState.searchQuery,
                     onQueryChange = { viewModel.searchQuery = it },
                     onClear = {
                         viewModel.searchQuery = ""
@@ -222,7 +224,7 @@ fun DriveTopBar(
                 // Sort Dropdown Pill
                 item {
                     Box {
-                        val sortShape = RoundedCornerShape(50)
+                        val sortShape = CircleShape
                         Row(
                             modifier = Modifier
                                 .clip(sortShape)
@@ -240,14 +242,14 @@ fun DriveTopBar(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = viewModel.sortField.displayName,
+                                text = driveUiState.sortField.displayName,
                                 color = accentColor,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Icon(
-                                imageVector = if (viewModel.sortAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
-                                contentDescription = if (viewModel.sortAscending) "Ascending" else "Descending",
+                                imageVector = if (driveUiState.sortAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                                contentDescription = if (driveUiState.sortAscending) "Ascending" else "Descending",
                                 tint = accentColor,
                                 modifier = Modifier.size(13.dp)
                             )
@@ -259,7 +261,7 @@ fun DriveTopBar(
                             accentHighlight = accentColor
                         ) {
                             SortField.values().forEach { field ->
-                                val isSelected = viewModel.sortField == field
+                                val isSelected = driveUiState.sortField == field
                                 DropdownMenuItem(
                                     text = {
                                         Row(
@@ -275,7 +277,7 @@ fun DriveTopBar(
                                             if (isSelected) {
                                                 Spacer(modifier = Modifier.width(12.dp))
                                                 Text(
-                                                    text = if (viewModel.sortAscending) "Ascending ↑" else "Descending ↓",
+                                                    text = if (driveUiState.sortAscending) "Ascending ↑" else "Descending ↓",
                                                     color = accentColor,
                                                     fontSize = 11.sp
                                                 )
@@ -296,8 +298,8 @@ fun DriveTopBar(
                                         )
                                     },
                                     onClick = {
-                                        if (viewModel.sortField == field) {
-                                            viewModel.sortAscending = !viewModel.sortAscending
+                                        if (driveUiState.sortField == field) {
+                                            viewModel.sortAscending = !driveUiState.sortAscending
                                         } else {
                                             viewModel.sortField = field
                                             viewModel.sortAscending = true
@@ -310,21 +312,21 @@ fun DriveTopBar(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = if (viewModel.sortAscending) "Order: Ascending ↑" else "Order: Descending ↓",
+                                        text = if (driveUiState.sortAscending) "Order: Ascending ↑" else "Order: Descending ↓",
                                         color = TextSecondary,
                                         fontSize = 12.sp
                                     )
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = if (viewModel.sortAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                                        imageVector = if (driveUiState.sortAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
                                         contentDescription = null,
                                         tint = accentColor,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 },
                                 onClick = {
-                                    viewModel.sortAscending = !viewModel.sortAscending
+                                    viewModel.sortAscending = !driveUiState.sortAscending
                                     showSortMenu = false
                                 }
                             )
@@ -334,8 +336,8 @@ fun DriveTopBar(
 
                 // Search Toggle Pill (Next to Sort button)
                 item {
-                    val searchShape = RoundedCornerShape(50)
-                    val isSearching = isSearchExpanded || viewModel.searchQuery.isNotBlank()
+                    val searchShape = CircleShape
+                    val isSearching = isSearchExpanded || driveUiState.searchQuery.isNotBlank()
                     Box(
                         modifier = Modifier
                             .clip(searchShape)
@@ -367,9 +369,9 @@ fun DriveTopBar(
                                 tint = if (isSearching) accentColor else TextSecondary,
                                 modifier = Modifier.size(14.dp)
                             )
-                            if (viewModel.searchQuery.isNotBlank()) {
+                            if (driveUiState.searchQuery.isNotBlank()) {
                                 Text(
-                                    text = viewModel.searchQuery,
+                                    text = driveUiState.searchQuery,
                                     color = accentColor,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
@@ -382,7 +384,7 @@ fun DriveTopBar(
 
                 // Category Filter Chips
                 items(FileCategory.values()) { category ->
-                    val isSelected = viewModel.selectedCategory == category
+                    val isSelected = driveUiState.selectedCategory == category
 
                     FilterChip(
                         label = category.name.lowercase().replaceFirstChar { it.titlecase(Locale.US) },

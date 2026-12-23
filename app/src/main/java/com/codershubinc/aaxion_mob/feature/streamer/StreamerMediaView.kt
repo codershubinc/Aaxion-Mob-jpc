@@ -11,6 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +42,8 @@ fun StreamerMediaView(
     isTablet: Boolean
 ) {
     val context = LocalContext.current
-    val streamableMedia = viewModel.streamableMedia
+    val streamableMedia by viewModel.streamableMediaFlow.collectAsState()
+    val driveUiState by viewModel.uiState.collectAsState()
 
     Column(
         modifier = Modifier
@@ -134,7 +137,7 @@ fun StreamerMediaView(
                                     streamUrl = streamUrl,
                                     token = token,
                                     baseUrl = serverUri,
-                                    siblingFiles = viewModel.files
+                                    siblingFiles = driveUiState.files
                                 )
                             } else {
                                 MusicPlayerHandler.getInstance(context).playAudioFile(
@@ -142,7 +145,7 @@ fun StreamerMediaView(
                                     streamUrl = streamUrl,
                                     token = token,
                                     baseUrl = serverUri,
-                                    siblingFiles = viewModel.files
+                                    siblingFiles = driveUiState.files
                                 )
                             }
                         }

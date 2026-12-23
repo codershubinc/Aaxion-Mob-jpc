@@ -35,64 +35,41 @@ object WatchLibraryManager {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     fun getBaseUrl(context: Context): String {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_BASE_URL, null)?.trim()?.ifBlank { null }
-            ?: ApiEndpoints.WATCH_LIBRARY.DEFAULT_BASE_URL
+        return WatchLibraryStore.getConfig(context).baseUrl
     }
 
     fun setBaseUrl(context: Context, url: String) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_BASE_URL, url.trim().removeSuffix("/")).apply()
+        WatchLibraryStore.setBaseUrl(context, url)
     }
 
     fun getApiKey(context: Context): String {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_API_KEY, "")?.trim() ?: ""
+        return WatchLibraryStore.getConfig(context).apiKey
     }
 
     /**
      * Returns true if the user has configured a Watch Library API key or custom server endpoint.
      */
     fun isConfigured(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val hasExplicitEndpoint = !prefs.getString(KEY_BASE_URL, null)?.trim().isNullOrBlank()
-        val hasApiKey = getApiKey(context).isNotBlank()
-        return hasApiKey || hasExplicitEndpoint
+        return WatchLibraryStore.getConfig(context).isConfigured
     }
 
     fun setApiKey(context: Context, key: String) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_API_KEY, key.trim()).apply()
+        WatchLibraryStore.setApiKey(context, key)
     }
 
     fun isAutoScrobbleEnabled(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_AUTO_SCROBBLE, true)
+        return WatchLibraryStore.getConfig(context).isAutoScrobbleEnabled
     }
 
     fun setAutoScrobbleEnabled(context: Context, enabled: Boolean) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_AUTO_SCROBBLE, enabled).apply()
+        WatchLibraryStore.setAutoScrobbleEnabled(context, enabled)
     }
-
-    private fun normalizeKey(identifier: String): String =
-        identifier.trim().lowercase()
 
     /**
      * Checks if a title or IMDb ID is marked as "Never add to Watch Library" in local preferences.
      */
     fun isNeverAddToWatchLibrary(context: Context, imdbId: String?, title: String?): Boolean {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val set = prefs.getStringSet(KEY_IGNORED_TITLES, null) ?: return false
-        if (set.isEmpty()) return false
-
-        if (!imdbId.isNullOrBlank() && imdbId != "NOT_FOUND") {
-            if (set.contains(normalizeKey(imdbId))) return true
-        }
-        if (!title.isNullOrBlank()) {
-            if (set.contains(normalizeKey(title))) return true
-        }
-        return false
+        return WatchLibraryStore.isNeverAdd(context, imdbId, title)
     }
 
     /**
@@ -104,42 +81,21 @@ object WatchLibraryManager {
         title: String?,
         neverAdd: Boolean
     ) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val currentSet = prefs.getStringSet(KEY_IGNORED_TITLES, null) ?: emptySet()
-        val newSet = HashSet(currentSet)
-
-        val keys = mutableListOf<String>()
-        if (!imdbId.isNullOrBlank() && imdbId != "NOT_FOUND") {
-            keys.add(normalizeKey(imdbId))
-        }
-        if (!title.isNullOrBlank()) {
-            keys.add(normalizeKey(title))
-        }
-
-        if (keys.isEmpty()) return
-
-        if (neverAdd) {
-            newSet.addAll(keys)
-        } else {
-            newSet.removeAll(keys.toSet())
-        }
-        prefs.edit().putStringSet(KEY_IGNORED_TITLES, newSet).apply()
+        WatchLibraryStore.setNeverAddToWatchLibrary(context, imdbId, title, neverAdd)
     }
 
     /**
      * Returns the number of titles/identifiers currently marked as "Never add to Watch Library".
      */
     fun getIgnoredCount(context: Context): Int {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getStringSet(KEY_IGNORED_TITLES, null)?.size ?: 0
+        return WatchLibraryStore.getConfig(context).ignoredCount
     }
 
     /**
      * Clears all local "Never add to Watch Library" preferences.
      */
     fun clearAllIgnored(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().remove(KEY_IGNORED_TITLES).apply()
+        WatchLibraryStore.clearAllIgnored(context)
     }
 
     /**

@@ -4,7 +4,10 @@ import android.content.Context
 import android.media.session.MediaSession
 import android.os.Bundle
 import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
+import com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager
 import com.codershubinc.aaxion_mob.core.media.VlcPlayerManager
+import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
+import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaybackService
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler
 
 /**
@@ -18,6 +21,9 @@ class MediaSessionCallbackHandler(
 
     private fun musicHandler() = MusicPlayerHandler.getInstance(context)
     private fun isMusicActive(): Boolean = musicHandler().state.value.isVisible
+    private fun canWakeMusic(): Boolean =
+        RecentPlaybackManager.getInstance(context).savedAudioQueue.value != null ||
+            MusicOfflineCacheManager.getInstance(context).offlineRecords.value.isNotEmpty()
 
     override fun onPlay() {
         val vlc = VlcPlayerManager.getInstance(context)
@@ -25,7 +31,8 @@ class MediaSessionCallbackHandler(
         when {
             vlcSession != null && vlcSession.isVisible -> vlc.play()
             isMusicActive() -> musicHandler().play()
-            else -> MediaPlayerManager.getInstance(context).play()
+            MediaPlayerManager.getInstance(context).state.value.isVisible -> MediaPlayerManager.getInstance(context).play()
+            canWakeMusic() -> MusicPlaybackService.wakeAndPlay(context)
         }
     }
 

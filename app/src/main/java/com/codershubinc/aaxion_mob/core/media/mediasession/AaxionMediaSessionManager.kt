@@ -37,6 +37,16 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
 
     val mediaSession: MediaSession = MediaSession(appContext, "AaxionMediaSession").apply {
         setCallback(MediaSessionCallbackHandler(appContext) { clear() })
+        val mediaButtonIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+            setClass(appContext, MediaActionReceiver::class.java)
+        }
+        val mediaButtonPending = PendingIntent.getBroadcast(
+            appContext,
+            11,
+            mediaButtonIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        setMediaButtonReceiver(mediaButtonPending)
         val launchIntent = Intent(appContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }

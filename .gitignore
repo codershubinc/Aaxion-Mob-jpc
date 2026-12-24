@@ -18,3 +18,13 @@ local.properties
 /.idea/markdown.xml
 /.agent/
 .kotlin/
+
+# Keep .agents/RULE.md and .agents/rules/ tracked; ignore agent todos, plans, updates & scratch
+.agents/*todo*
+.agents/*plan*
+.agents/*update*
+.agents/*progress*
+.agents/scratch/
+.agents/tmp/
+!.agents/RULE.md
+!.agents/rules/

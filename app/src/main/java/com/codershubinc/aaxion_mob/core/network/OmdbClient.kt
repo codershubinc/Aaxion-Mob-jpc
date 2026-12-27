@@ -108,6 +108,16 @@ object OmdbClient {
     }
 
     /**
+     * Validates an optional poster URL (`http://`, `https://`, blank, or `"N/A"`).
+     */
+    fun isValidPosterUrlInput(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty() || trimmed.equals("N/A", ignoreCase = true)) return true
+        val lower = trimmed.lowercase(Locale.US)
+        return lower.startsWith("http://") || lower.startsWith("https://")
+    }
+
+    /**
      * Queries server IMDb cache for a single item by filename and path, with optional refresh bypass.
      */
     suspend fun fetchMovieMetadata(
@@ -388,6 +398,103 @@ object OmdbClient {
     }
 
     /**
+     * Saves user-authored custom IMDb metadata and optional poster URL directly via
+     * POST /api/v1/imdb/cache/custom (`manual = true`) and stores it locally for [rawPath].
+     */
+    suspend fun saveCustomManualMetadataResult(
+        context: Context,
+        fileName: String?,
+        rawPath: String,
+        title: String,
+        year: String = "",
+        type: String = "movie",
+        posterUrl: String = "",
+        imdbId: String = "",
+        rating: String = "",
+        runtime: String = "",
+        genre: String = "",
+        director: String = "",
+        actors: String = "",
+        plot: String = "",
+        rated: String = ""
+    ): ServerImdbResult = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank()) {
+            return@withContext ServerImdbResult.Failure("Title is required for custom IMDb metadata")
+        }
+        val cleanPoster = posterUrl.trim()
+        if (!isValidPosterUrlInput(cleanPoster)) {
+            return@withContext ServerImdbResult.Failure("Poster URL must start with http:// or https://")
+        }
+        val rawImdb = imdbId.trim()
+        val normalizedImdb = if (rawImdb.isBlank()) {
+            ""
+        } else {
+            extractImdbId(rawImdb)
+                ?: return@withContext ServerImdbResult.Failure("Invalid IMDb ID format (expected tt followed by 5–12 digits)")
+        }
+        val normalizedType = normalizeServerType(type) ?: "movie"
+        val exactFilename = resolveCacheFilename(fileName, rawPath, cleanTitle)
+
+        val request = IMDbCustomCacheRequestDto(
+            filename = exactFilename,
+            title = cleanTitle,
+            imdbId = normalizedImdb.ifBlank { null },
+            year = year.trim().ifBlank { null },
+            type = normalizedType,
+            poster = cleanPoster.ifBlank { null },
+            plot = plot.trim().ifBlank { null },
+            genre = genre.trim().ifBlank { null },
+            director = director.trim().ifBlank { null },
+            actors = actors.trim().ifBlank { null },
+            runtime = runtime.trim().ifBlank { null },
+            imdbRating = rating.trim().ifBlank { null },
+            rated = rated.trim().ifBlank { null },
+            manual = true
+        )
+
+        val serverUri = ServerHandler.getServerUri(context)
+        if (serverUri.isBlank()) {
+            return@withContext ServerImdbResult.Failure("No active Aaxion server connected")
+        }
+
+        val result = try {
+            val tokenManager = TokenManager.getInstance(context)
+            val response = tokenManager.withAuthRetry(serverUri) { auth ->
+                Fetcher.getInstance().getService(serverUri).saveCustomImdbCache(
+                    body = request,
+                    token = "Bearer $auth"
+                )
+            }
+            mapServerResponse(
+                response = response,
+                queryKey = customCacheKey(rawPath, exactFilename),
+                rawPath = rawPath,
+                serverBaseUrl = serverUri
+            )
+        } catch (e: Exception) {
+            ServerImdbResult.Failure(e.localizedMessage ?: "Failed to save custom IMDb info")
+        }
+
+        if (result is ServerImdbResult.Success) {
+            val cacheDb = OmdbMetadataCacheDb.getInstance(context)
+            val customItem = result.item.copy(
+                queryKey = customCacheKey(rawPath, exactFilename),
+                rawPath = rawPath,
+                isCustom = true
+            )
+            cacheDb.delete(rawPath)
+            cacheDb.put(customItem)
+            attemptedPaths.add(rawPath)
+            if (customItem.hasPoster) {
+                PosterCacheManager.getInstance(context).cachePosterAsync(customItem.posterUrl, this)
+            }
+            return@withContext ServerImdbResult.Success(customItem, result.cachedOnServer)
+        }
+        result
+    }
+
+    /**
      * Resolves metadata via custom user query (auto-detecting IMDb ID -> /cache/custom,
      * or explicit title/year/type -> /cache?refresh=true) and caches locally.
      */
@@ -561,7 +668,12 @@ object OmdbClient {
                     token = "Bearer $auth"
                 )
             }
-            mapServerResponse(response, queryKey = queryKey, rawPath = rawPath)
+            mapServerResponse(
+                response = response,
+                queryKey = queryKey,
+                rawPath = rawPath,
+                serverBaseUrl = serverUri
+            )
         } catch (e: Exception) {
             ServerImdbResult.Failure(e.localizedMessage ?: "Failed to reach server IMDb cache")
         }
@@ -595,7 +707,8 @@ object OmdbClient {
             mapServerResponse(
                 response = response,
                 queryKey = customCacheKey(rawPath, filename),
-                rawPath = rawPath
+                rawPath = rawPath,
+                serverBaseUrl = serverUri
             )
         } catch (e: Exception) {
             ServerImdbResult.Failure(e.localizedMessage ?: "Failed to save custom IMDb override")
@@ -605,7 +718,8 @@ object OmdbClient {
     internal fun mapServerResponse(
         response: Response<IMDbCacheResponseDto>,
         queryKey: String,
-        rawPath: String
+        rawPath: String,
+        serverBaseUrl: String = ""
     ): ServerImdbResult {
         if (response.isSuccessful) {
             val body = response.body()
@@ -614,7 +728,11 @@ object OmdbClient {
                 _serverStatus.value = ServerImdbStatus.ACTIVE
                 val effectiveKey = if (entry.isCustom) customCacheKey(rawPath, entry.filename) else queryKey
                 return ServerImdbResult.Success(
-                    item = entry.toOmdbMediaItem(queryKey = effectiveKey, rawPath = rawPath),
+                    item = entry.toOmdbMediaItem(
+                        queryKey = effectiveKey,
+                        rawPath = rawPath,
+                        serverBaseUrl = serverBaseUrl
+                    ),
                     cachedOnServer = body.cached
                 )
             }

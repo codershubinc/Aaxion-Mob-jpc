@@ -126,9 +126,10 @@ class VlcPlayerHandler(
                 if (!token.isNullOrBlank()) {
                     addOption(":http-header=Authorization: Bearer $token")
                 }
-                // Media caching flags
+                // Media caching and HTTP reconnect flags
                 addOption(":network-caching=3000")
                 addOption(":file-caching=1500")
+                addOption(":http-reconnect")
             }
 
             player.media = currentMedia
@@ -275,6 +276,55 @@ class VlcPlayerHandler(
     fun getCurrentTime(): Long = mediaPlayer?.time ?: 0L
 
     fun getDuration(): Long = mediaPlayer?.length ?: 0L
+
+    fun readTechnicalDetails(
+        rawPath: String,
+        fileSize: Long,
+        durationMs: Long,
+        fallbackWidth: Int = 0,
+        fallbackHeight: Int = 0
+    ): MediaTechnicalDetails {
+        val player = mediaPlayer
+        val media = currentMedia
+        val vTrack = runCatching { player?.currentVideoTrack }.getOrNull()
+        val selectedAudioId = runCatching { player?.audioTrack ?: -1 }.getOrDefault(-1)
+        val audioTracks = mutableListOf<IMedia.AudioTrack>()
+        var mediaVideoTrack: IMedia.VideoTrack? = null
+        if (media != null) {
+            runCatching {
+                val count = media.trackCount
+                for (i in 0 until count) {
+                    when (val track = media.getTrack(i)) {
+                        is IMedia.AudioTrack -> audioTracks.add(track)
+                        is IMedia.VideoTrack -> if (mediaVideoTrack == null) mediaVideoTrack = track
+                    }
+                }
+            }
+        }
+        val activeVideo = vTrack ?: mediaVideoTrack
+        val aTrack = audioTracks.firstOrNull { it.id == selectedAudioId } ?: audioTracks.firstOrNull()
+        val stats = runCatching { media?.stats }.getOrNull()
+
+        val width = activeVideo?.width?.takeIf { it > 0 } ?: fallbackWidth
+        val height = activeVideo?.height?.takeIf { it > 0 } ?: fallbackHeight
+
+        return buildMediaTechnicalDetails(
+            rawPath = rawPath,
+            fileSize = fileSize,
+            durationMs = durationMs,
+            width = width,
+            height = height,
+            videoCodecRaw = activeVideo?.originalCodec?.takeIf { it.isNotBlank() } ?: activeVideo?.codec,
+            frameRateNum = activeVideo?.frameRateNum ?: 0,
+            frameRateDen = activeVideo?.frameRateDen ?: 0,
+            videoBitrateBps = activeVideo?.bitrate ?: 0,
+            audioCodecRaw = aTrack?.originalCodec?.takeIf { it.isNotBlank() } ?: aTrack?.codec,
+            audioChannels = aTrack?.channels ?: 0,
+            audioSampleRateHz = aTrack?.rate ?: 0,
+            audioBitrateBps = aTrack?.bitrate ?: 0,
+            droppedFrames = stats?.lostPictures ?: 0
+        )
+    }
 
     /**
      * Releases media, player, and LibVLC core resources.

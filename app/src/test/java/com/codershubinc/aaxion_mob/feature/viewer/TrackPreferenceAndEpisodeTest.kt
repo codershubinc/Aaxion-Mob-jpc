@@ -283,4 +283,68 @@ class TrackPreferenceAndEpisodeTest {
         assertEquals("Season 1 • 2024 • ★ 8.3", curated.subtitle)
         assertEquals("Season 1 • 2024", curated.playerSubtitle)
     }
+
+    @Test
+    fun testDirectorySeriesVsMoviesClassificationAndUpNextGuard() {
+        val dirTypeMovies = com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES
+        val dirTypeSeries = com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES
+        val dirTypeNone = com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.NONE
+
+        assertFalse(
+            EpisodeHelper.classifyDirectoryAsSeries(
+                dirTypeMovies,
+                "Inception.2010.1080p.mkv",
+                listOf("Inception.2010.1080p.mkv", "Interstellar.2014.1080p.mkv")
+            )
+        )
+        assertTrue(
+            EpisodeHelper.classifyDirectoryAsSeries(
+                dirTypeSeries,
+                "Pilot.mkv",
+                listOf("Pilot.mkv", "Episode 2.mkv")
+            )
+        )
+        assertFalse(
+            EpisodeHelper.classifyDirectoryAsSeries(
+                dirTypeNone,
+                "The.Green.Mile.1999.1080p.mkv",
+                listOf("The.Green.Mile.1999.1080p.mkv", "Inception.2010.1080p.mkv")
+            )
+        )
+        assertTrue(
+            EpisodeHelper.classifyDirectoryAsSeries(
+                dirTypeNone,
+                "Severance.S02E01.1080p.mkv",
+                listOf("Severance.S02E01.1080p.mkv", "Severance.S02E02.1080p.mkv")
+            )
+        )
+
+        val f1 = com.codershubinc.aaxion_mob.core.model.FileItem("A.mkv", false, 100L, "/Movies/A.mkv", "/Movies/A.mkv")
+        val f2 = com.codershubinc.aaxion_mob.core.model.FileItem("B.mkv", false, 100L, "/Movies/B.mkv", "/Movies/B.mkv")
+        val items = listOf(
+            com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.EpisodeItem(
+                file = f1,
+                parsed = com.codershubinc.aaxion_mob.core.media.MediaTitleParser.parse(f1.name),
+                isCurrent = true
+            ),
+            com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.EpisodeItem(
+                file = f2,
+                parsed = com.codershubinc.aaxion_mob.core.media.MediaTitleParser.parse(f2.name),
+                isCurrent = false
+            )
+        )
+
+        val movieState = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.VlcPlayerState(
+            episodes = items,
+            isSeriesContext = false,
+            durationMs = 7_200_000L,
+            currentPositionMs = 7_190_000L
+        )
+        assertFalse(movieState.hasNextEpisode)
+        assertFalse(movieState.showUpNextOverlay)
+
+        val seriesState = movieState.copy(isSeriesContext = true)
+        assertTrue(seriesState.hasNextEpisode)
+        assertTrue(seriesState.showUpNextOverlay)
+    }
 }

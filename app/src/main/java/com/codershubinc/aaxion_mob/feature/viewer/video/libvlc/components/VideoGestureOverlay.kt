@@ -21,6 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.GestureOverlayState
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.TimeFormatHelper
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
@@ -32,6 +35,8 @@ fun VideoGestureOverlay(
     gestureState: GestureOverlayState,
     isBuffering: Boolean,
     errorMessage: String?,
+    isRecoveringConnection: Boolean = false,
+    onRetry: (() -> Unit)? = null,
     accentColor: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
@@ -39,50 +44,87 @@ fun VideoGestureOverlay(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        // 1. Buffering Spinner
+        // 1. Buffering / Reconnecting Spinner
         if (isBuffering && errorMessage == null) {
-            Box(
-                modifier = Modifier
-                    .size(68.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .border(1.dp, GlassHairline, CircleShape),
-                contentAlignment = Alignment.Center
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                CircularProgressIndicator(
-                    color = accentColor,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(36.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(SurfaceModalOled.copy(alpha = 0.80f))
+                        .border(1.dp, GlassHairline, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = accentColor,
+                        strokeWidth = 3.dp,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+                if (isRecoveringConnection) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(CornerRadiusPill))
+                            .background(SurfaceModalOled.copy(alpha = 0.86f))
+                            .border(1.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "Connection interrupted, retrying...",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            fontFamily = ModernSans,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
             }
         }
 
-        // 2. Error Message HUD
+        // 2. Error / Timeout Card with Reload Action
         if (errorMessage != null) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth(0.85f)
+                    .widthIn(max = 380.dp)
                     .clip(RoundedCornerShape(CornerRadiusMedium))
                     .background(SurfaceModalOled.copy(alpha = 0.94f))
                     .border(1.dp, AaxionDanger.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusMedium))
                     .padding(18.dp),
-                contentAlignment = Alignment.Center
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = "Error",
+                        imageVector = Icons.Default.WifiOff,
+                        contentDescription = "Connection lost",
                         tint = AaxionDanger,
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
                         text = errorMessage,
-                        color = Color.White,
+                        color = TextPrimary,
                         fontSize = 13.sp,
+                        fontFamily = ModernSans,
                         fontWeight = FontWeight.Medium
+                    )
+                }
+                if (onRetry != null) {
+                    AaxionButton(
+                        text = "Reload / Try Again",
+                        onClick = onRetry,
+                        variant = AaxionButtonVariant.PRIMARY,
+                        size = AaxionButtonSize.MD,
+                        icon = Icons.Default.Refresh,
+                        accentColor = accentColor,
+                        fullWidth = true
                     )
                 }
             }

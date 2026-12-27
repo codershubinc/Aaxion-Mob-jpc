@@ -115,26 +115,20 @@ fun VideoTopBar(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(CornerRadiusPill))
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.72f),
-                                    Color.Black.copy(alpha = 0.52f)
-                                )
+                            .background(SurfaceModalOled.copy(alpha = 0.88f))
+                            .border(
+                                1.dp,
+                                GlassBrushes.modalTopLitBorder(),
+                                RoundedCornerShape(CornerRadiusPill)
                             )
-                        )
-                        .border(
-                            0.5.dp,
-                            GlassBrushes.specularBorder(Color.White.copy(alpha = 0.15f)),
-                            RoundedCornerShape(CornerRadiusPill)
-                        )
-                        .clickable {
-                            showTitlePopup = !showTitlePopup
-                            showWlPopup = false
-                            onTitleClick()
-                        }
-                        .padding(horizontal = 11.dp, vertical = 6.dp)
-                ) {
+                            .clickable {
+                                showTitlePopup = !showTitlePopup
+                                showWlPopup = false
+                                showTracksPopup = false
+                                onTitleClick()
+                            }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                    ) {
                     Column {
                         Text(
                             text = state.title,
@@ -245,6 +239,7 @@ fun VideoTopBar(
                             onClick = {
                                 showWlPopup = !showWlPopup
                                 showTitlePopup = false
+                                showTracksPopup = false
                             },
                             accentColor = accentColor
                         )
@@ -284,14 +279,18 @@ fun VideoTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Episodes List Button
+                // Episodes List / Movie Library Button
                 GlassPillIconButton(
                     onClick = onOpenEpisodesClick,
-                    icon = Icons.Default.VideoLibrary,
-                    contentDescription = "Episode list (${state.episodes.size})",
+                    icon = if (state.isSeriesContext) Icons.Default.VideoLibrary else Icons.Default.Movie,
+                    contentDescription = if (state.isSeriesContext) {
+                        "Episode list (${state.episodes.size})"
+                    } else {
+                        "Movies (${state.episodes.size})"
+                    },
                     size = 36.dp,
                     iconSize = 18.dp,
-                    tint = if (state.episodes.isNotEmpty()) accentColor else Color.White,
+                    tint = if (state.episodes.isNotEmpty()) accentColor else TextSlateLight,
                     accentHighlight = if (state.episodes.isNotEmpty()) accentColor else null
                 )
 
@@ -372,7 +371,7 @@ fun VideoTopBar(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(CornerRadiusPill))
-                        .background(if (hasSpeedOverride) accentColor.copy(alpha = 0.20f) else Surface2)
+                        .background(if (hasSpeedOverride) accentColor.copy(alpha = 0.16f) else SurfaceModalOled.copy(alpha = 0.88f))
                         .border(
                             1.dp,
                             GlassBrushes.specularBorder(if (hasSpeedOverride) accentColor else null),
@@ -383,8 +382,9 @@ fun VideoTopBar(
                 ) {
                     Text(
                         text = "${state.playbackSpeed}x",
-                        color = if (hasSpeedOverride) accentColor else Color.White,
+                        color = if (hasSpeedOverride) accentColor else TextPrimary,
                         fontSize = 12.sp,
+                        fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -417,17 +417,10 @@ private fun WatchLibraryStatusPill(
     Box(
         modifier = Modifier
             .clip(pillShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = 0.72f),
-                        Color.Black.copy(alpha = 0.52f)
-                    )
-                )
-            )
+            .background(SurfaceModalOled.copy(alpha = 0.88f))
             .border(
-                0.5.dp,
-                GlassBrushes.specularBorder(Color.White.copy(alpha = 0.15f)),
+                1.dp,
+                GlassBrushes.modalTopLitBorder(),
                 pillShape
             )
             .clickable(

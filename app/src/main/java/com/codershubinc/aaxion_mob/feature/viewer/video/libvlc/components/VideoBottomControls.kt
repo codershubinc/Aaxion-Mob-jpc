@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.components
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -161,7 +162,7 @@ fun VideoBottomControls(
                         tint = Color.White
                     )
 
-                    // Flagship Primary Glass Play / Pause Button
+                    // Flagship Primary Glass Play / Pause Button (circular when playing, rounded corner when paused/other)
                     val playInteractionSource = remember { MutableInteractionSource() }
                     val isPlayPressed by playInteractionSource.collectIsPressedAsState()
                     val playScale by animateFloatAsState(
@@ -172,6 +173,15 @@ fun VideoBottomControls(
                         ),
                         label = "play_btn_scale"
                     )
+                    val playCornerRadius by animateDpAsState(
+                        targetValue = if (state.isPlaying) CornerRadiusSheetLarge else CornerRadiusMedium,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "video_play_corner_radius"
+                    )
+                    val playShape = RoundedCornerShape(playCornerRadius)
 
                     Box(
                         modifier = Modifier
@@ -180,7 +190,7 @@ fun VideoBottomControls(
                                 scaleX = playScale
                                 scaleY = playScale
                             }
-                            .clip(CircleShape)
+                            .clip(playShape)
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
@@ -192,7 +202,7 @@ fun VideoBottomControls(
                             .border(
                                 1.dp,
                                 GlassBrushes.specularBorder(Color.White.copy(alpha = 0.35f)),
-                                CircleShape
+                                playShape
                             )
                             .clickable(
                                 interactionSource = playInteractionSource,
@@ -232,15 +242,16 @@ fun VideoBottomControls(
                     }
                 }
 
-                // Right: Small Interactive Episode Tile next to controllers
-                val hasEpisodes = state.episodes.isNotEmpty()
+                // Right: Context-aware Series Episodes or Movie Showcase Tile
+                val hasItems = state.episodes.isNotEmpty()
+                val isSeries = state.isSeriesContext
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(CornerRadiusPill))
-                        .background(if (hasEpisodes) accentColor.copy(alpha = 0.16f) else Surface2)
+                        .background(if (hasItems) accentColor.copy(alpha = 0.16f) else GlassSurfaceTint)
                         .border(
                             1.dp,
-                            GlassBrushes.specularBorder(if (hasEpisodes) accentColor else null),
+                            GlassBrushes.specularBorder(if (hasItems) accentColor else null),
                             RoundedCornerShape(CornerRadiusPill)
                         )
                         .clickable(onClick = onOpenEpisodes)
@@ -251,22 +262,25 @@ fun VideoBottomControls(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.VideoLibrary,
-                            contentDescription = "Open episodes",
-                            tint = if (hasEpisodes) accentColor else Color.White,
+                            imageVector = if (isSeries) Icons.Default.VideoLibrary else Icons.Default.Movie,
+                            contentDescription = if (isSeries) "Open episodes" else "Open movies",
+                            tint = if (hasItems) accentColor else TextSlateLight,
                             modifier = Modifier.size(15.dp)
                         )
                         val tileText = when {
-                            state.episodes.size > 1 && state.currentEpisodeIndex >= 0 ->
+                            isSeries && state.episodes.size > 1 && state.currentEpisodeIndex >= 0 ->
                                 "EP ${state.currentEpisodeIndex + 1}/${state.episodes.size}"
-                            hasEpisodes ->
+                            isSeries && hasItems ->
                                 "${state.episodes.size} Ep"
-                            else -> "Episodes"
+                            isSeries -> "Episodes"
+                            hasItems -> "${state.episodes.size} ${if (state.episodes.size == 1) "Movie" else "Movies"}"
+                            else -> "Movies"
                         }
                         Text(
                             text = tileText,
-                            color = if (hasEpisodes) Color.White else TextSecondary,
+                            color = if (hasItems) TextPrimary else TextSecondary,
                             fontSize = 11.5.sp,
+                            fontFamily = ModernSans,
                             fontWeight = FontWeight.SemiBold
                         )
                     }

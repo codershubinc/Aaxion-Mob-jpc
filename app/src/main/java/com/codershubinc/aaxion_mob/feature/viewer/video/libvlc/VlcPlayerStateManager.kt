@@ -78,16 +78,33 @@ class VlcPlayerStateManager(
     fun setPopupActive(active: Boolean) {
         isPopupActive = active
         if (active) {
+            refreshTechnicalDetails()
             controlsHideJob?.cancel()
             _uiState.update { it.copy(areControlsVisible = true) }
         } else {
             scheduleControlsAutoHide()
         }
     }
+
+    fun refreshTechnicalDetails() {
+        val snap = _uiState.value
+        val details = handler.readTechnicalDetails(
+            rawPath = currentFile.rawPath,
+            fileSize = currentFile.size,
+            durationMs = snap.durationMs,
+            fallbackWidth = snap.videoWidth,
+            fallbackHeight = snap.videoHeight
+        )
+        _uiState.update { it.copy(technicalDetails = details) }
+    }
     private var gestureHideJob: Job? = null
     private var skipBadgeJob: Job? = null
     private var upNextCountdownJob: Job? = null
+    private var connectionTimeoutJob: Job? = null
     private var lastRecordedProgressMs: Long = 0L
+    private var lastKnownPlayPositionMs: Long = initialResumePositionMs
+    private var pendingSeekRestoreMs: Long? = null
+    private var autoRecoveryAttempted: Boolean = false
     private var volumeFraction: Float = {
         val max = VolumeHelper.getMaxVolume(context)
         val cur = VolumeHelper.getCurrentVolume(context)
@@ -122,6 +139,7 @@ class VlcPlayerStateManager(
         val dirType = dirManager.resolveDirectoryType(currentFile.rawPath)
         val inCustomDir = dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.MOVIES ||
             dirType == com.codershubinc.aaxion_mob.core.media.DirectoryMediaType.SERIES
+        val initialIsSeries = EpisodeHelper.classifyDirectoryAsSeries(dirType, currentFile.name, emptyList())
 
         _uiState.update {
             it.copy(
@@ -132,6 +150,7 @@ class VlcPlayerStateManager(
                 omdbItem = initialCurated.omdbItem,
                 rawPath = currentFile.rawPath,
                 fileSize = currentFile.size,
+                isSeriesContext = initialIsSeries,
                 isInCustomMediaDir = inCustomDir
             )
         }
@@ -376,15 +395,17 @@ class VlcPlayerStateManager(
 
         scope.launch {
             val cacheDb = VideoMetadataCacheDb.getInstance(context)
-            val episodesList = EpisodeHelper.fetchDirectoryEpisodes(
+            val result = EpisodeHelper.fetchDirectoryEpisodes(
                 currentFile = currentFile,
                 serverUri = effectiveServerUri,
                 token = effectiveToken.takeIf { it.isNotBlank() },
-                cacheDb = cacheDb
+                cacheDb = cacheDb,
+                context = context
             )
             _uiState.update {
                 it.copy(
-                    episodes = episodesList,
+                    episodes = result.items,
+                    isSeriesContext = result.isSeriesContext,
                     isLoadingEpisodes = false
                 )
             }
@@ -530,6 +551,10 @@ class VlcPlayerStateManager(
             currentStreamUrl = newStreamUrl
             currentArtworkUrl = null
             lastRecordedProgressMs = resumePos
+            lastKnownPlayPositionMs = resumePos
+            pendingSeekRestoreMs = null
+            autoRecoveryAttempted = false
+            connectionTimeoutJob?.cancel()
             hasAutoAppliedAudio = false
             hasAutoAppliedSubtitles = false
             userSelectedAudioId = null
@@ -567,6 +592,7 @@ class VlcPlayerStateManager(
                     errorMessage = null,
                     audioTracks = emptyList(),
                     subtitleTracks = emptyList(),
+                    isRecoveringConnection = false,
                     isInCustomMediaDir = inCustomDir,
                     upNextCountdownSeconds = null,
                     isUpNextDismissed = false,
@@ -857,16 +883,121 @@ class VlcPlayerStateManager(
 
     // --- VlcPlaybackListener Callbacks ---
 
+    fun retryPlayback() {
+        connectionTimeoutJob?.cancel()
+        connectionTimeoutJob = null
+        autoRecoveryAttempted = false
+        launchReloadFromCurrentPosition(startTimeoutGuard = true)
+    }
+
+    private fun resolveLatestStreamUrlAndToken(): Pair<String, String> {
+        val latestServer = com.codershubinc.aaxion_mob.core.server.ServerHandler
+            .getInstance(context).state.value.activeServerUri
+            .takeIf { it.isNotBlank() }
+            ?: effectiveServerUri
+        val latestToken = TokenManager.getInstance(context).accessTokenState.value
+            ?.takeIf { it.isNotBlank() }
+            ?: effectiveToken
+
+        val rebuiltUrl = if (latestServer.isNotBlank()) {
+            AaxionUrlBuilder.buildStreamUrl(
+                baseUrl = latestServer,
+                rawPath = currentFile.rawPath,
+                token = latestToken
+            )
+        } else {
+            currentStreamUrl
+        }
+        return rebuiltUrl to latestToken
+    }
+
+    private fun launchReloadFromCurrentPosition(startTimeoutGuard: Boolean) {
+        val resumePos = _uiState.value.currentPositionMs
+            .coerceAtLeast(lastKnownPlayPositionMs)
+            .coerceAtLeast(0L)
+        pendingSeekRestoreMs = resumePos.takeIf { it > 0L }
+
+        val (rebuiltUrl, latestToken) = resolveLatestStreamUrlAndToken()
+        currentStreamUrl = rebuiltUrl
+
+        _uiState.update {
+            it.copy(
+                isPlaying = false,
+                isBuffering = true,
+                isEnded = false,
+                isRecoveringConnection = true,
+                errorMessage = null,
+                areControlsVisible = true,
+                currentPositionMs = resumePos
+            )
+        }
+
+        val uri = Uri.parse(rebuiltUrl).buildUpon()
+            .appendQueryParameter("fn", currentFile.name)
+            .build()
+        handler.playMedia(uri, latestToken.takeIf { it.isNotBlank() }, resumePos)
+
+        if (startTimeoutGuard) {
+            val formattedPos = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.TimeFormatHelper.formatDuration(resumePos)
+            startConnectionTimeout("Connection lost at $formattedPos. Check your network and try again.")
+        }
+    }
+
+    private fun startConnectionTimeout(timeoutMessage: String) {
+        if (connectionTimeoutJob?.isActive == true) return
+        connectionTimeoutJob = scope.launch {
+            if (!autoRecoveryAttempted) {
+                delay(3_500L)
+                val stillRecovering = _uiState.value.isBuffering && !_uiState.value.isPlaying && !_uiState.value.isEnded
+                val serverOnline = com.codershubinc.aaxion_mob.core.server.ServerHandler
+                    .getInstance(context).state.value.isOnline == true
+                if (stillRecovering && serverOnline) {
+                    autoRecoveryAttempted = true
+                    launchReloadFromCurrentPosition(startTimeoutGuard = false)
+                }
+                delay(6_500L)
+            } else {
+                delay(STREAM_RECOVERY_TIMEOUT_MS)
+            }
+
+            if (!_uiState.value.isPlaying && !_uiState.value.isEnded) {
+                _uiState.update {
+                    it.copy(
+                        isBuffering = false,
+                        isPlaying = false,
+                        isRecoveringConnection = false,
+                        areControlsVisible = true,
+                        errorMessage = timeoutMessage
+                    )
+                }
+            }
+        }
+    }
+
+    private fun cancelConnectionTimeout() {
+        connectionTimeoutJob?.cancel()
+        connectionTimeoutJob = null
+    }
+
     override fun onPlaying() {
+        cancelConnectionTimeout()
+        autoRecoveryAttempted = false
+        val restoreMs = pendingSeekRestoreMs
+        if (restoreMs != null && restoreMs > 2_000L && _uiState.value.durationMs > restoreMs && handler.getCurrentTime() < 2_000L) {
+            handler.seekTo(restoreMs)
+            pendingSeekRestoreMs = null
+        }
         _uiState.update {
             it.copy(
                 isPlaying = true,
                 isBuffering = false,
                 isEnded = false,
+                isRecoveringConnection = false,
                 errorMessage = null
             )
         }
         scheduleControlsAutoHide()
+        refreshTechnicalDetails()
         tryAutoScrobbleCurrentMedia(
             currentMs = _uiState.value.currentPositionMs,
             durationMs = _uiState.value.durationMs,
@@ -881,6 +1012,7 @@ class VlcPlayerStateManager(
     }
 
     override fun onPaused() {
+        cancelConnectionTimeout()
         _uiState.update { it.copy(isPlaying = false) }
         saveProgress(_uiState.value.currentPositionMs)
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
@@ -902,10 +1034,42 @@ class VlcPlayerStateManager(
     }
 
     override fun onEndReached() {
+        val snapshot = _uiState.value
+        val savedPos = snapshot.currentPositionMs
+            .coerceAtLeast(lastKnownPlayPositionMs)
+            .coerceAtLeast(0L)
+
+        // LibVLC fires EndReached on mid-stream HTTP drops/EOF; only treat as completed near actual end.
+        if (!isGenuineCompletionPosition(savedPos, snapshot.durationMs)) {
+            saveProgress(savedPos, force = true, markWatched = false)
+            _uiState.update {
+                it.copy(
+                    isPlaying = false,
+                    isBuffering = true,
+                    isEnded = false,
+                    isRecoveringConnection = true,
+                    errorMessage = null,
+                    currentPositionMs = savedPos,
+                    areControlsVisible = true
+                )
+            }
+            com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
+                isPlaying = false,
+                positionMs = savedPos,
+                durationMs = snapshot.durationMs
+            )
+            val formattedPos = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.TimeFormatHelper.formatDuration(savedPos)
+            startConnectionTimeout("Stream connection dropped at $formattedPos. Check your network and try again.")
+            return
+        }
+
+        cancelConnectionTimeout()
         _uiState.update {
             it.copy(
                 isPlaying = false,
+                isBuffering = false,
                 isEnded = true,
+                isRecoveringConnection = false,
                 currentPositionMs = it.durationMs,
                 areControlsVisible = true
             )
@@ -926,11 +1090,38 @@ class VlcPlayerStateManager(
 
     override fun onBuffering(bufferPercent: Float) {
         val buffering = bufferPercent < 100f
+        if (buffering && _uiState.value.isPlaying) {
+            val savedPos = _uiState.value.currentPositionMs.coerceAtLeast(lastKnownPlayPositionMs)
+            val formattedPos = com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util.TimeFormatHelper.formatDuration(savedPos)
+            startConnectionTimeout("Buffering timed out at $formattedPos. Tap Reload to reconnect.")
+        } else if (!buffering && _uiState.value.isPlaying) {
+            cancelConnectionTimeout()
+        }
         _uiState.update { it.copy(isBuffering = buffering) }
     }
 
     override fun onTimeChanged(currentTimeMs: Long) {
-        _uiState.update { it.copy(currentPositionMs = currentTimeMs) }
+        if (currentTimeMs > 0L) {
+            lastKnownPlayPositionMs = currentTimeMs
+        }
+        if (_uiState.value.isPlaying && currentTimeMs > 0L) {
+            cancelConnectionTimeout()
+            autoRecoveryAttempted = false
+        }
+        val restoreMs = pendingSeekRestoreMs
+        if (restoreMs != null && restoreMs > 2_000L && _uiState.value.durationMs > restoreMs && currentTimeMs < 2_000L) {
+            handler.seekTo(restoreMs)
+            pendingSeekRestoreMs = null
+            return
+        }
+        pendingSeekRestoreMs = null
+        _uiState.update {
+            it.copy(
+                currentPositionMs = currentTimeMs,
+                isRecoveringConnection = false,
+                errorMessage = null
+            )
+        }
         saveProgress(currentTimeMs)
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
             isPlaying = _uiState.value.isPlaying,
@@ -941,10 +1132,17 @@ class VlcPlayerStateManager(
 
     override fun onLengthChanged(durationMs: Long) {
         _uiState.update { it.copy(durationMs = durationMs) }
+        refreshTechnicalDetails()
+        val restoreMs = pendingSeekRestoreMs
+        if (restoreMs != null && restoreMs > 2_000L && durationMs > restoreMs && handler.getCurrentTime() < 2_000L) {
+            handler.seekTo(restoreMs)
+            pendingSeekRestoreMs = null
+        }
     }
 
     override fun onVideoSizeChanged(width: Int, height: Int) {
         _uiState.update { it.copy(videoWidth = width, videoHeight = height) }
+        refreshTechnicalDetails()
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context)
             .updateInAppVideoSize(width, height)
     }
@@ -1028,21 +1226,31 @@ class VlcPlayerStateManager(
                 selectedSubtitleTrackId = activeSubId
             )
         }
+        refreshTechnicalDetails()
     }
 
     override fun onError(message: String) {
+        val savedPos = _uiState.value.currentPositionMs
+            .coerceAtLeast(lastKnownPlayPositionMs)
+            .coerceAtLeast(0L)
+        saveProgress(savedPos, force = true, markWatched = false)
         _uiState.update {
             it.copy(
-                isBuffering = false,
+                isBuffering = true,
                 isPlaying = false,
-                errorMessage = message
+                isEnded = false,
+                isRecoveringConnection = true,
+                errorMessage = null,
+                areControlsVisible = true,
+                currentPositionMs = savedPos
             )
         }
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context).updateInAppPlaybackState(
             isPlaying = false,
-            positionMs = _uiState.value.currentPositionMs,
+            positionMs = savedPos,
             durationMs = _uiState.value.durationMs
         )
+        startConnectionTimeout("$message Tap Reload to retry loading.")
     }
 
     fun release() {
@@ -1056,6 +1264,7 @@ class VlcPlayerStateManager(
         gestureHideJob?.cancel()
         skipBadgeJob?.cancel()
         upNextCountdownJob?.cancel()
+        connectionTimeoutJob?.cancel()
         val vlcManager = com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(context)
         vlcManager.unregisterInAppController(this)
         vlcManager.dismissInAppPlayer()
@@ -1065,4 +1274,19 @@ class VlcPlayerStateManager(
         scope.cancel()
         handler.release()
     }
+}
+
+internal const val STREAM_RECOVERY_TIMEOUT_MS = 10_000L
+
+/**
+ * Returns true only when [currentPositionMs] indicates the media genuinely reached its end
+ * rather than aborting prematurely mid-stream due to a dropped HTTP socket.
+ */
+internal fun isGenuineCompletionPosition(
+    currentPositionMs: Long,
+    durationMs: Long
+): Boolean {
+    if (durationMs <= 0L) return false
+    val nearEndThreshold = (durationMs - 15_000L).coerceAtLeast((durationMs * 0.92).toLong())
+    return currentPositionMs >= nearEndThreshold
 }

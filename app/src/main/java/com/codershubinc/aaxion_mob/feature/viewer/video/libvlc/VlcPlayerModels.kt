@@ -3,6 +3,8 @@ package com.codershubinc.aaxion_mob.feature.viewer.video.libvlc
 import com.codershubinc.aaxion_mob.core.media.ParsedMediaInfo
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaStatus
 import com.codershubinc.aaxion_mob.core.model.FileItem
+import com.codershubinc.aaxion_mob.core.util.text.StringFormatters
+import java.util.Locale
 
 /**
  * Aspect ratio presentation modes supported by the VLC Video Player.
@@ -68,7 +70,12 @@ data class EpisodeItem(
     val parsed: ParsedMediaInfo,
     val isCurrent: Boolean,
     val progressMs: Long = 0L,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    val displayTitle: String? = null,
+    val posterUrl: String? = null,
+    val year: String? = null,
+    val rating: String? = null,
+    val genre: String? = null
 ) {
     val progressFraction: Float
         get() = if (durationMs > 0) (progressMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
@@ -90,6 +97,26 @@ data class GestureOverlayState(
 )
 
 /**
+ * Structured technical stream, codec, bitrate, quality, and container details for the active video.
+ */
+data class MediaTechnicalDetails(
+    val filename: String = "",
+    val container: String = "",
+    val qualityLabel: String = "",
+    val resolutionText: String = "",
+    val videoCodec: String = "",
+    val fpsText: String = "",
+    val videoBitrateText: String = "",
+    val avgBitrateText: String = "",
+    val audioCodec: String = "",
+    val audioChannelsText: String = "",
+    val audioSampleRateText: String = "",
+    val audioBitrateText: String = "",
+    val fileSizeText: String = "",
+    val droppedFrames: Int = 0
+)
+
+/**
  * Comprehensive UI & playback state for the In-App VLC Video Player.
  */
 data class VlcPlayerState(
@@ -100,6 +127,7 @@ data class VlcPlayerState(
     val omdbItem: com.codershubinc.aaxion_mob.core.data.OmdbMediaItem? = null,
     val rawPath: String = "",
     val fileSize: Long = 0L,
+    val technicalDetails: MediaTechnicalDetails = MediaTechnicalDetails(),
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
@@ -119,8 +147,10 @@ data class VlcPlayerState(
     val subtitleDelayUs: Long = 0L,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
+    val isRecoveringConnection: Boolean = false,
     val errorMessage: String? = null,
     val episodes: List<EpisodeItem> = emptyList(),
+    val isSeriesContext: Boolean = false,
     val directoryName: String = "",
     val isLoadingEpisodes: Boolean = false,
     val watchLibraryStatus: WatchLibraryMediaStatus = WatchLibraryMediaStatus.Idle,
@@ -137,14 +167,14 @@ data class VlcPlayerState(
         get() = episodes.indexOfFirst { it.isCurrent }
 
     val hasNextEpisode: Boolean
-        get() = currentEpisodeIndex != -1 && currentEpisodeIndex + 1 < episodes.size
+        get() = isSeriesContext && currentEpisodeIndex != -1 && currentEpisodeIndex + 1 < episodes.size
 
     val nextEpisode: EpisodeItem?
         get() = if (hasNextEpisode) episodes[currentEpisodeIndex + 1] else null
 
     val showUpNextOverlay: Boolean
         get() {
-            if (!hasNextEpisode || isUpNextDismissed) return false
+            if (!isSeriesContext || !hasNextEpisode || isUpNextDismissed) return false
             if (upNextCountdownSeconds != null) return true
             return durationMs > 30_000L &&
                 currentPositionMs > 0L &&
@@ -152,8 +182,96 @@ data class VlcPlayerState(
         }
 
     val hasPreviousEpisode: Boolean
-        get() = currentEpisodeIndex > 0
+        get() = isSeriesContext && currentEpisodeIndex > 0
 
     val currentEpisode: EpisodeItem?
         get() = episodes.getOrNull(currentEpisodeIndex)
+}
+
+internal fun formatBitrateBps(bps: Long): String {
+    if (bps <= 0L) return ""
+    return if (bps >= 1_000_000L) {
+        String.format(Locale.US, "%.1f Mbps", bps / 1_000_000.0)
+    } else {
+        "${(bps / 1_000L).coerceAtLeast(1L)} kbps"
+    }
+}
+
+internal fun resolveQualityLabel(width: Int, height: Int): String {
+    if (width <= 0 || height <= 0) return ""
+    return when {
+        width >= 3840 || height >= 2160 -> "4K UHD"
+        width >= 2560 || height >= 1440 -> "1440p QHD"
+        width >= 1920 || height >= 1080 -> "1080p FHD"
+        width >= 1280 || height >= 720 -> "720p HD"
+        width >= 640 || height >= 480 -> "480p SD"
+        else -> "${width}x${height}"
+    }
+}
+
+internal fun buildMediaTechnicalDetails(
+    rawPath: String,
+    fileSize: Long,
+    durationMs: Long,
+    width: Int,
+    height: Int,
+    videoCodecRaw: String? = null,
+    frameRateNum: Int = 0,
+    frameRateDen: Int = 0,
+    videoBitrateBps: Int = 0,
+    audioCodecRaw: String? = null,
+    audioChannels: Int = 0,
+    audioSampleRateHz: Int = 0,
+    audioBitrateBps: Int = 0,
+    droppedFrames: Int = 0
+): MediaTechnicalDetails {
+    val filename = rawPath.substringAfterLast('/').substringAfterLast('\\')
+    val container = filename.substringAfterLast('.', "").uppercase(Locale.US)
+    val resText = if (width > 0 && height > 0) "${width}×${height}" else ""
+    val quality = resolveQualityLabel(width, height)
+    val fps = if (frameRateNum > 0 && frameRateDen > 0) {
+        val rawFps = frameRateNum.toDouble() / frameRateDen.toDouble()
+        if (rawFps in 1.0..240.0) {
+            if (Math.abs(rawFps - Math.rint(rawFps)) < 0.005) {
+                "${Math.rint(rawFps).toInt()} fps"
+            } else {
+                String.format(Locale.US, "%.2f fps", rawFps)
+            }
+        } else ""
+    } else ""
+
+    val avgBitrateBps = if (fileSize > 0L && durationMs > 0L) {
+        (fileSize * 8_000L) / durationMs
+    } else 0L
+
+    val channelsText = when {
+        audioChannels == 1 -> "Mono"
+        audioChannels == 2 -> "Stereo"
+        audioChannels == 6 -> "5.1"
+        audioChannels == 8 -> "7.1"
+        audioChannels > 0 -> "${audioChannels}ch"
+        else -> ""
+    }
+    val sampleRateText = if (audioSampleRateHz > 0) {
+        val khz = audioSampleRateHz / 1000.0
+        if (audioSampleRateHz % 1000 == 0) "${audioSampleRateHz / 1000} kHz"
+        else String.format(Locale.US, "%.1f kHz", khz)
+    } else ""
+
+    return MediaTechnicalDetails(
+        filename = filename,
+        container = container,
+        qualityLabel = quality,
+        resolutionText = resText,
+        videoCodec = videoCodecRaw?.trim()?.uppercase(Locale.US).orEmpty(),
+        fpsText = fps,
+        videoBitrateText = formatBitrateBps(videoBitrateBps.toLong()),
+        avgBitrateText = formatBitrateBps(avgBitrateBps),
+        audioCodec = audioCodecRaw?.trim()?.uppercase(Locale.US).orEmpty(),
+        audioChannelsText = channelsText,
+        audioSampleRateText = sampleRateText,
+        audioBitrateText = formatBitrateBps(audioBitrateBps.toLong()),
+        fileSizeText = if (fileSize > 0L) StringFormatters.formatFileSize(fileSize) else "",
+        droppedFrames = droppedFrames.coerceAtLeast(0)
+    )
 }

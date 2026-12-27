@@ -2,14 +2,13 @@ package com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,11 +20,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.PlaybackSpeed
-import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
- * Modal dialog for selecting video playback rate / speed, styled with Aaxion's glass theme.
+ * Modal dialog for selecting video playback rate / speed, styled with Aaxion Obsidian Flagship tokens.
  */
 @Composable
 fun PlaybackSpeedDialog(
@@ -34,7 +36,7 @@ fun PlaybackSpeedDialog(
     onDismiss: () -> Unit,
     accentColor: Color = LocalAccentColor.current
 ) {
-    val dialogShape = RoundedCornerShape(CornerRadiusSearchPill)
+    val dialogShape = RoundedCornerShape(CornerRadiusModal)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -43,13 +45,13 @@ fun PlaybackSpeedDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.88f)
+                .widthIn(max = 380.dp)
                 .clip(dialogShape)
-                .background(GlassBrushes.elevatedPopupSurface(accentColor))
-                .border(1.dp, GlassBrushes.specularBorder(accentColor.copy(alpha = 0.35f)), dialogShape)
-                .padding(20.dp)
+                .background(SurfaceModalOled)
+                .border(1.dp, GlassBrushes.modalTopLitBorder(), dialogShape)
+                .padding(18.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -57,35 +59,45 @@ fun PlaybackSpeedDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Speed,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(CornerRadiusSmall))
+                                .background(accentColor.copy(alpha = 0.14f))
+                                .border(0.8.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusSmall)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Speed,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                         Text(
                             text = "Playback Speed",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
+                            color = TextPrimary,
+                            fontSize = 15.sp,
+                            fontFamily = ModernSans,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
-                    GlassPillIconButton(
-                        onClick = onDismiss,
+                    AaxionIconButton(
                         icon = Icons.Default.Close,
                         contentDescription = "Close dialog",
-                        size = 30.dp,
-                        iconSize = 16.dp,
-                        tint = Color.White
+                        onClick = onDismiss,
+                        variant = AaxionButtonVariant.SECONDARY,
+                        size = 28.dp,
+                        iconSize = 14.dp
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Speeds Grid (2 columns)
+                // Speeds Grid (2 columns) using AaxionButton
                 val speeds = PlaybackSpeed.entries
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (i in speeds.indices step 2) {
@@ -95,29 +107,35 @@ fun PlaybackSpeedDialog(
                         ) {
                             val speed1 = speeds[i]
                             val isSelected1 = Math.abs(speed1.speed - currentSpeed) < 0.05f
-                            SpeedChip(
-                                label = speed1.label,
-                                isSelected = isSelected1,
-                                accentColor = accentColor,
-                                modifier = Modifier.weight(1f),
+                            AaxionButton(
+                                text = speed1.label,
                                 onClick = {
                                     onSelectSpeed(speed1.speed)
                                     onDismiss()
-                                }
+                                },
+                                variant = AaxionButtonVariant.SECONDARY,
+                                size = AaxionButtonSize.MD,
+                                active = isSelected1,
+                                accentColor = accentColor,
+                                fullWidth = true,
+                                modifier = Modifier.weight(1f)
                             )
 
                             if (i + 1 < speeds.size) {
                                 val speed2 = speeds[i + 1]
                                 val isSelected2 = Math.abs(speed2.speed - currentSpeed) < 0.05f
-                                SpeedChip(
-                                    label = speed2.label,
-                                    isSelected = isSelected2,
-                                    accentColor = accentColor,
-                                    modifier = Modifier.weight(1f),
+                                AaxionButton(
+                                    text = speed2.label,
                                     onClick = {
                                         onSelectSpeed(speed2.speed)
                                         onDismiss()
-                                    }
+                                    },
+                                    variant = AaxionButtonVariant.SECONDARY,
+                                    size = AaxionButtonSize.MD,
+                                    active = isSelected2,
+                                    accentColor = accentColor,
+                                    fullWidth = true,
+                                    modifier = Modifier.weight(1f)
                                 )
                             } else {
                                 Spacer(modifier = Modifier.weight(1f))
@@ -127,38 +145,5 @@ fun PlaybackSpeedDialog(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SpeedChip(
-    label: String,
-    isSelected: Boolean,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(CornerRadiusPill))
-            .background(
-                if (isSelected) accentColor.copy(alpha = 0.20f)
-                else Surface2
-            )
-            .border(
-                width = if (isSelected) 1.dp else 0.5.dp,
-                brush = GlassBrushes.specularBorder(if (isSelected) accentColor else null),
-                shape = RoundedCornerShape(CornerRadiusPill)
-            )
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = if (isSelected) accentColor else Color.White,
-            fontSize = 13.5.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-        )
     }
 }

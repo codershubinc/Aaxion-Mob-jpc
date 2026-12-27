@@ -58,6 +58,7 @@ fun WatchLibrarySubmenu(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val accentColor = LocalAccentColor.current
 
     val parsed = remember(file.name, parsedMedia, isSeriesDefault) {
         parsedMedia ?: MediaTitleParser.parse(file.name, isSeriesHint = isSeriesDefault)
@@ -156,7 +157,7 @@ fun WatchLibrarySubmenu(
     val headerAccent = when {
         isNeverAdd -> AaxionDanger
         wlStatus is WatchLibraryMediaStatus.InLibrary -> AccentEmerald
-        else -> AccentPrimary
+        else -> accentColor
     }
     val headerSubtitle = when {
         isNeverAdd -> "Blocked • Never add to Watch Library"
@@ -193,7 +194,7 @@ fun WatchLibrarySubmenu(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Surface2.copy(alpha = 0.55f))
+                .background(GlassSurfaceTint)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -265,7 +266,7 @@ fun WatchLibrarySubmenu(
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(14.dp),
-                                color = AccentPrimary,
+                                color = accentColor,
                                 strokeWidth = 2.dp
                             )
                             Text(
@@ -330,42 +331,54 @@ fun WatchLibrarySubmenu(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            ModalScrobblePill(
-                                label = "Watching",
-                                color = AccentPrimary,
-                                isActive = activeStatus.equals("watching", ignoreCase = true),
+                            AaxionButton(
+                                text = "Watching",
+                                onClick = { scrobbleStatus("watching") },
+                                variant = AaxionButtonVariant.SECONDARY,
+                                size = AaxionButtonSize.SM,
+                                active = activeStatus.equals("watching", ignoreCase = true),
                                 enabled = !isScrobbling,
-                                modifier = Modifier.weight(1f),
-                                onClick = { scrobbleStatus("watching") }
+                                accentColor = accentColor,
+                                fullWidth = true,
+                                modifier = Modifier.weight(1f)
                             )
-                            ModalScrobblePill(
-                                label = "Completed",
-                                color = AccentEmerald,
-                                isActive = activeStatus.equals("completed", ignoreCase = true),
+                            AaxionButton(
+                                text = "Completed",
+                                onClick = { scrobbleStatus("completed") },
+                                variant = AaxionButtonVariant.SECONDARY,
+                                size = AaxionButtonSize.SM,
+                                active = activeStatus.equals("completed", ignoreCase = true),
                                 enabled = !isScrobbling,
-                                modifier = Modifier.weight(1f),
-                                onClick = { scrobbleStatus("completed") }
+                                accentColor = accentColor,
+                                fullWidth = true,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            ModalScrobblePill(
-                                label = "Plan to Watch",
-                                color = AccentViolet,
-                                isActive = activeStatus.equals("plan_to_watch", ignoreCase = true),
+                            AaxionButton(
+                                text = "Plan to Watch",
+                                onClick = { scrobbleStatus("plan_to_watch") },
+                                variant = AaxionButtonVariant.SECONDARY,
+                                size = AaxionButtonSize.SM,
+                                active = activeStatus.equals("plan_to_watch", ignoreCase = true),
                                 enabled = !isScrobbling,
-                                modifier = Modifier.weight(1f),
-                                onClick = { scrobbleStatus("plan_to_watch") }
+                                accentColor = accentColor,
+                                fullWidth = true,
+                                modifier = Modifier.weight(1f)
                             )
-                            ModalScrobblePill(
-                                label = "On Hold",
-                                color = AccentAmber,
-                                isActive = activeStatus.equals("on_hold", ignoreCase = true),
+                            AaxionButton(
+                                text = "On Hold",
+                                onClick = { scrobbleStatus("on_hold") },
+                                variant = AaxionButtonVariant.SECONDARY,
+                                size = AaxionButtonSize.SM,
+                                active = activeStatus.equals("on_hold", ignoreCase = true),
                                 enabled = !isScrobbling,
-                                modifier = Modifier.weight(1f),
-                                onClick = { scrobbleStatus("on_hold") }
+                                accentColor = accentColor,
+                                fullWidth = true,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -376,7 +389,7 @@ fun WatchLibrarySubmenu(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(CornerRadiusBadgeMedium))
-                        .background(Color.Black.copy(alpha = 0.35f))
+                        .background(Surface1)
                         .border(0.7.dp, AaxionDanger.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusBadgeMedium))
                         .clickable {
                             WatchLibraryManager.setNeverAddToWatchLibrary(context, imdbId, title, true)
@@ -429,40 +442,5 @@ fun WatchLibrarySubmenu(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ModalScrobblePill(
-    label: String,
-    color: Color,
-    isActive: Boolean,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(CornerRadiusBadgeMedium)
-    Box(
-        modifier = modifier
-            .height(32.dp)
-            .clip(shape)
-            .background(if (isActive) color.copy(alpha = 0.24f) else color.copy(alpha = 0.12f))
-            .border(
-                width = if (isActive) 1.dp else 0.75.dp,
-                color = if (isActive) color else color.copy(alpha = 0.45f),
-                shape = shape
-            )
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = if (enabled) color else TextTertiary,
-            fontSize = 11.sp,
-            fontFamily = ModernSans,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }

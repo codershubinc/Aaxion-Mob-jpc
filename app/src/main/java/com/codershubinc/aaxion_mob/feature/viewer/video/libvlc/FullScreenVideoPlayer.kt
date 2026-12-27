@@ -292,6 +292,8 @@ fun FullScreenVideoPlayer(
                 gestureState = gestureState,
                 isBuffering = state.isBuffering,
                 errorMessage = state.errorMessage,
+                isRecoveringConnection = state.isRecoveringConnection,
+                onRetry = { stateManager.retryPlayback() },
                 accentColor = accentColor
             )
         } else if (state.isBuffering && state.errorMessage == null) {
@@ -382,6 +384,7 @@ fun FullScreenVideoPlayer(
             EpisodeListSheet(
                 episodes = state.episodes,
                 directoryName = state.directoryName,
+                isSeriesContext = state.isSeriesContext,
                 isLoading = state.isLoadingEpisodes,
                 onSelectEpisode = { newEpisode ->
                     stateManager.switchEpisode(newEpisode)

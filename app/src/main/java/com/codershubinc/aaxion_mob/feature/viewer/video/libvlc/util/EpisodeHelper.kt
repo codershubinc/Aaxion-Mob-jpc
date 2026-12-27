@@ -1,9 +1,15 @@
 package com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.util
 
+import android.content.Context
+import com.codershubinc.aaxion_mob.core.data.OmdbMetadataCacheDb
+import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
 import com.codershubinc.aaxion_mob.core.data.VideoMetadataCacheDb
+import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
+import com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_mob.core.media.MediaTitleParser
 import com.codershubinc.aaxion_mob.core.media.ParsedMediaInfo
 import com.codershubinc.aaxion_mob.core.model.FileItem
+import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.feature.viewer.video.libvlc.EpisodeItem
@@ -11,8 +17,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
+ * Result of scanning a parent directory for sibling episodes (series) or movie cards (movies).
+ */
+data class DirectoryPlaylistResult(
+    val items: List<EpisodeItem>,
+    val isSeriesContext: Boolean
+)
+
+/**
  * Utility responsible for extracting parent directories, querying sibling files from the server,
- * identifying episodes via [MediaTitleParser], sorting them naturally, and fetching watched progress.
+ * classifying series vs movie folders, sorting naturally, and enriching card metadata.
  */
 object EpisodeHelper {
 
@@ -35,18 +49,52 @@ object EpisodeHelper {
     }
 
     /**
+     * Determines whether the active video directory should behave as a sequential Series episode
+     * list or as a standalone Movie showcase grid.
+     */
+    fun classifyDirectoryAsSeries(
+        dirType: DirectoryMediaType,
+        currentFileName: String,
+        siblingFileNames: List<String>
+    ): Boolean {
+        return when (dirType) {
+            DirectoryMediaType.MOVIES -> false
+            DirectoryMediaType.SERIES -> true
+            DirectoryMediaType.NONE -> {
+                val currentParsed = MediaTitleParser.parse(currentFileName, isSeriesHint = false)
+                if (currentParsed.isSeries || currentParsed.seasonNumber != null || currentParsed.episodeNumber != null) {
+                    return true
+                }
+                val seriesSiblings = siblingFileNames.count { name ->
+                    val p = MediaTitleParser.parse(name, isSeriesHint = false)
+                    p.isSeries || p.seasonNumber != null || p.episodeNumber != null
+                }
+                seriesSiblings >= 2
+            }
+        }
+    }
+
+    /**
      * Queries the server API for all video files in the parent directory of [currentFile],
-     * parses each file's season/episode metadata, orders them in chronological episode order,
-     * and maps each item to an [EpisodeItem] populated with watched progress from [VideoMetadataCacheDb].
+     * detects series vs movie context, orders appropriately, and enriches each [EpisodeItem]
+     * with cached resume progress and local OMDb / poster / thumbnail metadata.
      */
     suspend fun fetchDirectoryEpisodes(
         currentFile: FileItem,
         serverUri: String = "",
         token: String?,
-        cacheDb: VideoMetadataCacheDb
-    ): List<EpisodeItem> = withContext(Dispatchers.IO) {
+        cacheDb: VideoMetadataCacheDb,
+        context: Context? = null
+    ): DirectoryPlaylistResult = withContext(Dispatchers.IO) {
+        val dirType = context?.let {
+            MediaDirectoryManager.getInstance(it).resolveDirectoryType(currentFile.rawPath)
+        } ?: DirectoryMediaType.NONE
+        val initialIsSeries = classifyDirectoryAsSeries(dirType, currentFile.name, emptyList())
+
         val effectiveServerUri = ServerHandler.resolveForRequest(serverUri)
-        if (effectiveServerUri.isBlank()) return@withContext emptyList()
+        if (effectiveServerUri.isBlank()) {
+            return@withContext DirectoryPlaylistResult(emptyList(), initialIsSeries)
+        }
 
         val parentDir = getParentDirectory(currentFile.rawPath)
         val authHeader = if (!token.isNullOrBlank()) "Bearer $token" else ""
@@ -54,48 +102,80 @@ object EpisodeHelper {
         try {
             val api = Fetcher.getInstance().getService(effectiveServerUri)
             val response = api.listFiles(parentDir, authHeader)
-            if (!response.isSuccessful) return@withContext emptyList()
+            if (!response.isSuccessful) {
+                return@withContext DirectoryPlaylistResult(emptyList(), initialIsSeries)
+            }
 
             val rawFiles = response.body() ?: emptyList()
             val videoFiles = rawFiles.filter { it.isVideo }
-            if (videoFiles.isEmpty()) return@withContext emptyList()
-
-            // Parse each video file
-            val parsedList = videoFiles.map { file ->
-                file to MediaTitleParser.parse(file.name, isSeriesHint = true)
+            if (videoFiles.isEmpty()) {
+                return@withContext DirectoryPlaylistResult(emptyList(), initialIsSeries)
             }
 
-            // Natural episode sorting comparator
-            val comparator = Comparator<Pair<FileItem, ParsedMediaInfo>> { (f1, p1), (f2, p2) ->
-                val s1 = p1.seasonNumber ?: 1
-                val s2 = p2.seasonNumber ?: 1
-                if (s1 != s2) {
-                    return@Comparator s1.compareTo(s2)
+            val isSeriesContext = classifyDirectoryAsSeries(
+                dirType = dirType,
+                currentFileName = currentFile.name,
+                siblingFileNames = videoFiles.map { it.name }
+            )
+
+            val parsedList = videoFiles.map { file ->
+                file to MediaTitleParser.parse(file.name, isSeriesHint = isSeriesContext)
+            }
+
+            val comparator = if (isSeriesContext) {
+                Comparator<Pair<FileItem, ParsedMediaInfo>> { (f1, p1), (f2, p2) ->
+                    val s1 = p1.seasonNumber ?: 1
+                    val s2 = p2.seasonNumber ?: 1
+                    if (s1 != s2) return@Comparator s1.compareTo(s2)
+                    val ep1 = p1.episodeNumber
+                    val ep2 = p2.episodeNumber
+                    if (ep1 != null && ep2 != null && ep1 != ep2) return@Comparator ep1.compareTo(ep2)
+                    naturalCompare(f1.name, f2.name)
                 }
-                val ep1 = p1.episodeNumber
-                val ep2 = p2.episodeNumber
-                if (ep1 != null && ep2 != null && ep1 != ep2) {
-                    return@Comparator ep1.compareTo(ep2)
+            } else {
+                Comparator<Pair<FileItem, ParsedMediaInfo>> { (f1, p1), (f2, p2) ->
+                    val t1 = p1.getFormattedTitle(null).ifBlank { f1.nameWithoutExtension }
+                    val t2 = p2.getFormattedTitle(null).ifBlank { f2.nameWithoutExtension }
+                    naturalCompare(t1, t2)
                 }
-                // Fallback to natural filename comparison (handles "1", "2", "10" correctly)
-                naturalCompare(f1.name, f2.name)
             }
 
             val sorted = parsedList.sortedWith(comparator)
+            val omdbDb = context?.let { OmdbMetadataCacheDb.getInstance(it) }
+            val posterCache = context?.let { PosterCacheManager.getInstance(it) }
 
-            // Map to EpisodeItem with persistent progress
-            sorted.map { (file, parsed) ->
+            val items = sorted.map { (file, parsed) ->
                 val meta = cacheDb.get(file.rawPath)
+                val omdb = omdbDb?.let { db -> db.getForMedia(parsed, file.rawPath) ?: db.get(file.rawPath) }
+                val rawPoster = omdb?.posterUrl?.takeIf { omdb.hasPoster && it.isNotBlank() && it != "N/A" }
+                val resolvedPoster = when {
+                    !rawPoster.isNullOrBlank() -> {
+                        val cached = posterCache?.getCachedFile(rawPoster)
+                        if (cached != null && cached.exists()) cached.absolutePath else rawPoster
+                    }
+                    !isSeriesContext && effectiveServerUri.isNotBlank() ->
+                        AaxionUrlBuilder.buildThumbUrl(effectiveServerUri, file.rawPath, token.orEmpty())
+                    else -> null
+                }
+                val cleanTitle = omdb?.title?.takeIf { it.isNotBlank() && it != "N/A" }
+                    ?: parsed.getFormattedTitle(null).ifBlank { file.nameWithoutExtension }
+
                 EpisodeItem(
                     file = file,
                     parsed = parsed,
                     isCurrent = file.rawPath == currentFile.rawPath,
                     progressMs = meta?.positionMs ?: 0L,
-                    durationMs = meta?.durationMs ?: 0L
+                    durationMs = meta?.durationMs ?: 0L,
+                    displayTitle = cleanTitle,
+                    posterUrl = resolvedPoster,
+                    year = omdb?.year?.takeIf { it.isNotBlank() && it != "N/A" } ?: parsed.year,
+                    rating = omdb?.formattedRating?.takeIf { it.isNotBlank() },
+                    genre = omdb?.genre?.takeIf { it.isNotBlank() && it != "N/A" }
                 )
             }
+            DirectoryPlaylistResult(items = items, isSeriesContext = isSeriesContext)
         } catch (e: Exception) {
-            emptyList()
+            DirectoryPlaylistResult(emptyList(), initialIsSeries)
         }
     }
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuOpen
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.*
@@ -83,24 +84,16 @@ fun DriveTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // Top-left header action repurposed for quick server/volume switching
+                // Top-left Show / Hide Sidebar button across mobile, tablet, and desktop
                 IconButton(
-                    onClick = {
-                        if (isTablet && isSidebarVisible) {
-                            onToggleSidebar()
-                        } else if (onOpenVolumeSwitcher != null) {
-                            onOpenVolumeSwitcher()
-                        } else {
-                            onOpenConnectionManager?.invoke()
-                        }
-                    },
+                    onClick = onToggleSidebar,
                     modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
-                        imageVector = if (isTablet && isSidebarVisible) Icons.Default.MenuOpen else Icons.Default.Dns,
-                        contentDescription = "Quick Server / Volume Switcher",
+                        imageVector = if (isSidebarVisible) Icons.AutoMirrored.Filled.MenuOpen else Icons.Default.Menu,
+                        contentDescription = if (isSidebarVisible) "Hide Sidebar" else "Show Sidebar",
                         tint = accentColor,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
@@ -149,6 +142,21 @@ fun DriveTopBar(
                             contentDescription = "Upload Files",
                             tint = accentColor,
                             modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+
+                // Quick Volume Switcher button
+                if (onOpenVolumeSwitcher != null) {
+                    IconButton(
+                        onClick = onOpenVolumeSwitcher,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Dns,
+                            contentDescription = "Switch Storage Volume",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }

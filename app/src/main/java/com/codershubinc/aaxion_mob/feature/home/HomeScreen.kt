@@ -28,7 +28,9 @@ fun HomeScreen(
     onNavigateToMediaHub: () -> Unit = {},
     isServerOnline: Boolean?,
     serverLatencyMs: Long?,
-    isTablet: Boolean
+    isTablet: Boolean,
+    showSidebarToggle: Boolean = false,
+    onToggleSidebar: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val accentColor = LocalAccentColor.current
@@ -59,21 +61,15 @@ fun HomeScreen(
     }
 
     val greeting = remember {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        when (hour) {
+        when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
             in 5..11 -> "Good Morning"
             in 12..16 -> "Good Afternoon"
             in 17..21 -> "Good Evening"
             else -> "Late Night Session"
         }
     }
-
     val displayHost = remember(serverUri) {
-        try {
-            serverUri.toUri().host ?: serverUri.ifBlank { "No Host Configured" }
-        } catch (_: Exception) {
-            serverUri.ifBlank { "No Host Configured" }
-        }
+        runCatching { serverUri.toUri().host }.getOrNull() ?: serverUri.ifBlank { "No Host Configured" }
     }
 
     Column(
@@ -81,27 +77,21 @@ fun HomeScreen(
             .fillMaxSize()
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(
-                start = if (isTablet) 24.dp else 16.dp,
-                end = if (isTablet) 24.dp else 16.dp,
-                top = 14.dp,
-                bottom = 110.dp
-            ),
+            .padding(start = if (isTablet) 24.dp else 16.dp, end = if (isTablet) 24.dp else 16.dp, top = 14.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // 1. Top Command & Telemetry Header
         HomeHeaderBar(
             greeting = greeting,
             displayHost = displayHost,
             isServerOnline = isServerOnline,
             serverLatencyMs = serverLatencyMs,
             accentColor = accentColor,
+            showSidebarToggle = showSidebarToggle,
+            onToggleSidebar = onToggleSidebar,
             onNavigateToConnectionManager = onNavigateToConnectionManager,
             onNavigateToSettings = onNavigateToSettings,
             onRefresh = { refreshTrigger++ }
         )
-
-        // 2. Hero Storage & Volume Telemetry Section
         StorageHeroCard(
             storageInfo = storageInfo,
             isLoading = isLoadingStorage,
@@ -110,13 +100,7 @@ fun HomeScreen(
             onOpenStorageHub = onNavigateToStorage,
             onSelectMountPoint = { path -> onNavigateToDrive(path) }
         )
-
-        // 3. Unified Movies & Series Hub Entry
-        MediaHubBannerCard(
-            onOpenMediaHub = onNavigateToMediaHub
-        )
-
-        // 4. Dedicated Continue Your Music Card + Remote Player Card (side-by-side on tablets)
+        MediaHubBannerCard(onOpenMediaHub = onNavigateToMediaHub)
         MusicContinueAndRemoteSlot(
             serverUri = serverUri,
             token = token,
@@ -124,8 +108,6 @@ fun HomeScreen(
             showLocalContinue = true,
             onOpenMusicLibrary = onNavigateToMusic
         )
-
-        // 5. Marked Media Directories Grid
         MarkedDirectoriesSection(
             serverUri = serverUri,
             token = token,
@@ -134,8 +116,6 @@ fun HomeScreen(
             accentColor = accentColor,
             onNavigateToDrive = onNavigateToDrive
         )
-
-        // 6. Continue Playing / Recent Media Stream
         ContinuePlayingSection(
             serverUri = serverUri,
             token = token,

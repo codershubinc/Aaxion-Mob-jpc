@@ -276,7 +276,7 @@ fun MusicView(
                         accentColor = accentColor,
                         isLoading = musicViewModel.isLoading,
                         isCompactLayout = isCompactLayout,
-                        showSidebarToggle = !isCompactLayout && !isSidebarVisible,
+                        showSidebarToggle = !isSidebarVisible,
                         hasTracks = allTracks.isNotEmpty(),
                         cachedCount = cachedCount,
                         totalCount = allTracks.size,

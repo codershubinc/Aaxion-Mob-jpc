@@ -1,5 +1,10 @@
 package com.codershubinc.aaxion_mob.feature.home.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Text
@@ -34,6 +40,8 @@ fun HomeHeaderBar(
     isServerOnline: Boolean?,
     serverLatencyMs: Long?,
     accentColor: Color,
+    showSidebarToggle: Boolean = false,
+    onToggleSidebar: (() -> Unit)? = null,
     onNavigateToConnectionManager: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onRefresh: () -> Unit,
@@ -66,8 +74,26 @@ fun HomeHeaderBar(
             )
             Spacer(modifier = Modifier.height(2.dp))
 
-            // Bold title: "Aaxion Hub" with brand emblem
+            // Bold title: "Aaxion Hub" with brand emblem and optional Show Sidebar button
             Row(verticalAlignment = Alignment.CenterVertically) {
+                AnimatedVisibility(
+                    visible = showSidebarToggle && onToggleSidebar != null,
+                    enter = expandHorizontally() + fadeIn(),
+                    exit = shrinkHorizontally() + fadeOut()
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GlassPillIconButton(
+                            onClick = { onToggleSidebar?.invoke() },
+                            icon = Icons.Default.Menu,
+                            contentDescription = "Show Sidebar",
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                            tint = accentColor,
+                            accentHighlight = accentColor
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                }
                 Image(
                     painter = painterResource(id = R.drawable.aaxion_logo),
                     contentDescription = "Aaxion",

@@ -410,7 +410,7 @@ fun BoxScope.Sidebar(
                 if (!isDesktop) onCloseSidebar()
                 onTabSelected(tab)
             },
-            showCloseButton = !isDesktop,
+            showCloseButton = true,
             onCloseSidebar = onCloseSidebar,
             onNavigateToConnectionManager = {
                 if (!isDesktop) onCloseSidebar()

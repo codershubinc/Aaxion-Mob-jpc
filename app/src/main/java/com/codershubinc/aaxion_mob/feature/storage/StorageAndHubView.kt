@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.server.ServerConnectionStatus
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
 import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
 import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
@@ -62,6 +64,8 @@ fun StorageAndHubView(
     lastRefreshTs: Long = 0L,
     isRefreshing: Boolean = false,
     showStorageDevices: Boolean = false,
+    showSidebarToggle: Boolean = false,
+    onToggleSidebar: (() -> Unit)? = null,
     onSelectStorageDevice: ((String) -> Unit)? = null,
     onRefreshToken: () -> Unit = {},
     onOpenIpSelector: () -> Unit,
@@ -91,23 +95,42 @@ fun StorageAndHubView(
             ),
         verticalArrangement = Arrangement.spacedBy(StorageSpacing.SectionGap)
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = StorageSpacing.TinyGap)) {
-            Text(
-                text = "STORAGE & VOLUMES",
-                color = TextTertiary,
-                fontSize = 11.sp,
-                fontFamily = JetBrainsMono,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-            Spacer(modifier = Modifier.height(StorageSpacing.TinyGap / 2))
-            Text(
-                text = "Server Storage Manager",
-                color = TextPrimary,
-                fontSize = 20.sp,
-                fontFamily = ModernSans,
-                fontWeight = FontWeight.Bold
-            )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = StorageSpacing.TinyGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showSidebarToggle && onToggleSidebar != null) {
+                GlassPillIconButton(
+                    onClick = onToggleSidebar,
+                    icon = Icons.Default.Menu,
+                    contentDescription = "Show Sidebar",
+                    size = StorageSpacing.BadgeSize,
+                    iconSize = StorageSpacing.BadgeIconSize,
+                    tint = accentColor,
+                    accentHighlight = accentColor
+                )
+                Spacer(modifier = Modifier.width(StorageSpacing.CompactGap))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "STORAGE & VOLUMES",
+                    color = TextTertiary,
+                    fontSize = 11.sp,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Spacer(modifier = Modifier.height(StorageSpacing.TinyGap / 2))
+                Text(
+                    text = "Server Storage Manager",
+                    color = TextPrimary,
+                    fontSize = 20.sp,
+                    fontFamily = ModernSans,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
         StorageInfoTile(

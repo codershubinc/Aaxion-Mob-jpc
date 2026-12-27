@@ -62,6 +62,7 @@ import com.codershubinc.aaxion_mob.core.data.DataStoreManager
 import com.codershubinc.aaxion_mob.core.data.LocalAuthState
 import com.codershubinc.aaxion_mob.core.data.LocalTokenManager
 import com.codershubinc.aaxion_mob.core.data.TokenManager
+import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryStore
 import com.codershubinc.aaxion_mob.core.media.MediaPlayerManager
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.StorageInfoResponse
@@ -123,10 +124,16 @@ fun AaxionDriveScreen(
 
     val effectiveToken = if (!activeAccessToken.isNullOrBlank()) activeAccessToken else token
 
-    // Tabs: 0 = Drive, 1 = Music, 2 = Storage & Tokens, 3 = Settings
+    // Tabs: 0 = Home, 1 = Drive, 2 = Music, 3 = Storage & Hub, 4 = Settings, 5 = Watch Library, 6 = About
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
     var isGridView by rememberSaveable { mutableStateOf(true) }
     var isSidebarVisible by remember(isDesktop) { mutableStateOf(isDesktop) }
+    var showMoreNavMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(context) {
+        WatchLibraryStore.ensureInitialized(context)
+    }
+    val watchLibraryConfig by WatchLibraryStore.configState.collectAsState()
 
     // Intercept Back gesture to close sidebar if open on tablet layout
     BackHandler(enabled = !isDesktop && isSidebarVisible) {
@@ -221,7 +228,9 @@ fun AaxionDriveScreen(
                             onNavigateToMediaHub = { currentTab = 5 },
                             isServerOnline = isServerOnline,
                             serverLatencyMs = serverLatencyMs,
-                            isTablet = true
+                            isTablet = true,
+                            showSidebarToggle = !isSidebarVisible,
+                            onToggleSidebar = { isSidebarVisible = !isSidebarVisible }
                         )
                         1 -> DriveScreen(
                             serverUri = activeServerUri,
@@ -253,6 +262,8 @@ fun AaxionDriveScreen(
                             masterToken = activeMasterToken,
                             lastRefreshTs = lastRefreshTs,
                             isRefreshing = isRefreshingToken,
+                            showSidebarToggle = !isSidebarVisible,
+                            onToggleSidebar = { isSidebarVisible = !isSidebarVisible },
                             onSelectStorageDevice = { targetPath ->
                                 currentTab = 1
                                 if (!isDesktop) {
@@ -331,17 +342,27 @@ fun AaxionDriveScreen(
                                 Triple("Home", Icons.Default.Home, 0),
                                 Triple("My Drive", Icons.Default.Folder, 1),
                                 Triple("Music", Icons.Default.Headphones, 2),
-                                Triple("Storage", Icons.Default.Storage, 3),
-                                Triple("Settings", Icons.Default.Settings, 4)
+                                Triple("Settings", Icons.Default.Settings, 4),
+                                Triple("More", Icons.Default.Menu, -1)
                             )
 
                             tabs.forEach { (title, icon, index) ->
-                                val isSelected = currentTab == index
+                                val isOverflowTab = index == -1
+                                val isOverflowRouteActive = currentTab == 3 || currentTab == 5 || currentTab == 6
+                                val isSelected = if (isOverflowTab) {
+                                    isOverflowRouteActive || showMoreNavMenu
+                                } else {
+                                    currentTab == index
+                                }
                                 val tabColor = when (index) {
                                     0 -> AccentPrimary
                                     1 -> AccentPrimary
                                     2 -> AccentEmerald
-                                    3 -> AccentViolet
+                                    -1 -> when (currentTab) {
+                                        3 -> AccentViolet
+                                        5 -> AccentAmber
+                                        else -> accentColor
+                                    }
                                     else -> accentColor
                                 }
 
@@ -377,7 +398,11 @@ fun AaxionDriveScreen(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = ripple(bounded = true, color = tabColor),
                                             onClick = {
-                                                currentTab = index
+                                                if (isOverflowTab) {
+                                                    showMoreNavMenu = true
+                                                } else {
+                                                    currentTab = index
+                                                }
                                             }
                                         )
                                         .padding(vertical = 4.dp),
@@ -413,6 +438,123 @@ fun AaxionDriveScreen(
                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                     }
+
+                                    if (isOverflowTab) {
+                                        GlassContextMenu(
+                                            expanded = showMoreNavMenu,
+                                            onDismissRequest = { showMoreNavMenu = false },
+                                            accentHighlight = accentColor,
+                                            offset = androidx.compose.ui.unit.DpOffset(0.dp, (-10).dp)
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = "Storage & Hub",
+                                                        color = if (currentTab == 3) AccentViolet else TextPrimary,
+                                                        fontFamily = ModernSans,
+                                                        fontWeight = if (currentTab == 3) FontWeight.SemiBold else FontWeight.Normal
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Storage,
+                                                        contentDescription = null,
+                                                        tint = if (currentTab == 3) AccentViolet else TextSecondary
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showMoreNavMenu = false
+                                                    currentTab = 3
+                                                }
+                                            )
+                                            if (watchLibraryConfig.isConfigured) {
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = "Watch Library",
+                                                            color = if (currentTab == 5) AccentAmber else TextPrimary,
+                                                            fontFamily = ModernSans,
+                                                            fontWeight = if (currentTab == 5) FontWeight.SemiBold else FontWeight.Normal
+                                                        )
+                                                    },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = Icons.Default.MovieFilter,
+                                                            contentDescription = null,
+                                                            tint = if (currentTab == 5) AccentAmber else TextSecondary
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        showMoreNavMenu = false
+                                                        currentTab = 5
+                                                    }
+                                                )
+                                            }
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = "Network Manager",
+                                                        color = TextPrimary,
+                                                        fontFamily = ModernSans
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Dns,
+                                                        contentDescription = null,
+                                                        tint = accentColor
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showMoreNavMenu = false
+                                                    onNavigateToConnectionManager()
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = "About Aaxion",
+                                                        color = if (currentTab == 6) accentColor else TextPrimary,
+                                                        fontFamily = ModernSans,
+                                                        fontWeight = if (currentTab == 6) FontWeight.SemiBold else FontWeight.Normal
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Info,
+                                                        contentDescription = null,
+                                                        tint = if (currentTab == 6) accentColor else TextSecondary
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showMoreNavMenu = false
+                                                    currentTab = 6
+                                                }
+                                            )
+                                            GlassMenuDivider()
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = "Open Sidebar",
+                                                        color = accentColor,
+                                                        fontFamily = ModernSans,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Filled.MenuOpen,
+                                                        contentDescription = null,
+                                                        tint = accentColor
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showMoreNavMenu = false
+                                                    isSidebarVisible = true
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -441,7 +583,9 @@ fun AaxionDriveScreen(
                             onNavigateToMediaHub = { currentTab = 5 },
                             isServerOnline = isServerOnline,
                             serverLatencyMs = serverLatencyMs,
-                            isTablet = false
+                            isTablet = false,
+                            showSidebarToggle = !isSidebarVisible,
+                            onToggleSidebar = { isSidebarVisible = !isSidebarVisible }
                         )
                         1 -> DriveScreen(
                             serverUri = activeServerUri,
@@ -473,6 +617,8 @@ fun AaxionDriveScreen(
                             masterToken = activeMasterToken,
                             lastRefreshTs = lastRefreshTs,
                             isRefreshing = isRefreshingToken,
+                            showSidebarToggle = !isSidebarVisible,
+                            onToggleSidebar = { isSidebarVisible = !isSidebarVisible },
                             onSelectStorageDevice = { targetPath ->
                                 currentTab = 1
                                 if (!isDesktop) {
@@ -517,37 +663,35 @@ fun AaxionDriveScreen(
                 }
             }
         }
-        if (!isMobile) {
-            Sidebar(
-                isVisible = isSidebarVisible,
-                isDesktop = isDesktop,
-                serverUri = activeServerUri,
-                activeServerUri = activeServerUri,
-                effectiveToken = effectiveToken,
-                prioritizedServerUris = prioritizedServerUris,
-                currentTab = currentTab,
-                onTabSelected = { tab ->
-                    currentTab = tab
-                    if (!isDesktop) {
-                        isSidebarVisible = false
-                    }
-                },
-                onCloseSidebar = { isSidebarVisible = false },
-                onNavigateToConnectionManager = {
-                    if (!isDesktop) {
-                        isSidebarVisible = false
-                    }
-                    onNavigateToConnectionManager()
-                },
-                onSelectStorageDevice = { targetPath ->
-                    currentTab = 1
-                    if (!isDesktop) {
-                        isSidebarVisible = false
-                    }
-                    viewModel.navigateTo(activeServerUri, effectiveToken, targetPath, tokenManager = tokenManager)
+        Sidebar(
+            isVisible = isSidebarVisible,
+            isDesktop = isDesktop,
+            serverUri = activeServerUri,
+            activeServerUri = activeServerUri,
+            effectiveToken = effectiveToken,
+            prioritizedServerUris = prioritizedServerUris,
+            currentTab = currentTab,
+            onTabSelected = { tab ->
+                currentTab = tab
+                if (!isDesktop) {
+                    isSidebarVisible = false
                 }
-            )
-        }
+            },
+            onCloseSidebar = { isSidebarVisible = false },
+            onNavigateToConnectionManager = {
+                if (!isDesktop) {
+                    isSidebarVisible = false
+                }
+                onNavigateToConnectionManager()
+            },
+            onSelectStorageDevice = { targetPath ->
+                currentTab = 1
+                if (!isDesktop) {
+                    isSidebarVisible = false
+                }
+                viewModel.navigateTo(activeServerUri, effectiveToken, targetPath, tokenManager = tokenManager)
+            }
+        )
 
         // Mobile & collapsed floating upload status pill
         if (isMobile || !isSidebarVisible) {

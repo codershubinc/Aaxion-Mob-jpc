@@ -69,14 +69,20 @@ data class LegacyImportDbResult(
 data class MusicStatsOverview(
     val todayListenMs: Long = 0L,
     val todayPlayCount: Long = 0L,
+    val todayUniqueSongsCount: Int = 0,
     val weekListenMs: Long = 0L,
     val weekPlayCount: Long = 0L,
+    val weekUniqueSongsCount: Int = 0,
+    val weekActiveDaysCount: Int = 0,
     val totalListenMs: Long = 0L,
     val totalPlayCount: Long = 0L,
     val uniqueSongsCount: Int = 0,
+    val activeDaysCount: Int = 0,
     val streakDays: Int = 0,
     val pendingDirtyCount: Int = 0,
     val topSongs: List<LocalSongStatRow> = emptyList(),
+    val todayTopSongs: List<LocalSongStatRow> = emptyList(),
+    val weekTopSongs: List<LocalSongStatRow> = emptyList(),
     val topArtists: List<ArtistStatSummary> = emptyList(),
     val dailyHistory: List<LocalDailyStatRow> = emptyList(),
     val recentSessions: List<LocalPlaySession> = emptyList(),
@@ -1060,18 +1066,101 @@ class MusicStatsDb private constructor(context: Context) :
             val key = today.minusDays(daysAgo.toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
             dailyByDate[key] ?: LocalDailyStatRow(dateLocal = key, playCount = 0L, totalListenMs = 0L)
         }
+        val weekActiveDays = (6 downTo 0).count { daysAgo ->
+            val key = today.minusDays(daysAgo.toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
+            val row = dailyByDate[key]
+            row != null && (row.playCount > 0L || row.totalListenMs > 0L)
+        }
+
+        // Compute range-specific unique song counts & top song rankings for Today and Last 7 Days
+        val todaySongMap = LinkedHashMap<String, LocalSongStatRow>()
+        val weekSongMap = LinkedHashMap<String, LocalSongStatRow>()
+        db.query(
+            TBL_SESSIONS,
+            null,
+            "date_local >= ? AND session_id NOT LIKE ? AND session_id NOT LIKE ?",
+            arrayOf(weekStartKey, "$PREFIX_KLIENT_SEED%", "$PREFIX_SYNKERD_SEED%"),
+            null,
+            null,
+            "started_at_ms DESC"
+        ).use { c ->
+            while (c.moveToNext()) {
+                val s = cursorToSession(c)
+                if (s.listenedMs <= 0L && !s.countedPlay) continue
+                val playInc = if (s.countedPlay) s.playCountWeight.coerceAtLeast(1).toLong() else 0L
+                val existingWeek = weekSongMap[s.songKey]
+                weekSongMap[s.songKey] = if (existingWeek == null) {
+                    LocalSongStatRow(
+                        songKey = s.songKey,
+                        trackId = s.trackId,
+                        title = s.title,
+                        artists = s.artists,
+                        album = s.album,
+                        playCount = playInc,
+                        totalListenMs = s.listenedMs,
+                        firstPlayedMs = s.startedAtMs,
+                        lastPlayedMs = s.startedAtMs,
+                        rawPath = s.rawPath.ifBlank { songRawPathMap[s.songKey].orEmpty() }
+                    )
+                } else {
+                    existingWeek.copy(
+                        playCount = existingWeek.playCount + playInc,
+                        totalListenMs = existingWeek.totalListenMs + s.listenedMs,
+                        firstPlayedMs = minOf(existingWeek.firstPlayedMs, s.startedAtMs),
+                        lastPlayedMs = maxOf(existingWeek.lastPlayedMs, s.startedAtMs),
+                        rawPath = existingWeek.rawPath.ifBlank { s.rawPath }
+                    )
+                }
+
+                if (s.dateLocal == todayKey) {
+                    val existingToday = todaySongMap[s.songKey]
+                    todaySongMap[s.songKey] = if (existingToday == null) {
+                        LocalSongStatRow(
+                            songKey = s.songKey,
+                            trackId = s.trackId,
+                            title = s.title,
+                            artists = s.artists,
+                            album = s.album,
+                            playCount = playInc,
+                            totalListenMs = s.listenedMs,
+                            firstPlayedMs = s.startedAtMs,
+                            lastPlayedMs = s.startedAtMs,
+                            rawPath = s.rawPath.ifBlank { songRawPathMap[s.songKey].orEmpty() }
+                        )
+                    } else {
+                        existingToday.copy(
+                            playCount = existingToday.playCount + playInc,
+                            totalListenMs = existingToday.totalListenMs + s.listenedMs,
+                            firstPlayedMs = minOf(existingToday.firstPlayedMs, s.startedAtMs),
+                            lastPlayedMs = maxOf(existingToday.lastPlayedMs, s.startedAtMs),
+                            rawPath = existingToday.rawPath.ifBlank { s.rawPath }
+                        )
+                    }
+                }
+            }
+        }
+        val todayTop = todaySongMap.values
+            .sortedWith(compareByDescending<LocalSongStatRow> { it.totalListenMs }.thenByDescending { it.playCount })
+        val weekTop = weekSongMap.values
+            .sortedWith(compareByDescending<LocalSongStatRow> { it.totalListenMs }.thenByDescending { it.playCount })
 
         _overview.value = MusicStatsOverview(
             todayListenMs = todayListen,
             todayPlayCount = todayPlays,
+            todayUniqueSongsCount = todayTop.size,
             weekListenMs = weekListen,
             weekPlayCount = weekPlays,
+            weekUniqueSongsCount = weekTop.size,
+            weekActiveDaysCount = weekActiveDays,
             totalListenMs = effectiveTotalListen,
             totalPlayCount = effectiveTotalPlays,
             uniqueSongsCount = songStats.size,
+            activeDaysCount = activeDates.size,
             streakDays = computeListeningStreakDays(activeDates, today),
             pendingDirtyCount = pendingDirty,
             topSongs = songStats.take(25),
+            todayTopSongs = todayTop.take(25),
+            weekTopSongs = weekTop.take(25),
             topArtists = topArtists,
             dailyHistory = chartDays,
             recentSessions = recentSessions,
@@ -1141,6 +1230,7 @@ class MusicStatsDb private constructor(context: Context) :
         private const val PROXIMITY_DEDUP_MS = 15_000L
 
         const val META_LAST_MUSIC_PULL_MS = "last_music_pull_ms"
+        const val META_PULL_CURSOR_V2_DONE = "pull_cursor_v2_done"
         const val META_LAST_PLAYBACK_PULL_MS = "last_playback_pull_ms"
         const val META_LAST_BACKUP_MS = "last_backup_ms"
         const val META_SERVER_SYNC_SUPPORTED = "server_sync_supported"

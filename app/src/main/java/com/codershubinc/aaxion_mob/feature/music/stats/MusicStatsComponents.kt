@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -129,18 +130,17 @@ internal fun LiveNowPlayingBanner(
     GlassCard(
         cornerRadius = CornerRadiusCardCompact,
         accentHighlight = AccentEmerald.copy(alpha = 0.45f),
-        isHighlighted = true
+        isHighlighted = true,
+        contentPadding = PaddingValues(horizontal = StatsSpacing.RowHorizontal, vertical = StatsSpacing.ItemGap)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = StatsSpacing.RowHorizontal, vertical = StatsSpacing.RowVertical),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(StatsSpacing.CardGap)
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(AccentEmerald.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
@@ -149,17 +149,20 @@ internal fun LiveNowPlayingBanner(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
                     tint = AccentEmerald,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                val artistLabel = nowPlaying.artists.joinToString(", ")
+                val deviceLabel = nowPlaying.deviceName.ifBlank { nowPlaying.platform.ifBlank { "Remote" } }
                 Text(
-                    text = "LIVE • ${nowPlaying.deviceName.ifBlank { nowPlaying.platform.ifBlank { "Remote Device" } }}",
+                    text = if (artistLabel.isNotBlank()) "LIVE • $deviceLabel • $artistLabel" else "LIVE • $deviceLabel",
                     color = AccentEmerald,
                     fontSize = 10.sp,
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = nowPlaying.title,
@@ -170,17 +173,6 @@ internal fun LiveNowPlayingBanner(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val artistLabel = nowPlaying.artists.joinToString(", ")
-                if (artistLabel.isNotBlank()) {
-                    Text(
-                        text = artistLabel,
-                        color = MusicTextSecondary,
-                        fontSize = 11.sp,
-                        fontFamily = ModernSans,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
             Text(
                 text = formatStatsDuration(nowPlaying.positionMs),
@@ -422,60 +414,120 @@ internal fun StatsKpiSection(
     isCompactLayout: Boolean
 ) {
     val useServer = scope == StatsDeviceScope.ALL_DEVICES && serverSummary != null
+    val todayListenDisplay = if (useServer) {
+        serverSummary!!.today?.totalListenMs ?: localOverview.todayListenMs
+    } else {
+        localOverview.todayListenMs
+    }
+    val todayPlaysDisplay = if (useServer) {
+        serverSummary!!.today?.playCount ?: localOverview.todayPlayCount
+    } else {
+        localOverview.todayPlayCount
+    }
+    val allTimeListenDisplay = if (useServer) serverSummary!!.totalListenMs else localOverview.totalListenMs
+    val allTimePlayDisplay = if (useServer) serverSummary!!.totalPlayCount else localOverview.totalPlayCount
+    val allTimeUniqueSongs = if (useServer) serverSummary!!.uniqueSongsCount else localOverview.uniqueSongsCount
+    val streakDisplay = if (useServer) serverSummary!!.currentStreakDays else localOverview.streakDays
+
     val listenMs: Long
     val playCount: Long
-    val periodLabel: String
+    val listenSubtitle: String
+    val playSubtitle: String
+    val streakTitle: String
+    val streakValue: String
+    val streakSubtitle: String
+    val tracksTitle: String
+    val uniqueSongs: Int
+    val tracksSubtitle: String
 
     when (range) {
         StatsTimeRange.TODAY -> {
-            periodLabel = "Today"
-            listenMs = if (useServer) serverSummary?.today?.totalListenMs ?: localOverview.todayListenMs else localOverview.todayListenMs
-            playCount = if (useServer) serverSummary?.today?.playCount ?: localOverview.todayPlayCount else localOverview.todayPlayCount
+            listenMs = todayListenDisplay
+            playCount = todayPlaysDisplay
+            listenSubtitle = "${formatStatsDuration(allTimeListenDisplay)} all time"
+            playSubtitle = "$allTimePlayDisplay total logged"
+            streakTitle = "Active Streak"
+            streakValue = "${streakDisplay}d"
+            streakSubtitle = if (todayPlaysDisplay > 0L || todayListenDisplay > 0L) {
+                "Active today"
+            } else {
+                "No plays today"
+            }
+            tracksTitle = "Tracks (Today)"
+            uniqueSongs = localOverview.todayUniqueSongsCount
+            tracksSubtitle = "$allTimeUniqueSongs all time"
         }
         StatsTimeRange.WEEK -> {
-            periodLabel = "Last 7 Days"
-            listenMs = localOverview.weekListenMs
-            playCount = localOverview.weekPlayCount
+            val weekCutoff = LocalDate.now().minusDays(6).format(DateTimeFormatter.ISO_LOCAL_DATE)
+            val weekRows = if (useServer && serverSummary!!.recentDaily.isNotEmpty()) {
+                serverSummary.recentDaily.filter { it.dateLocal >= weekCutoff }
+            } else {
+                emptyList()
+            }
+            listenMs = if (weekRows.isNotEmpty()) weekRows.sumOf { it.totalListenMs } else localOverview.weekListenMs
+            playCount = if (weekRows.isNotEmpty()) weekRows.sumOf { it.playCount } else localOverview.weekPlayCount
+            val weekActiveDays = if (weekRows.isNotEmpty()) {
+                weekRows.count { it.playCount > 0L || it.totalListenMs > 0L }
+            } else {
+                localOverview.weekActiveDaysCount
+            }
+            listenSubtitle = "${formatStatsDuration(todayListenDisplay)} today"
+            playSubtitle = "$todayPlaysDisplay plays today"
+            streakTitle = "7D Active"
+            streakValue = "$weekActiveDays/7d"
+            streakSubtitle = "${streakDisplay}d current streak"
+            tracksTitle = "Tracks (7D)"
+            uniqueSongs = localOverview.weekUniqueSongsCount
+            tracksSubtitle = "$allTimeUniqueSongs all time"
         }
         StatsTimeRange.ALL -> {
-            periodLabel = "All Time"
-            listenMs = if (useServer) serverSummary?.totalListenMs ?: localOverview.totalListenMs else localOverview.totalListenMs
-            playCount = if (useServer) serverSummary?.totalPlayCount ?: localOverview.totalPlayCount else localOverview.totalPlayCount
+            listenMs = allTimeListenDisplay
+            playCount = allTimePlayDisplay
+            listenSubtitle = "${formatStatsDuration(todayListenDisplay)} today"
+            playSubtitle = "$todayPlaysDisplay plays today"
+            streakTitle = "Active Streak"
+            streakValue = "${streakDisplay}d"
+            streakSubtitle = if (useServer && serverSummary!!.longestStreakDays > 0) {
+                "Best ${serverSummary.longestStreakDays}d • ${serverSummary.activeDaysCount} days"
+            } else {
+                "${localOverview.activeDaysCount} active days"
+            }
+            tracksTitle = "Unique Tracks"
+            uniqueSongs = allTimeUniqueSongs
+            tracksSubtitle = if (localOverview.pendingDirtyCount > 0) {
+                "${localOverview.pendingDirtyCount} queued"
+            } else {
+                "All sessions saved"
+            }
         }
-    }
-
-    val uniqueSongs = if (useServer) {
-        serverSummary?.uniqueSongsCount ?: localOverview.uniqueSongsCount
-    } else {
-        localOverview.uniqueSongsCount
     }
 
     val cards = listOf(
         StatsKpiData(
-            title = "Listen Time ($periodLabel)",
+            title = "Listen (${range.label})",
             value = formatStatsDuration(listenMs),
-            subtitle = "${formatStatsDuration(localOverview.todayListenMs)} today",
+            subtitle = listenSubtitle,
             accent = accentColor,
             icon = Icons.Rounded.MusicNote
         ),
         StatsKpiData(
-            title = "Counted Plays",
+            title = "Plays (${range.label})",
             value = playCount.toString(),
-            subtitle = "${localOverview.totalPlayCount} total logged",
+            subtitle = playSubtitle,
             accent = AccentEmerald,
             icon = Icons.Rounded.PlayArrow
         ),
         StatsKpiData(
-            title = "Active Streak",
-            value = "${localOverview.streakDays}d",
-            subtitle = if (localOverview.streakDays > 0) "Daily listening active" else "Play a track today",
+            title = streakTitle,
+            value = streakValue,
+            subtitle = streakSubtitle,
             accent = AccentAmber,
             icon = Icons.Rounded.LocalFireDepartment
         ),
         StatsKpiData(
-            title = "Unique Tracks",
+            title = tracksTitle,
             value = uniqueSongs.toString(),
-            subtitle = if (localOverview.pendingDirtyCount > 0) "${localOverview.pendingDirtyCount} queued" else "All sessions saved",
+            subtitle = tracksSubtitle,
             accent = accentColor,
             icon = Icons.Rounded.Devices
         )
@@ -524,11 +576,12 @@ private fun StatsKpiCard(
     GlassCard(
         modifier = modifier,
         cornerRadius = CornerRadiusCardCompact,
-        accentHighlight = data.accent.copy(alpha = 0.35f)
+        accentHighlight = data.accent.copy(alpha = 0.35f),
+        contentPadding = PaddingValues(horizontal = StatsSpacing.KpiHorizontal, vertical = StatsSpacing.KpiVertical)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = StatsSpacing.KpiHorizontal, vertical = StatsSpacing.KpiVertical),
-            verticalArrangement = Arrangement.spacedBy(StatsSpacing.MicroGap)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -549,13 +602,13 @@ private fun StatsKpiCard(
                     imageVector = data.icon,
                     contentDescription = null,
                     tint = data.accent,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(14.dp)
                 )
             }
             Text(
                 text = data.value,
                 color = TextPrimary,
-                fontSize = 22.sp,
+                fontSize = 20.sp,
                 style = TextStyle(fontFeatureSettings = "tnum"),
                 fontFamily = JetBrainsMono,
                 fontWeight = FontWeight.Bold,
@@ -584,10 +637,11 @@ internal fun DailyActivityChartCard(
 
     GlassCard(
         cornerRadius = CornerRadiusCard,
-        accentHighlight = accentColor.copy(alpha = 0.28f)
+        accentHighlight = accentColor.copy(alpha = 0.28f),
+        contentPadding = PaddingValues(StatsSpacing.CardPadding)
     ) {
         Column(
-            modifier = Modifier.padding(StatsSpacing.CardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(StatsSpacing.CardGap)
         ) {
             Column {
@@ -739,11 +793,12 @@ internal fun EmptyStatsPlaceholder(
     title: String,
     subtitle: String
 ) {
-    GlassCard(cornerRadius = CornerRadiusCardCompact) {
+    GlassCard(
+        cornerRadius = CornerRadiusCardCompact,
+        contentPadding = PaddingValues(horizontal = StatsSpacing.CardPadding, vertical = StatsSpacing.CardPadding)
+    ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = StatsSpacing.CardPadding + 2.dp, vertical = StatsSpacing.CardPadding + 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(StatsSpacing.MicroGap)
         ) {
             Text(

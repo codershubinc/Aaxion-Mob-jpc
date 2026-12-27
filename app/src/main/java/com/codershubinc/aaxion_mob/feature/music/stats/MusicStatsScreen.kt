@@ -104,24 +104,28 @@ fun MusicStatsScreen(
         }
     }
 
-    val effectiveTopSongs: List<LocalSongStatRow> = remember(effectiveScope, localOverview, serverSummary) {
-        if (effectiveScope == StatsDeviceScope.ALL_DEVICES && serverSummary != null && serverSummary.topSongs.isNotEmpty()) {
-            serverSummary.topSongs.map { s ->
-                LocalSongStatRow(
-                    songKey = s.songKey,
-                    trackId = s.trackId,
-                    title = s.title,
-                    artists = s.artists,
-                    album = s.album,
-                    playCount = s.playCount,
-                    totalListenMs = s.totalListenMs,
-                    lastPlayedMs = s.lastPlayedMs,
-                    rawPath = s.rawPath,
-                    imagePath = s.imagePath
-                )
+    val effectiveTopSongs: List<LocalSongStatRow> = remember(selectedRange, effectiveScope, localOverview, serverSummary) {
+        when (selectedRange) {
+            StatsTimeRange.TODAY -> localOverview.todayTopSongs
+            StatsTimeRange.WEEK -> localOverview.weekTopSongs
+            StatsTimeRange.ALL -> if (effectiveScope == StatsDeviceScope.ALL_DEVICES && serverSummary != null && serverSummary.topSongs.isNotEmpty()) {
+                serverSummary.topSongs.map { s ->
+                    LocalSongStatRow(
+                        songKey = s.songKey,
+                        trackId = s.trackId,
+                        title = s.title,
+                        artists = s.artists,
+                        album = s.album,
+                        playCount = s.playCount,
+                        totalListenMs = s.totalListenMs,
+                        lastPlayedMs = s.lastPlayedMs,
+                        rawPath = s.rawPath,
+                        imagePath = s.imagePath
+                    )
+                }
+            } else {
+                localOverview.topSongs
             }
-        } else {
-            localOverview.topSongs
         }
     }
 

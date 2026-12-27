@@ -670,11 +670,28 @@ class StatsSyncManager private constructor(private val appContext: Context) {
         tokenManager: TokenManager
     ) {
         val api = Fetcher.getInstance().getService(base)
-        while (true) {
-            val sinceMs = statsDb.getMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS)?.toLongOrNull() ?: 0L
+        // One-time backfill for installs whose watermark skipped beyond row 200 in earlier pagination logic.
+        val backfillDone = statsDb.getMeta(MusicStatsDb.META_PULL_CURSOR_V2_DONE) == "true"
+        var cursorSinceMs = if (!backfillDone || statsDb.getAllSessions(limit = 1).isEmpty()) {
+            0L
+        } else {
+            statsDb.getMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS)?.toLongOrNull() ?: 0L
+        }
+        var afterEventId = ""
+        var pages = 0
+        var lastServerTimeMs = 0L
+
+        while (pages < 100) {
+            pages++
             val resp = runCatching {
                 tokenManager.withAuthRetry(base, token) { auth ->
-                    api.pullMusicStats(sinceMs = sinceMs, limit = PULL_PAGE_SIZE, scope = "user", token = "Bearer $auth")
+                    api.pullMusicStats(
+                        sinceMs = cursorSinceMs,
+                        afterEventId = afterEventId.takeIf { it.isNotBlank() },
+                        limit = PULL_PAGE_SIZE,
+                        scope = "user",
+                        token = "Bearer $auth"
+                    )
                 }
             }.getOrNull() ?: return
 
@@ -686,6 +703,9 @@ class StatsSyncManager private constructor(private val appContext: Context) {
                 ServerSyncSupportState.SUPPORTED -> {
                     onServerEndpointSupported()
                     val body = resp.body() ?: return
+                    if (body.serverTimeMs > 0L) {
+                        lastServerTimeMs = maxOf(lastServerTimeMs, body.serverTimeMs)
+                    }
                     val sessions = body.events.map { e ->
                         LocalPlaySession(
                             sessionId = e.eventId,
@@ -707,15 +727,37 @@ class StatsSyncManager private constructor(private val appContext: Context) {
                             dirty = false,
                             syncedListenedMs = e.listenedMs,
                             syncedCounted = e.countedPlay,
-                            updatedAtMs = body.serverTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+                            updatedAtMs = e.updatedAtMs.takeIf { it > 0L }
+                                ?: body.serverTimeMs.takeIf { it > 0L }
+                                ?: System.currentTimeMillis()
                         )
                     }
                     if (sessions.isNotEmpty()) {
                         statsDb.mergePlaySessions(sessions, markImportedDirty = false)
                     }
-                    val nextWatermark = body.serverTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
-                    statsDb.setMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS, nextWatermark.toString())
-                    if (body.events.size < PULL_PAGE_SIZE) return
+
+                    val pageExhausted = !body.hasMore && body.events.size < PULL_PAGE_SIZE
+                    if (pageExhausted || body.events.isEmpty()) {
+                        val finalWatermark = maxOf(cursorSinceMs, lastServerTimeMs, System.currentTimeMillis())
+                        statsDb.setMeta(MusicStatsDb.META_LAST_MUSIC_PULL_MS, finalWatermark.toString())
+                        statsDb.setMeta(MusicStatsDb.META_PULL_CURSOR_V2_DONE, "true")
+                        return
+                    }
+
+                    val nextSince = body.nextSinceMs.takeIf { it > 0L }
+                        ?: body.events.maxOfOrNull { it.updatedAtMs }
+                        ?: cursorSinceMs
+                    val nextAfter = body.nextAfterEventId.ifBlank {
+                        body.events.lastOrNull()?.eventId.orEmpty()
+                    }
+                    if (nextSince == cursorSinceMs && nextAfter == afterEventId) {
+                        // Guard against older servers returning non-advancing ties
+                        cursorSinceMs = nextSince + 1L
+                        afterEventId = ""
+                    } else {
+                        cursorSinceMs = nextSince
+                        afterEventId = nextAfter
+                    }
                 }
                 else -> return
             }

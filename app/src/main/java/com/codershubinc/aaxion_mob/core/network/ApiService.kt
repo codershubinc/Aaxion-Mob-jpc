@@ -142,6 +142,7 @@ interface ApiService {
     @GET(ApiEndpoints.MUSIC_STATS.PULL)
     suspend fun pullMusicStats(
         @Query("sinceMs") sinceMs: Long,
+        @Query("afterEventId") afterEventId: String? = null,
         @Query("limit") limit: Int = 200,
         @Query("scope") scope: String = "user",
         @Header("Authorization") token: String

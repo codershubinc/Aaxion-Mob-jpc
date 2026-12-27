@@ -4,6 +4,7 @@ import com.google.gson.annotations.SerializedName
 
 data class StatsSyncEventDto(
     @SerializedName("eventId") val eventId: String,
+    @SerializedName("deviceId") val deviceId: String = "",
     @SerializedName("songKey") val songKey: String,
     @SerializedName("trackId") val trackId: Long = 0L,
     @SerializedName("rawPath") val rawPath: String = "",
@@ -19,7 +20,8 @@ data class StatsSyncEventDto(
     @SerializedName("countedPlay") val countedPlay: Boolean,
     @SerializedName("playCountWeight") val playCountWeight: Int = 1,
     @SerializedName("completed") val completed: Boolean,
-    @SerializedName("hasArtwork") val hasArtwork: Boolean = false
+    @SerializedName("hasArtwork") val hasArtwork: Boolean = false,
+    @SerializedName("updatedAtMs") val updatedAtMs: Long = 0L
 )
 
 data class MusicStatsSyncRequest(
@@ -45,6 +47,9 @@ data class MusicStatsSyncResponse(
 
 data class MusicStatsPullResponse(
     @SerializedName("events") val events: List<StatsSyncEventDto> = emptyList(),
+    @SerializedName("hasMore") val hasMore: Boolean = false,
+    @SerializedName("nextSinceMs") val nextSinceMs: Long = 0L,
+    @SerializedName("nextAfterEventId") val nextAfterEventId: String = "",
     @SerializedName("serverTimeMs") val serverTimeMs: Long = 0L
 )
 

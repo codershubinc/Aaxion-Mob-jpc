@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="com.codershubinc.aaxion_mob.feature.music.ShareAddMusicActivity">
+        <data android:mimeType="text/plain" />
+        <category android:name="com.codershubinc.aaxion_mob.category.ADD_MUSIC_SHARE" />
+    </share-target>
+</shortcuts>

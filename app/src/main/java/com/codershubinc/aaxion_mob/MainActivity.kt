@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val sharedUrisState = mutableStateOf<List<android.net.Uri>?>(null)
+    private val sharedMusicUrlState = mutableStateOf<String?>(null)
     private val isInPipModeState = mutableStateOf(false)
     private var lastVideoSourceRect: android.graphics.Rect? = null
 
@@ -159,9 +160,16 @@ class MainActivity : ComponentActivity() {
     private fun handleShareIntent(intent: android.content.Intent?) {
         if (intent == null) return
         val action = intent.action
-        val type = intent.type ?: return
 
         if (android.content.Intent.ACTION_SEND == action) {
+            val sharedText = intent.getStringExtra(android.content.Intent.EXTRA_TEXT)
+                ?: intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT)?.toString()
+            val sharedUrl = com.codershubinc.aaxion_mob.feature.music.extractSharedMusicUrl(sharedText)
+            if (!sharedUrl.isNullOrBlank()) {
+                sharedMusicUrlState.value = sharedUrl
+                return
+            }
+
             val streamUri = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                 intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
             } else {
@@ -205,6 +213,7 @@ class MainActivity : ComponentActivity() {
         }
 
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(applicationContext).setLauncher(vlcVideoResultLauncher)
+        publishAddMusicShareShortcut()
 
         val prefsStore = AppPreferencesStore.getInstance(applicationContext)
         lifecycleScope.launch {
@@ -263,9 +272,17 @@ class MainActivity : ComponentActivity() {
                             .background(AaxionBg)
                     ) {
                         val sharedUris by sharedUrisState
+                        val sharedMusicUrl by sharedMusicUrlState
                         AppNavigation(
                             sharedUris = sharedUris,
                             onClearSharedUris = { sharedUrisState.value = null }
+                        )
+                        SharedMusicDownloadOverlay(
+                            sharedUrl = sharedMusicUrl,
+                            serverHandler = rootServerHandler,
+                            tokenManager = tokenManager,
+                            authSnapshot = authSnapshot,
+                            onDismiss = { sharedMusicUrlState.value = null }
                         )
                         com.codershubinc.aaxion_mob.ui.designsystem.AaxionToastHost()
 
@@ -344,6 +361,33 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private fun publishAddMusicShareShortcut() {
+        runCatching {
+            val shortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(
+                applicationContext,
+                "aaxion_share_add_music"
+            )
+                .setShortLabel("Add / Download Music")
+                .setLongLabel("Aaxion: Add / Download Music")
+                .setIcon(
+                    androidx.core.graphics.drawable.IconCompat.createWithResource(
+                        applicationContext,
+                        R.mipmap.ic_share_add_music
+                    )
+                )
+                .setIntent(
+                    android.content.Intent(
+                        applicationContext,
+                        com.codershubinc.aaxion_mob.feature.music.ShareAddMusicActivity::class.java
+                    ).setAction(android.content.Intent.ACTION_SEND)
+                )
+                .setCategories(setOf("com.codershubinc.aaxion_mob.category.ADD_MUSIC_SHARE"))
+                .setLongLived(true)
+                .build()
+            androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(applicationContext, shortcut)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         com.codershubinc.aaxion_mob.core.media.VlcPlayerManager.getInstance(applicationContext).onActivityResumed()
@@ -368,6 +412,76 @@ class MainActivity : ComponentActivity() {
             com.codershubinc.aaxion_mob.core.media.MediaPlayerManager.getInstance(applicationContext).release()
         }
     }
+}
+
+@Composable
+private fun SharedMusicDownloadOverlay(
+    sharedUrl: String?,
+    serverHandler: ServerHandler,
+    tokenManager: TokenManager,
+    authSnapshot: com.codershubinc.aaxion_mob.core.data.AuthSnapshot,
+    onDismiss: () -> Unit
+) {
+    val url = sharedUrl?.takeIf { it.isNotBlank() } ?: return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val musicRepo = remember { com.codershubinc.aaxion_mob.core.media.globalmedia.MusicLibraryRepository.getInstance() }
+    val musicState by musicRepo.snapshot.collectAsState()
+    val serverState by serverHandler.state.collectAsState()
+    val activeServerUri = serverState.activeServerUri
+    val activeToken = authSnapshot.accessToken.orEmpty()
+    var autoTriggeredUrl by remember(url) { mutableStateOf<String?>(null) }
+
+    val triggerAdd: (String) -> Unit = { targetUrl ->
+        musicRepo.addTrackFromUriAsync(
+            baseUrl = activeServerUri,
+            token = activeToken,
+            uri = targetUrl,
+            tokenManager = tokenManager,
+            context = context
+        ) { success, message ->
+            scope.launch {
+                if (success) {
+                    com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast.success(message)
+                    onDismiss()
+                } else {
+                    com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast.error(message)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(url, authSnapshot.isInitialized, authSnapshot.isLoggedIn, activeServerUri, activeToken) {
+        if (!authSnapshot.isInitialized) return@LaunchedEffect
+        if (authSnapshot.isLoggedIn && activeServerUri.isNotBlank() && activeToken.isNotBlank() && autoTriggeredUrl != url) {
+            autoTriggeredUrl = url
+            triggerAdd(url)
+        }
+    }
+
+    val statusMsg = when {
+        !authSnapshot.isInitialized || (authSnapshot.isLoggedIn && activeServerUri.isBlank()) ->
+            "Connecting to Aaxion server..."
+        !authSnapshot.isLoggedIn ->
+            "Sign in to Aaxion to download this track."
+        else -> musicState.addStatusMessage
+    }
+
+    com.codershubinc.aaxion_mob.feature.music.AddMusicDialog(
+        isAdding = musicState.isAddingTrack,
+        statusMessage = statusMsg,
+        initialUrl = url,
+        onDismiss = onDismiss,
+        onAdd = { enteredUrl ->
+            if (!authSnapshot.isLoggedIn || activeServerUri.isBlank() || activeToken.isBlank()) {
+                com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast.warning(
+                    "Connect and sign in to your Aaxion server first."
+                )
+            } else {
+                triggerAdd(enteredUrl)
+            }
+        }
+    )
 }
 
 @Composable

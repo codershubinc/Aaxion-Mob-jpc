@@ -33,17 +33,31 @@ import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassDialog
 import com.codershubinc.aaxion_mob.ui.theme.*
 
+private val SHARED_URL_REGEX = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE)
+
+/**
+ * Extracts the first HTTP(S) URL from shared text (e.g., YouTube Music share sheet payloads).
+ */
+internal fun extractSharedMusicUrl(rawText: String?): String? {
+    val text = rawText?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    val rawMatch = SHARED_URL_REGEX.find(text)?.value ?: return null
+    return rawMatch.trimEnd('.', ',', ';', ')', ']', '"', '\'')
+        .takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+}
+
 @Composable
 fun AddMusicDialog(
     isAdding: Boolean,
     statusMessage: String?,
     onDismiss: () -> Unit,
-    onAdd: (String) -> Unit
+    onAdd: (String) -> Unit,
+    initialUrl: String = ""
 ) {
     val context = LocalContext.current
     val accentColor = LocalAccentColor.current
     val onAccentColor = if (accentColor.luminance() > 0.45f) Color.Black else Color.White
-    var urlText by remember { mutableStateOf("") }
+    var urlText by remember(initialUrl) { mutableStateOf(initialUrl) }
 
     GlassDialog(
         onDismissRequest = {

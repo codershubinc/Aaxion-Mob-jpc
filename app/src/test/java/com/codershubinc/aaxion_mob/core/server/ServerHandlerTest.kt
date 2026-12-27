@@ -367,4 +367,38 @@ class ServerHandlerTest {
             sorted.map { it.uri }
         )
     }
+
+    @Test
+    fun capabilitiesChangeIgnoresNoisyUpdatesWhenNetworkAndTransportUnchanged() {
+        assertFalse(
+            ServerHandler.shouldTriggerRefreshOnCapabilitiesChange(
+                previousNetworkHandle = 42L,
+                previousTransportMask = 1,
+                currentNetworkHandle = 42L,
+                currentTransportMask = 1,
+                hasInternet = true,
+                currentStatus = ServerConnectionStatus.ONLINE_LOCAL
+            )
+        )
+        assertTrue(
+            ServerHandler.shouldTriggerRefreshOnCapabilitiesChange(
+                previousNetworkHandle = 42L,
+                previousTransportMask = 1,
+                currentNetworkHandle = 99L,
+                currentTransportMask = 2,
+                hasInternet = true,
+                currentStatus = ServerConnectionStatus.ONLINE_LOCAL
+            )
+        )
+        assertTrue(
+            ServerHandler.shouldTriggerRefreshOnCapabilitiesChange(
+                previousNetworkHandle = 42L,
+                previousTransportMask = 1,
+                currentNetworkHandle = 42L,
+                currentTransportMask = 1,
+                hasInternet = true,
+                currentStatus = ServerConnectionStatus.OFFLINE
+            )
+        )
+    }
 }

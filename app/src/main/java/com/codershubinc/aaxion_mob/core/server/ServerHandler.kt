@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.util.Log
 import com.codershubinc.aaxion_mob.core.data.DataStoreManager
 import com.codershubinc.aaxion_mob.core.data.TokenManager
@@ -60,6 +59,15 @@ class ServerHandler private constructor(private val appContext: Context) {
 
     @Volatile
     private var cachedAccessToken: String? = null
+
+    @Volatile
+    private var lastObservedNetworkHandle: Long? = null
+
+    @Volatile
+    private var lastObservedTransportMask: Int = 0
+
+    @Volatile
+    private var lastRouteRefreshCompletedMs: Long = 0L
 
     private val connectivityManager: ConnectivityManager? by lazy {
         try {
@@ -186,6 +194,32 @@ class ServerHandler private constructor(private val appContext: Context) {
 
         fun isLocalConnection(uri: String = getServerUri()): Boolean =
             ServerEndpointNormalizer.isLocalServerUri(uri)
+
+        /**
+         * Returns true only when an `onCapabilitiesChanged` event indicates an actual network/transport
+         * change or recovery from offline, ignoring noisy RSSI/link-bandwidth fluctuations on active routes.
+         */
+        internal fun shouldTriggerRefreshOnCapabilitiesChange(
+            previousNetworkHandle: Long?,
+            previousTransportMask: Int,
+            currentNetworkHandle: Long,
+            currentTransportMask: Int,
+            hasInternet: Boolean,
+            currentStatus: ServerConnectionStatus
+        ): Boolean {
+            if (!hasInternet) return false
+            if (currentStatus == ServerConnectionStatus.OFFLINE) return true
+            return previousNetworkHandle != currentNetworkHandle || previousTransportMask != currentTransportMask
+        }
+
+        private fun computeTransportMask(capabilities: NetworkCapabilities): Int {
+            var mask = 0
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) mask = mask or 1
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) mask = mask or 2
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) mask = mask or 4
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) mask = mask or 8
+            return mask
+        }
     }
 
     /**
@@ -476,6 +510,14 @@ class ServerHandler private constructor(private val appContext: Context) {
      * once on load) and switches [ServerState.activeServerUri] to the highest-priority reachable endpoint.
      */
     suspend fun refreshConnectionRoute(): String? = routeMutex.withLock {
+        try {
+            return@withLock refreshConnectionRouteLocked()
+        } finally {
+            lastRouteRefreshCompletedMs = System.currentTimeMillis()
+        }
+    }
+
+    private suspend fun refreshConnectionRouteLocked(): String? {
         if (!hasHydratedFromStore) {
             ensureHydratedOnce()
         }
@@ -838,11 +880,15 @@ class ServerHandler private constructor(private val appContext: Context) {
     }
 
     private fun startPeriodicHealthMonitor(scope: CoroutineScope, intervalMs: Long) {
+        val effectiveIntervalMs = intervalMs.coerceAtLeast(5_000L)
         periodicJob?.cancel()
         periodicJob = scope.launch(Dispatchers.IO) {
             while (isActive) {
-                refreshConnectionRoute()
-                delay(intervalMs.coerceAtLeast(5_000L))
+                val sinceLastMs = System.currentTimeMillis() - lastRouteRefreshCompletedMs
+                if (lastRouteRefreshCompletedMs == 0L || sinceLastMs >= effectiveIntervalMs / 2L) {
+                    refreshConnectionRoute()
+                }
+                delay(effectiveIntervalMs)
             }
         }
     }
@@ -861,25 +907,47 @@ class ServerHandler private constructor(private val appContext: Context) {
             val cm = connectivityManager ?: return
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    scheduleImmediateRouteRefresh(ROUTE_DEBOUNCE_MS)
+                    val handle = network.networkHandle
+                    val networkChanged = lastObservedNetworkHandle != handle
+                    lastObservedNetworkHandle = handle
+                    lastObservedTransportMask = cm.getNetworkCapabilities(network)?.let(::computeTransportMask) ?: 0
+                    if (networkChanged || _state.value.status == ServerConnectionStatus.OFFLINE) {
+                        scheduleImmediateRouteRefresh(ROUTE_DEBOUNCE_MS)
+                    }
                 }
 
                 override fun onLost(network: Network) {
+                    if (lastObservedNetworkHandle == network.networkHandle) {
+                        lastObservedNetworkHandle = null
+                        lastObservedTransportMask = 0
+                    }
                     scheduleImmediateRouteRefresh(ROUTE_DEBOUNCE_MS)
                 }
 
                 override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                    if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                    val handle = network.networkHandle
+                    val mask = computeTransportMask(capabilities)
+                    val hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    val shouldRefresh = shouldTriggerRefreshOnCapabilitiesChange(
+                        previousNetworkHandle = lastObservedNetworkHandle,
+                        previousTransportMask = lastObservedTransportMask,
+                        currentNetworkHandle = handle,
+                        currentTransportMask = mask,
+                        hasInternet = hasInternet,
+                        currentStatus = _state.value.status
+                    )
+                    if (hasInternet) {
+                        lastObservedNetworkHandle = handle
+                        lastObservedTransportMask = mask
+                    }
+                    if (shouldRefresh) {
                         scheduleImmediateRouteRefresh(ROUTE_DEBOUNCE_MS)
                     }
                 }
             }
-            val request = NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build()
-            cm.registerNetworkCallback(request, callback)
+            cm.registerDefaultNetworkCallback(callback)
             networkCallback = callback
-            Log.d(TAG, "Registered system NetworkCallback for LAN <-> Tunnel failover.")
+            Log.d(TAG, "Registered system default NetworkCallback for LAN <-> Tunnel failover.")
         } catch (e: Throwable) {
             Log.w(TAG, "Could not register ConnectivityManager NetworkCallback", e)
         }

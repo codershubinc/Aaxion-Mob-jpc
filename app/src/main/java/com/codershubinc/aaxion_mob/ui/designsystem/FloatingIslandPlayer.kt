@@ -247,6 +247,9 @@ fun FloatingIslandPlayer(
         val musicProgressFlow = remember(musicHandler) {
             musicHandler.state.map { it.progressFraction }.distinctUntilChanged()
         }
+        val musicBufferedFlow = remember(musicHandler) {
+            musicHandler.state.map { it.bufferedFraction }.distinctUntilChanged()
+        }
         AnimatedVisibility(
             visible = musicMeta.isVisible && !musicMeta.isExpanded,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(220)),
@@ -263,6 +266,7 @@ fun FloatingIslandPlayer(
                 CompactIslandView(
                     meta = musicMeta,
                     progressFlow = musicProgressFlow,
+                    bufferedFlow = musicBufferedFlow,
                     accentColor = appAccentColor,
                     onPreviousTrack = { musicHandler.playPrevious() },
                     onTogglePlay = { musicHandler.togglePlayPause() },
@@ -508,6 +512,7 @@ fun FloatingIslandPlayer(
 private fun CompactIslandView(
     meta: CompactMiniPlayerMeta,
     progressFlow: Flow<Float>,
+    bufferedFlow: Flow<Float>? = null,
     accentColor: Color,
     onPreviousTrack: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -573,6 +578,7 @@ private fun CompactIslandView(
         // Thin 2dp leaf-only progress indicator (only node recomposing on 250ms ticks)
         MiniPlayerProgressBar(
             progressFlow = progressFlow,
+            bufferedFlow = bufferedFlow,
             accentColor = accentColor,
             modifier = Modifier.align(Alignment.TopStart)
         )
@@ -771,24 +777,36 @@ private fun CompactIslandView(
 @Composable
 private fun MiniPlayerProgressBar(
     progressFlow: Flow<Float>,
+    bufferedFlow: Flow<Float>? = null,
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
     val progress by progressFlow.collectAsState(initial = 0f)
+    val buffered by (bufferedFlow ?: kotlinx.coroutines.flow.flowOf(0f)).collectAsState(initial = 0f)
 
-    if (progress > 0f) {
+    if (progress > 0f || buffered > 0f) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
                 .height(2.dp)
                 .background(Color.White.copy(alpha = 0.06f))
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progress)
-                    .fillMaxHeight()
-                    .background(accentColor)
-            )
+            if (buffered > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(buffered.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(Color.White.copy(alpha = 0.34f))
+                )
+            }
+            if (progress > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(accentColor)
+                )
+            }
         }
     }
 }

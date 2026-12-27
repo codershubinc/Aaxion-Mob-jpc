@@ -17,6 +17,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 sealed class RangeWarmResult {
     data class Ready(val totalSize: Long) : RangeWarmResult()
@@ -45,6 +46,7 @@ internal class RangeByteCacheFetcher(
     val chunkSizeBytes: Int = DEFAULT_CHUNK_SIZE,
     private val maxCachedChunks: Int = DEFAULT_MAX_CACHED_CHUNKS,
     private val onNetworkWaitChanged: ((Boolean) -> Unit)? = null,
+    private val onBufferProgressChanged: (() -> Unit)? = null,
     private val endpointResolver: (() -> Pair<String, String>)? = null,
     private val retryDelaysMs: LongArray = DEFAULT_CHUNK_RETRY_DELAYS_MS
 ) : Closeable {
@@ -65,9 +67,19 @@ internal class RangeByteCacheFetcher(
     private val inFlight = ConcurrentHashMap<Long, CompletableFuture<ChunkFetchOutcome>>()
     private val activeCalls = Collections.synchronizedSet(mutableSetOf<Call>())
     private val activeNetworkWaiters = AtomicInteger(0)
+    private val activePrefetchWorkers = AtomicInteger(0)
+    private val prefetchAnchorChunk = AtomicLong(0L)
+    private val prefetchCursorChunk = AtomicLong(1L)
+    private val prefetchHorizonChunk = AtomicLong(-1L)
 
     @Volatile
     private var resolvedTotalSize: Long = if (knownFileSize > 0L) knownFileSize else -1L
+
+    @Volatile
+    private var trackDurationMs: Long = 0L
+
+    @Volatile
+    private var lastReadPositionBytes: Long = 0L
 
     @Volatile
     private var closed: Boolean = false
@@ -81,6 +93,43 @@ internal class RangeByteCacheFetcher(
         private set
 
     fun knownTotalSize(): Long = resolvedTotalSize
+
+    fun setDurationMs(durationMs: Long) {
+        if (durationMs <= 0L || closed) return
+        trackDurationMs = durationMs
+        scheduleLookaheadIfNeeded(prefetchAnchorChunk.get())
+    }
+
+    fun bufferedFraction(currentPosMs: Long, durationMs: Long): Float {
+        if (closed) return 0f
+        val total = resolvedTotalSize
+        if (total <= 0L) return 0f
+
+        val effectiveDur = if (durationMs > 0L) durationMs else trackDurationMs
+        val playbackByte = if (effectiveDur > 0L) {
+            ((currentPosMs.coerceAtLeast(0L).toDouble() / effectiveDur.toDouble()) * total.toDouble())
+                .toLong()
+                .coerceIn(0L, total)
+        } else {
+            lastReadPositionBytes.coerceIn(0L, total)
+        }
+
+        val startChunk = (playbackByte / chunkSizeBytes.toLong()).coerceAtLeast(0L)
+        var contiguousEndByte = startChunk * chunkSizeBytes.toLong()
+        synchronized(cacheLock) {
+            var idx = startChunk
+            while (true) {
+                val bytes = lruChunks[idx] ?: break
+                contiguousEndByte = (idx * chunkSizeBytes.toLong()) + bytes.size.toLong()
+                if (contiguousEndByte >= total) {
+                    contiguousEndByte = total
+                    break
+                }
+                idx++
+            }
+        }
+        return (contiguousEndByte.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    }
 
     /**
      * Pre-fetches chunk 0 (`bytes=0-(chunkSize-1)`) so container headers and total file size are
@@ -124,6 +173,7 @@ internal class RangeByteCacheFetcher(
 
         val chunkIdx = position / chunkSizeBytes.toLong()
         val inChunkOffset = (position % chunkSizeBytes.toLong()).toInt()
+        lastReadPositionBytes = position
 
         val cachedHit = getCachedChunk(chunkIdx)
         val chunkBytes = if (cachedHit != null) {
@@ -175,17 +225,82 @@ internal class RangeByteCacheFetcher(
         }
     }
 
+    private fun computeTargetLastChunkIdx(fromChunkIdx: Long): Long {
+        val total = resolvedTotalSize
+        if (total <= 0L) return fromChunkIdx + 1L
+        val lastPossibleChunk = ((total - 1L) / chunkSizeBytes.toLong()).coerceAtLeast(0L)
+        val maxSafeSpan = (maxCachedChunks - 4).coerceAtLeast(4).toLong()
+        val durMs = trackDurationMs
+
+        val desiredSpanChunks = when {
+            durMs in 1L..SHORT_TRACK_FULL_BUFFER_MS -> lastPossibleChunk - fromChunkIdx
+            durMs > SHORT_TRACK_FULL_BUFFER_MS -> {
+                val bytesPerMs = total.toDouble() / durMs.toDouble()
+                val minAheadBytes = (bytesPerMs * MIN_AHEAD_BUFFER_MS.toDouble()).toLong()
+                val ratioAheadBytes = (total.toDouble() * TARGET_TRACK_PREFETCH_RATIO).toLong()
+                val targetBytes = maxOf(minAheadBytes, ratioAheadBytes)
+                ((targetBytes + chunkSizeBytes - 1L) / chunkSizeBytes.toLong()).coerceAtLeast(8L)
+            }
+            total <= UNKNOWN_DURATION_FULL_BUFFER_MAX_BYTES -> lastPossibleChunk - fromChunkIdx
+            else -> DEFAULT_UNKNOWN_DURATION_LOOKAHEAD_CHUNKS
+        }
+
+        val boundedSpan = desiredSpanChunks.coerceIn(1L, maxSafeSpan)
+        return minOf(lastPossibleChunk, fromChunkIdx + boundedSpan)
+    }
+
     private fun scheduleLookaheadIfNeeded(currentChunkIdx: Long) {
         if (closed) return
-        val nextIdx = currentChunkIdx + 1L
-        val nextStart = nextIdx * chunkSizeBytes.toLong()
         val total = resolvedTotalSize
-        if (total > 0L && nextStart >= total) return
-        if (getCachedChunk(nextIdx) != null || inFlight.containsKey(nextIdx)) return
+        if (total == 0L) return
 
-        prefetchExecutor.execute {
-            if (!closed && getCachedChunk(nextIdx) == null) {
-                getOrFetchChunk(nextIdx, scheduleLookahead = false)
+        val targetLast = computeTargetLastChunkIdx(currentChunkIdx)
+        val prevAnchor = prefetchAnchorChunk.getAndSet(currentChunkIdx)
+        prefetchHorizonChunk.set(targetLast)
+
+        // Reset cursor if seeked outside previous window or backward
+        if (currentChunkIdx < prevAnchor || currentChunkIdx > prefetchCursorChunk.get()) {
+            prefetchCursorChunk.set(currentChunkIdx + 1L)
+        } else if (prefetchCursorChunk.get() <= currentChunkIdx) {
+            prefetchCursorChunk.set(currentChunkIdx + 1L)
+        }
+
+        val neededWorkers = minOf(PREFETCH_CONCURRENCY, (targetLast - currentChunkIdx).coerceAtLeast(0L).toInt())
+        while (activePrefetchWorkers.get() < neededWorkers && !closed) {
+            if (activePrefetchWorkers.incrementAndGet() > PREFETCH_CONCURRENCY) {
+                activePrefetchWorkers.decrementAndGet()
+                break
+            }
+            prefetchExecutor.execute {
+                try {
+                    runPrefetchWorkerLoop()
+                } finally {
+                    activePrefetchWorkers.decrementAndGet()
+                }
+            }
+        }
+    }
+
+    private fun runPrefetchWorkerLoop() {
+        while (!closed) {
+            val horizon = prefetchHorizonChunk.get()
+            val nextIdx = prefetchCursorChunk.getAndIncrement()
+            if (nextIdx > horizon) {
+                // Keep cursor clamped just beyond horizon so newly expanded horizon can resume cleanly
+                prefetchCursorChunk.compareAndSet(nextIdx + 1L, horizon + 1L)
+                return
+            }
+            val nextStart = nextIdx * chunkSizeBytes.toLong()
+            val total = resolvedTotalSize
+            if (total > 0L && nextStart >= total) return
+            if (getCachedChunk(nextIdx) != null) continue
+
+            val outcome = getOrFetchChunk(nextIdx, scheduleLookahead = false)
+            if (outcome is ChunkFetchOutcome.Data) {
+                onBufferProgressChanged?.invoke()
+            } else if (outcome is ChunkFetchOutcome.Error) {
+                // Pause aggressive prefetch on terminal HTTP/network failures
+                return
             }
         }
     }
@@ -407,13 +522,19 @@ internal class RangeByteCacheFetcher(
 
     companion object {
         private const val TAG = "RangeByteCacheFetcher"
-        const val DEFAULT_CHUNK_SIZE = 128 * 1024 // 128 KB per chunk
-        const val DEFAULT_MAX_CACHED_CHUNKS = 24  // ~3 MB bounded RAM LRU
+        const val DEFAULT_CHUNK_SIZE = 128 * 1024 // 128 KB fast startup chunk
+        const val DEFAULT_MAX_CACHED_CHUNKS = 512 // ~64 MB bounded RAM LRU
+        const val SHORT_TRACK_FULL_BUFFER_MS = 8 * 60_000L // < 8 min -> buffer 100%
+        const val MIN_AHEAD_BUFFER_MS = 6 * 60_000L        // >= 8 min -> keep >= 6 min ahead
+        const val TARGET_TRACK_PREFETCH_RATIO = 0.85       // or up to 85% of track within RAM cap
+        const val UNKNOWN_DURATION_FULL_BUFFER_MAX_BYTES = 32L * 1024L * 1024L
+        const val DEFAULT_UNKNOWN_DURATION_LOOKAHEAD_CHUNKS = 64L
+        const val PREFETCH_CONCURRENCY = 4
         val DEFAULT_CHUNK_RETRY_DELAYS_MS = longArrayOf(400L, 1200L)
 
         private val CONTENT_RANGE_REGEX = Regex("""bytes\s+(?:(\d+)-(\d+)|\*)/(\d+|\*)""", RegexOption.IGNORE_CASE)
 
-        private val prefetchExecutor = Executors.newFixedThreadPool(2) { runnable ->
+        private val prefetchExecutor = Executors.newFixedThreadPool(PREFETCH_CONCURRENCY) { runnable ->
             Thread(runnable, "aaxion-audio-prefetch").apply { isDaemon = true }
         }
 
@@ -437,6 +558,7 @@ internal class RangeHttpMediaDataSource(
     authToken: String,
     knownFileSize: Long = -1L,
     onBufferingChanged: ((Boolean) -> Unit)? = null,
+    onBufferProgressChanged: (() -> Unit)? = null,
     endpointResolver: (() -> Pair<String, String>)? = null
 ) : MediaDataSource() {
 
@@ -451,6 +573,7 @@ internal class RangeHttpMediaDataSource(
         onNetworkWaitChanged = onBufferingChanged?.let { cb ->
             { waiting -> dispatchBufferingWait(waiting, cb) }
         },
+        onBufferProgressChanged = onBufferProgressChanged,
         endpointResolver = endpointResolver
     )
 
@@ -461,6 +584,11 @@ internal class RangeHttpMediaDataSource(
         get() = fetcher.lastErrorMessage
 
     fun knownTotalSize(): Long = fetcher.knownTotalSize()
+
+    fun setDurationMs(durationMs: Long) = fetcher.setDurationMs(durationMs)
+
+    fun bufferedFraction(currentPosMs: Long, durationMs: Long): Float =
+        fetcher.bufferedFraction(currentPosMs, durationMs)
 
     fun warmInitialChunk(): RangeWarmResult = fetcher.warmInitialChunk()
 

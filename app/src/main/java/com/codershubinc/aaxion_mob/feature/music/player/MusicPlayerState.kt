@@ -16,6 +16,7 @@ data class MusicPlayerState(
     val playbackSpeed: Float = 1.0f,
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
+    val bufferedFraction: Float = 0f,
     val isExpanded: Boolean = false,
     val isVisible: Boolean = false,
     val isQueueVisible: Boolean = true,

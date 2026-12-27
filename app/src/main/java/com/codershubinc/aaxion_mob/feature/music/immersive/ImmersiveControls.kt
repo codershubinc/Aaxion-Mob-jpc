@@ -130,6 +130,9 @@ internal fun DragSafeWaveformScrubber(
     val playbackPositionMs by remember(manager) {
         manager.state.map { it.currentPositionMs }.distinctUntilChanged()
     }.collectAsState(initial = 0L)
+    val bufferedFraction by remember(manager) {
+        manager.state.map { it.bufferedFraction }.distinctUntilChanged()
+    }.collectAsState(initial = 0f)
     val playbackFraction = if (durationMs > 0L) {
         (playbackPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -214,14 +217,20 @@ internal fun DragSafeWaveformScrubber(
             val gap = ((size.width - barW * count) / (count - 1).coerceAtLeast(1)).coerceAtLeast(1f)
             val midY = size.height / 2f
             val thumbX = (activeFraction * size.width).coerceIn(0f, size.width)
+            val bufferX = (bufferedFraction * size.width).coerceIn(thumbX, size.width)
 
             profile.forEachIndexed { idx, amp ->
                 val x = idx * (barW + gap)
                 val barH = (size.height * amp).coerceAtLeast(4f)
                 val top = midY - barH / 2f
-                val isPlayed = (x + barW * 0.5f) <= thumbX
+                val barMidX = x + barW * 0.5f
+                val barColor = when {
+                    barMidX <= thumbX -> primaryAccent
+                    barMidX <= bufferX -> Color.White.copy(alpha = 0.42f)
+                    else -> Color.White.copy(alpha = 0.14f)
+                }
                 drawRoundRect(
-                    color = if (isPlayed) primaryAccent else Color.White.copy(alpha = 0.16f),
+                    color = barColor,
                     topLeft = Offset(x, top),
                     size = Size(barW, barH),
                     cornerRadius = CornerRadius(barW / 2f, barW / 2f)

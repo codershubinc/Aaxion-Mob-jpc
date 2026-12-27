@@ -55,6 +55,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
 
     private var activeBaseUrl: String = ""
     private var activeToken: String = ""
+    @Volatile
+    private var activeRangeSource: RangeHttpMediaDataSource? = null
     private var autoRetryJob: Job? = null
     private var activeSiblingFiles: List<FileItem>? = null
     private var activeQueueLabel: String = "Music Queue"
@@ -817,6 +819,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         autoRetryJob?.cancel()
         autoRetryJob = null
         stopProgressTracker()
+        activeRangeSource = null
         engine.stopAndReset()
         queueController.clear()
         _queueItems.value = emptyList()
@@ -970,6 +973,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                     playbackSpeed = it.playbackSpeed,
                     currentPositionMs = initialSeekMs,
                     durationMs = 0L,
+                    bufferedFraction = if (effectiveStreamUrl.startsWith("http://") || effectiveStreamUrl.startsWith("https://")) 0f else 1f,
                     isExpanded = it.isExpanded,
                     isVisible = true,
                     errorMessage = null,
@@ -1049,11 +1053,13 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         var rangeSource: RangeHttpMediaDataSource? = null
 
         val isHttpStream = currentUrl.startsWith("http://") || currentUrl.startsWith("https://")
+        activeRangeSource = null
         if (isHttpStream) {
             while (true) {
                 if (engine.generation.get() != sessionToken) return
 
-                val candidate = RangeHttpMediaDataSource(
+                lateinit var candidate: RangeHttpMediaDataSource
+                candidate = RangeHttpMediaDataSource(
                     streamUrl = currentUrl,
                     authToken = currentToken,
                     knownFileSize = file.size,
@@ -1062,6 +1068,15 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                             _state.update { cur ->
                                 if (cur.isBuffering == buffering) cur
                                 else cur.copy(isBuffering = buffering)
+                            }
+                        }
+                    },
+                    onBufferProgressChanged = {
+                        if (engine.generation.get() == sessionToken && activeRangeSource === candidate) {
+                            _state.update { cur ->
+                                val nextBuf = candidate.bufferedFraction(cur.currentPositionMs, cur.durationMs)
+                                if (kotlin.math.abs(cur.bufferedFraction - nextBuf) < 0.004f) cur
+                                else cur.copy(bufferedFraction = nextBuf)
                             }
                         }
                     },
@@ -1092,6 +1107,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                 when (warmResult) {
                     is RangeWarmResult.Ready -> {
                         rangeSource = candidate
+                        activeRangeSource = candidate
                         break
                     }
                     is RangeWarmResult.HttpError -> {
@@ -1197,11 +1213,15 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                         )
                     }
                     _state.update {
+                        rangeSource?.setDurationMs(durMs)
+                        val bufFrac = rangeSource?.bufferedFraction(effectivePos, durMs)
+                            ?: if (isHttpStream) it.bufferedFraction else 1f
                         it.copy(
                             isBuffering = false,
                             isPlaying = autoStarted,
                             currentPositionMs = effectivePos,
                             durationMs = durMs,
+                            bufferedFraction = bufFrac,
                             audioSpecLabel = specLabel.ifEmpty { it.audioSpecLabel }
                         )
                     }
@@ -1609,9 +1629,11 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                             )
                         }
                         _state.update {
+                            val bufFrac = activeRangeSource?.bufferedFraction(posDur.first, durMs) ?: it.bufferedFraction
                             it.copy(
                                 currentPositionMs = posDur.first,
                                 durationMs = durMs,
+                                bufferedFraction = bufFrac,
                                 isPlaying = true,
                                 isBuffering = false
                             )

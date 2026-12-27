@@ -200,4 +200,49 @@ class RangeByteCacheFetcherTest {
             assertArrayEquals(payload.copyOfRange(0, 1024), out)
         }
     }
+
+    @Test
+    fun prefetchesRemainingChunksConcurrentlyUpToFullShortTrackAndReportsBufferedFraction() {
+        val totalSize = 512 * 1024 // 8 chunks of 64 KB
+        val chunkSize = 64 * 1024
+        val payload = ByteArray(totalSize) { idx -> (idx % 211).toByte() }
+        val requestCount = AtomicInteger(0)
+
+        val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/api/v1/music/stream") { exchange ->
+                requestCount.incrementAndGet()
+                val range = exchange.requestHeaders.getFirst("Range").orEmpty()
+                val match = Regex("""bytes=(\d+)-(\d*)""").find(range)!!
+                val start = match.groupValues[1].toInt()
+                val end = minOf(match.groupValues[2].toInt(), totalSize - 1)
+                val slice = payload.copyOfRange(start, end + 1)
+                exchange.responseHeaders.add("Accept-Ranges", "bytes")
+                exchange.responseHeaders.add("Content-Range", "bytes $start-$end/$totalSize")
+                exchange.sendResponseHeaders(206, slice.size.toLong())
+                exchange.responseBody.use { it.write(slice) }
+            }
+            start()
+        }
+        server = httpServer
+        val url = "http://127.0.0.1:${httpServer.address.port}/api/v1/music/stream?id=77"
+
+        RangeByteCacheFetcher(
+            streamUrl = url,
+            authToken = "tok",
+            httpClient = OkHttpClient(),
+            chunkSizeBytes = chunkSize,
+            maxCachedChunks = 32
+        ).use { fetcher ->
+            val warm = fetcher.warmInitialChunk()
+            assertTrue(warm is RangeWarmResult.Ready)
+            fetcher.setDurationMs(240_000L) // 4 min (< 8 min -> buffers 100%)
+
+            repeat(40) {
+                if (fetcher.bufferedFraction(0L, 240_000L) >= 0.999f) return@repeat
+                Thread.sleep(25)
+            }
+            assertEquals(1.0f, fetcher.bufferedFraction(0L, 240_000L), 0.001f)
+            assertTrue("Expected >= 8 chunk fetches, got ${requestCount.get()}", requestCount.get() >= 8)
+        }
+    }
 }

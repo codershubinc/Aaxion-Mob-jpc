@@ -138,4 +138,27 @@ class OmdbSearchAndIdTest {
         assertTrue(res401 is ServerImdbResult.AuthError)
         assertEquals(ServerImdbStatus.AUTH_REQUIRED, OmdbClient.serverStatus.value)
     }
+
+    @Test
+    fun testValidPosterUrlInputAndManualCustomDto() {
+        assertTrue(OmdbClient.isValidPosterUrlInput(""))
+        assertTrue(OmdbClient.isValidPosterUrlInput("https://example.com/poster.jpg"))
+        assertTrue(OmdbClient.isValidPosterUrlInput("http://192.168.1.5:8080/poster.png"))
+        assertTrue(OmdbClient.isValidPosterUrlInput("N/A"))
+        assertFalse(OmdbClient.isValidPosterUrlInput("ftp://example.com/poster.jpg"))
+        assertFalse(OmdbClient.isValidPosterUrlInput("not-a-url"))
+
+        val manualDto = com.codershubinc.aaxion_mob.core.model.IMDbCustomCacheRequestDto(
+            filename = "Custom.mkv",
+            title = "Custom Title",
+            year = "2025",
+            type = "movie",
+            poster = "https://example.com/p.jpg",
+            imdbRating = "8.4",
+            manual = true
+        )
+        assertEquals("Custom.mkv", manualDto.filename)
+        assertEquals(true, manualDto.manual)
+        assertEquals("https://example.com/p.jpg", manualDto.poster)
+    }
 }

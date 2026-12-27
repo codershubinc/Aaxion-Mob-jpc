@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LinkOff
@@ -108,7 +109,22 @@ fun ImdbMetadataSubmenu(
     var selectedType by remember(isSeriesDefault) { mutableStateOf(if (isSeriesDefault) "series" else "all") }
     var isSubmitting by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
+    var showCustomInfoDialog by remember { mutableStateOf(false) }
     var requestError by remember { mutableStateOf<String?>(null) }
+
+    if (showCustomInfoDialog) {
+        CustomImdbInfoDialog(
+            file = file,
+            cachedOmdb = cachedOmdb,
+            parsedMedia = parsedMedia,
+            isSeriesDefault = isSeriesDefault,
+            onSaved = { updated ->
+                requestError = null
+                onOmdbUpdated(updated)
+            },
+            onDismiss = { showCustomInfoDialog = false }
+        )
+    }
 
     val detectedImdbId = remember(queryInput) {
         OmdbClient.extractImdbId(queryInput)
@@ -195,7 +211,11 @@ fun ImdbMetadataSubmenu(
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = if (cachedOmdb.isCustom) "CUSTOM • ${cachedOmdb.imdbId}" else cachedOmdb.imdbId,
+                            text = when {
+                                cachedOmdb.isCustom && cachedOmdb.imdbId.isNotBlank() -> "CUSTOM • ${cachedOmdb.imdbId}"
+                                cachedOmdb.isCustom -> "CUSTOM"
+                                else -> cachedOmdb.imdbId
+                            },
                             color = if (cachedOmdb.isCustom) AccentEmerald else accentColor,
                             fontSize = 9.5.sp,
                             fontFamily = JetBrainsMono,
@@ -314,6 +334,17 @@ fun ImdbMetadataSubmenu(
                     )
                 }
             }
+
+            AaxionButton(
+                text = if (cachedOmdb != null) "Edit Custom IMDb Info & Poster" else "Custom IMDb Info & Poster",
+                icon = Icons.Default.EditNote,
+                onClick = { showCustomInfoDialog = true },
+                variant = AaxionButtonVariant.TONAL,
+                size = AaxionButtonSize.SM,
+                enabled = !isRefreshing && !isSubmitting,
+                accentColor = accentColor,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             InsetGlassDivider(startIndent = 0.dp)
 

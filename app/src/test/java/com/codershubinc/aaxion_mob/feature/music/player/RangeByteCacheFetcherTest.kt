@@ -160,4 +160,44 @@ class RangeByteCacheFetcherTest {
             assertEquals(404, (r404 as RangeWarmResult.HttpError).code)
         }
     }
+
+    @Test
+    fun chunkFetcherRetriesTransientIoDropAndSwitchesEndpointViaResolver() {
+        val totalSize = 128 * 1024
+        val payload = ByteArray(totalSize) { idx -> (idx % 199).toByte() }
+
+        val healthyServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/api/v1/music/stream") { exchange ->
+                val slice = payload.copyOfRange(0, totalSize)
+                exchange.responseHeaders.add("Accept-Ranges", "bytes")
+                exchange.responseHeaders.add("Content-Range", "bytes 0-${totalSize - 1}/$totalSize")
+                exchange.sendResponseHeaders(206, slice.size.toLong())
+                exchange.responseBody.use { it.write(slice) }
+            }
+            start()
+        }
+        server = healthyServer
+
+        val healthyUrl = "http://127.0.0.1:${healthyServer.address.port}/api/v1/music/stream?id=10"
+        val deadUrl = "http://127.0.0.1:1/api/v1/music/stream?id=10"
+        val attempts = AtomicInteger(0)
+
+        RangeByteCacheFetcher(
+            streamUrl = deadUrl,
+            authToken = "tok",
+            httpClient = OkHttpClient(),
+            endpointResolver = {
+                if (attempts.getAndIncrement() == 0) deadUrl to "tok"
+                else healthyUrl to "tok2"
+            },
+            retryDelaysMs = longArrayOf(10L)
+        ).use { fetcher ->
+            val warm = fetcher.warmInitialChunk()
+            assertTrue(warm is RangeWarmResult.Ready)
+            assertEquals(2, attempts.get())
+            val out = ByteArray(1024)
+            assertEquals(1024, fetcher.readBytesAt(0L, out, 0, out.size))
+            assertArrayEquals(payload.copyOfRange(0, 1024), out)
+        }
+    }
 }

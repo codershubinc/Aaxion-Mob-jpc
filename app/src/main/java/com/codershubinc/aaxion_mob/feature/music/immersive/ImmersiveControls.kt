@@ -9,6 +9,9 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,6 +97,7 @@ import com.codershubinc.aaxion_mob.ui.designsystem.formatTimeMs
 import com.codershubinc.aaxion_mob.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
 import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
@@ -287,16 +291,26 @@ internal fun ImmersiveTransportCluster(
             )
         }
 
+        val playButtonCorner by animateDpAsState(
+            targetValue = if (isPlaying) fabSize / 2 else CornerRadiusMedium,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "immersive_play_corner_radius"
+        )
+        val playButtonShape = RoundedCornerShape(playButtonCorner)
+
         Box(
             modifier = Modifier
                 .size(fabSize)
                 .shadow(
                     elevation = 14.dp,
-                    shape = RoundedCornerShape(CornerRadiusPill),
+                    shape = playButtonShape,
                     ambientColor = primaryAccent.copy(alpha = 0.45f),
                     spotColor = primaryAccent.copy(alpha = 0.55f)
                 )
-                .clip(RoundedCornerShape(CornerRadiusPill))
+                .clip(playButtonShape)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(primaryAccent, primaryAccent.copy(alpha = 0.85f))
@@ -305,7 +319,7 @@ internal fun ImmersiveTransportCluster(
                 .border(
                     width = 1.dp,
                     brush = GlassBrushes.specularBorder(Color.White.copy(alpha = 0.35f)),
-                    shape = RoundedCornerShape(CornerRadiusPill)
+                    shape = playButtonShape
                 )
                 .clickable(onClick = onTogglePlayPause),
             contentAlignment = Alignment.Center

@@ -44,7 +44,9 @@ internal class RangeByteCacheFetcher(
     knownFileSize: Long = -1L,
     val chunkSizeBytes: Int = DEFAULT_CHUNK_SIZE,
     private val maxCachedChunks: Int = DEFAULT_MAX_CACHED_CHUNKS,
-    private val onNetworkWaitChanged: ((Boolean) -> Unit)? = null
+    private val onNetworkWaitChanged: ((Boolean) -> Unit)? = null,
+    private val endpointResolver: (() -> Pair<String, String>)? = null,
+    private val retryDelaysMs: LongArray = DEFAULT_CHUNK_RETRY_DELAYS_MS
 ) : Closeable {
 
     private sealed class ChunkFetchOutcome {
@@ -242,21 +244,24 @@ internal class RangeByteCacheFetcher(
 
         val out = ByteArrayOutputStream(targetChunkSize)
         var cursor = chunkStart
+        var ioRetries = 0
 
         while (!closed && out.size() < targetChunkSize) {
             val remainingNeeded = targetChunkSize - out.size()
             val reqEnd = cursor + remainingNeeded - 1L
+            val (activeUrl, activeToken) = endpointResolver?.invoke() ?: (streamUrl to authToken)
 
             val reqBuilder = Request.Builder()
-                .url(streamUrl)
+                .url(activeUrl)
                 .get()
                 .header("Range", "bytes=$cursor-$reqEnd")
-            if (authToken.isNotBlank()) {
-                reqBuilder.header("Authorization", "Bearer $authToken")
+            if (activeToken.isNotBlank()) {
+                reqBuilder.header("Authorization", "Bearer $activeToken")
             }
 
             val call = httpClient.newCall(reqBuilder.build())
             activeCalls.add(call)
+            var shouldRetryIo = false
             try {
                 call.execute().use { resp ->
                     when (resp.code) {
@@ -314,9 +319,24 @@ internal class RangeByteCacheFetcher(
                 if (closed || call.isCanceled()) {
                     return ChunkFetchOutcome.EndOfStream
                 }
-                val msg = e.message ?: "Network I/O error"
-                Log.w(TAG, "Chunk $chunkIdx I/O exception: $msg")
-                return ChunkFetchOutcome.Error(null, msg)
+                if (ioRetries < retryDelaysMs.size) {
+                    val delayMs = retryDelaysMs[ioRetries++]
+                    Log.w(TAG, "Chunk $chunkIdx I/O error (${e.message}), retrying in ${delayMs}ms ($ioRetries/${retryDelaysMs.size})")
+                    if (delayMs > 0L) {
+                        try {
+                            Thread.sleep(delayMs)
+                        } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            return ChunkFetchOutcome.EndOfStream
+                        }
+                    }
+                    if (closed) return ChunkFetchOutcome.EndOfStream
+                    shouldRetryIo = true
+                } else {
+                    val msg = e.message ?: "Network I/O error"
+                    Log.w(TAG, "Chunk $chunkIdx I/O exception: $msg")
+                    return ChunkFetchOutcome.Error(null, msg)
+                }
             } catch (e: Exception) {
                 if (closed) return ChunkFetchOutcome.EndOfStream
                 return ChunkFetchOutcome.Error(null, e.message ?: e.javaClass.simpleName)
@@ -324,6 +344,7 @@ internal class RangeByteCacheFetcher(
                 activeCalls.remove(call)
             }
 
+            if (shouldRetryIo) continue
             if (out.size() == 0) break
             // Re-clamp loop termination if authoritative totalSize shrank below initial target
             val updatedTotal = resolvedTotalSize
@@ -388,6 +409,7 @@ internal class RangeByteCacheFetcher(
         private const val TAG = "RangeByteCacheFetcher"
         const val DEFAULT_CHUNK_SIZE = 128 * 1024 // 128 KB per chunk
         const val DEFAULT_MAX_CACHED_CHUNKS = 24  // ~3 MB bounded RAM LRU
+        val DEFAULT_CHUNK_RETRY_DELAYS_MS = longArrayOf(400L, 1200L)
 
         private val CONTENT_RANGE_REGEX = Regex("""bytes\s+(?:(\d+)-(\d+)|\*)/(\d+|\*)""", RegexOption.IGNORE_CASE)
 
@@ -414,7 +436,8 @@ internal class RangeHttpMediaDataSource(
     streamUrl: String,
     authToken: String,
     knownFileSize: Long = -1L,
-    onBufferingChanged: ((Boolean) -> Unit)? = null
+    onBufferingChanged: ((Boolean) -> Unit)? = null,
+    endpointResolver: (() -> Pair<String, String>)? = null
 ) : MediaDataSource() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -427,7 +450,8 @@ internal class RangeHttpMediaDataSource(
         knownFileSize = knownFileSize,
         onNetworkWaitChanged = onBufferingChanged?.let { cb ->
             { waiting -> dispatchBufferingWait(waiting, cb) }
-        }
+        },
+        endpointResolver = endpointResolver
     )
 
     val lastErrorStatus: Int?

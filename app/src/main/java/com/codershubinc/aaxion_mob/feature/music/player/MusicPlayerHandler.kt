@@ -55,6 +55,7 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
 
     private var activeBaseUrl: String = ""
     private var activeToken: String = ""
+    private var autoRetryJob: Job? = null
     private var activeSiblingFiles: List<FileItem>? = null
     private var activeQueueLabel: String = "Music Queue"
     private var lastQueueProgressSyncAt: Long = 0L
@@ -630,6 +631,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
     }
 
     fun pause() {
+        autoRetryJob?.cancel()
+        autoRetryJob = null
         engine.pause()
         stopProgressTracker()
         MusicBackgroundPrefs.setWasPlayingBeforeKill(appContext, false)
@@ -811,6 +814,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         )
         playJob?.cancel()
         playJob = null
+        autoRetryJob?.cancel()
+        autoRetryJob = null
         stopProgressTracker()
         engine.stopAndReset()
         queueController.clear()
@@ -831,6 +836,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         )
         playJob?.cancel()
         playJob = null
+        autoRetryJob?.cancel()
+        autoRetryJob = null
         stopProgressTracker()
         engine.release()
         queueController.clear()
@@ -884,6 +891,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
     ) {
         // Cancel any previous load & synchronously reset global MediaPlayer so only 1 stream can prepare/play
         playJob?.cancel()
+        autoRetryJob?.cancel()
+        autoRetryJob = null
         stopProgressTracker()
         finalizeActiveStatsSession(
             markCompleted = false,
@@ -1016,7 +1025,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                 cleanTitle = cleanTitle,
                 cleanArtist = cleanArtist,
                 initialSeekMs = initialSeekMs,
-                allowAuthRetry = true
+                allowAuthRetry = true,
+                autoRetryAttempt = 0
             )
         }
     }
@@ -1030,7 +1040,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         cleanTitle: String,
         cleanArtist: String,
         initialSeekMs: Long,
-        allowAuthRetry: Boolean
+        allowAuthRetry: Boolean,
+        autoRetryAttempt: Int = 0
     ) {
         var currentUrl = playableUrl
         var currentToken = authToken
@@ -1053,6 +1064,21 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                                 else cur.copy(isBuffering = buffering)
                             }
                         }
+                    },
+                    endpointResolver = {
+                        val latestBase = ServerHandler.getServerUri(appContext, fallback = effectiveBase)
+                        val latestTok = TokenManager.getInstance(appContext).accessTokenState.value
+                            ?.takeIf { it.isNotBlank() }
+                            ?: currentToken
+                        val nextUrl = if (latestBase.isNotBlank()) {
+                            rewriteStreamUrlToken(
+                                url = ServerHandler.rewriteUrlToActive(currentUrl, latestBase),
+                                token = latestTok
+                            )
+                        } else {
+                            currentUrl
+                        }
+                        nextUrl to latestTok
                     }
                 )
                 val warmResult = withContext(Dispatchers.IO) {
@@ -1083,6 +1109,22 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                                 continue
                             }
                         }
+                        if (isRetryableAudioHttpStatus(warmResult.code) &&
+                            scheduleAudioAutoRetry(
+                                sessionToken = sessionToken,
+                                file = file,
+                                playableUrl = currentUrl,
+                                effectiveBase = effectiveBase,
+                                authToken = currentToken,
+                                cleanTitle = cleanTitle,
+                                cleanArtist = cleanArtist,
+                                initialSeekMs = initialSeekMs,
+                                autoRetryAttempt = autoRetryAttempt,
+                                reason = warmResult.detail
+                            )
+                        ) {
+                            return
+                        }
                         val errMsg = if (warmResult.code == 401) {
                             "Session expired (HTTP 401). Please sign in again."
                         } else {
@@ -1096,6 +1138,21 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                     }
                     is RangeWarmResult.Failure -> {
                         runCatching { candidate.close() }
+                        if (scheduleAudioAutoRetry(
+                                sessionToken = sessionToken,
+                                file = file,
+                                playableUrl = currentUrl,
+                                effectiveBase = effectiveBase,
+                                authToken = currentToken,
+                                cleanTitle = cleanTitle,
+                                cleanArtist = cleanArtist,
+                                initialSeekMs = initialSeekMs,
+                                autoRetryAttempt = autoRetryAttempt,
+                                reason = warmResult.detail
+                            )
+                        ) {
+                            return
+                        }
                         _state.update {
                             it.copy(
                                 isBuffering = false,
@@ -1170,6 +1227,26 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                     }
                 },
                 onCompletion = {
+                    val curSnap = _state.value
+                    val livePos = curSnap.currentPositionMs.coerceAtLeast(lastTrackedPositionMs)
+                    if (isPrematureAudioCompletion(livePos, curSnap.durationMs, isHttpStream) &&
+                        autoRetryAttempt < 2 &&
+                        scheduleAudioAutoRetry(
+                            sessionToken = sessionToken,
+                            file = file,
+                            playableUrl = currentUrl,
+                            effectiveBase = effectiveBase,
+                            authToken = currentToken,
+                            cleanTitle = cleanTitle,
+                            cleanArtist = cleanArtist,
+                            initialSeekMs = livePos,
+                            autoRetryAttempt = autoRetryAttempt,
+                            reason = "premature completion at ${livePos}ms/${curSnap.durationMs}ms"
+                        )
+                    ) {
+                        return@prepareAndPlay
+                    }
+
                     if (!_state.value.isLooping && hasNextTrack()) {
                         finalizeActiveStatsSession(
                             markCompleted = true,
@@ -1194,6 +1271,9 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                 },
                 onError = { what, extra ->
                     stopProgressTracker()
+                    val resumeFromMs = _state.value.currentPositionMs
+                        .coerceAtLeast(lastTrackedPositionMs)
+                        .coerceAtLeast(initialSeekMs)
                     scope.launch {
                         handleAudioPlaybackError(
                             sessionToken = sessionToken,
@@ -1203,10 +1283,11 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                             authToken = currentToken,
                             cleanTitle = cleanTitle,
                             cleanArtist = cleanArtist,
-                            initialSeekMs = initialSeekMs,
+                            initialSeekMs = resumeFromMs,
                             what = what,
                             extra = extra,
-                            allowAuthRetry = canRetryAuth
+                            allowAuthRetry = canRetryAuth,
+                            autoRetryAttempt = autoRetryAttempt
                         )
                     }
                 }
@@ -1231,6 +1312,92 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         }
     }
 
+    private fun scheduleAudioAutoRetry(
+        sessionToken: Long,
+        file: FileItem,
+        playableUrl: String,
+        effectiveBase: String,
+        authToken: String,
+        cleanTitle: String,
+        cleanArtist: String,
+        initialSeekMs: Long,
+        autoRetryAttempt: Int,
+        reason: String
+    ): Boolean {
+        val delayMs = nextAudioRetryDelayMs(autoRetryAttempt) ?: return false
+        if (engine.generation.get() != sessionToken || engine.pauseBeforePrepared) return false
+
+        val resumePos = _state.value.currentPositionMs
+            .coerceAtLeast(lastTrackedPositionMs)
+            .coerceAtLeast(initialSeekMs)
+            .coerceAtLeast(0L)
+
+        Log.w(
+            TAG,
+            "Scheduling background audio auto-retry #${autoRetryAttempt + 1}/${AUDIO_AUTO_RETRY_DELAYS_MS.size} " +
+                "in ${delayMs}ms at pos=${resumePos}ms gen=$sessionToken reason=$reason"
+        )
+
+        _state.update {
+            it.copy(
+                isBuffering = true,
+                isPlaying = false,
+                errorMessage = null,
+                currentPositionMs = resumePos
+            )
+        }
+        publishMediaSession()
+        MusicPlaybackService.startOrUpdate(
+            context = appContext,
+            title = cleanTitle,
+            subtitle = "Reconnecting stream...",
+            isPlaying = false
+        )
+
+        autoRetryJob?.cancel()
+        autoRetryJob = scope.launch {
+            delay(delayMs)
+            if (engine.generation.get() != sessionToken || engine.pauseBeforePrepared) return@launch
+
+            val nextBase = ServerHandler.getServerUri(appContext, fallback = effectiveBase)
+            val nextToken = if (nextBase.isNotBlank()) {
+                withContext(Dispatchers.IO) {
+                    TokenManager.getInstance(appContext).getValidAccessToken(nextBase)?.takeIf { it.isNotBlank() }
+                } ?: TokenManager.getInstance(appContext).accessTokenState.value?.takeIf { it.isNotBlank() }
+                    ?: authToken
+            } else {
+                authToken
+            }
+            if (nextToken.isNotBlank()) {
+                activeToken = nextToken
+            }
+            val nextUrl = if (nextBase.isNotBlank()) {
+                rewriteStreamUrlToken(
+                    url = ServerHandler.rewriteUrlToActive(playableUrl, nextBase),
+                    token = nextToken
+                )
+            } else {
+                playableUrl
+            }
+            if (engine.generation.get() != sessionToken || engine.pauseBeforePrepared) return@launch
+
+            _state.update { it.copy(streamUrl = nextUrl, isBuffering = true, errorMessage = null) }
+            prepareEngineWithAuthRetry(
+                sessionToken = sessionToken,
+                file = file,
+                playableUrl = nextUrl,
+                effectiveBase = nextBase.ifBlank { effectiveBase },
+                authToken = nextToken,
+                cleanTitle = cleanTitle,
+                cleanArtist = cleanArtist,
+                initialSeekMs = resumePos,
+                allowAuthRetry = true,
+                autoRetryAttempt = autoRetryAttempt + 1
+            )
+        }
+        return true
+    }
+
     private suspend fun handleAudioPlaybackError(
         sessionToken: Long,
         file: FileItem,
@@ -1242,7 +1409,8 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         initialSeekMs: Long,
         what: Int,
         extra: Int,
-        allowAuthRetry: Boolean
+        allowAuthRetry: Boolean,
+        autoRetryAttempt: Int = 0
     ) {
         val whatName = GlobalAudioEngine.decodeMediaErrorWhat(what)
         val extraName = GlobalAudioEngine.decodeMediaErrorExtra(extra)
@@ -1289,13 +1457,32 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
                     cleanTitle = cleanTitle,
                     cleanArtist = cleanArtist,
                     initialSeekMs = initialSeekMs,
-                    allowAuthRetry = false
+                    allowAuthRetry = false,
+                    autoRetryAttempt = autoRetryAttempt
                 )
                 return
             }
         }
 
         if (engine.generation.get() != sessionToken) return
+        if ((playableUrl.startsWith("http://") || playableUrl.startsWith("https://")) &&
+            isRetryableAudioHttpStatus(probe.httpStatus) &&
+            scheduleAudioAutoRetry(
+                sessionToken = sessionToken,
+                file = file,
+                playableUrl = playableUrl,
+                effectiveBase = effectiveBase,
+                authToken = authToken,
+                cleanTitle = cleanTitle,
+                cleanArtist = cleanArtist,
+                initialSeekMs = initialSeekMs,
+                autoRetryAttempt = autoRetryAttempt,
+                reason = probe.exceptionSummary ?: "http=${probe.httpStatus ?: whatName}"
+            )
+        ) {
+            return
+        }
+
         val readableError = when {
             probe.httpStatus == 401 -> "Session expired (HTTP 401). Please sign in again."
             probe.httpStatus != null && probe.httpStatus >= 400 ->
@@ -1556,4 +1743,23 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
     private fun extractToken(url: String): String {
         return if (url.contains("tkn=")) url.substringAfter("tkn=").substringBefore("&") else ""
     }
+}
+
+internal val AUDIO_AUTO_RETRY_DELAYS_MS = longArrayOf(1_500L, 3_000L, 5_000L, 8_000L)
+
+internal fun nextAudioRetryDelayMs(attempt: Int): Long? =
+    if (attempt in AUDIO_AUTO_RETRY_DELAYS_MS.indices) AUDIO_AUTO_RETRY_DELAYS_MS[attempt] else null
+
+internal fun isRetryableAudioHttpStatus(httpStatus: Int?): Boolean =
+    httpStatus == null || httpStatus == 408 || httpStatus == 429 || httpStatus >= 500
+
+internal fun isPrematureAudioCompletion(
+    currentPositionMs: Long,
+    durationMs: Long,
+    isHttpStream: Boolean
+): Boolean {
+    if (!isHttpStream || durationMs <= 30_000L) return false
+    return currentPositionMs > 1_000L &&
+        currentPositionMs < (durationMs * 0.85).toLong() &&
+        (durationMs - currentPositionMs) > 30_000L
 }

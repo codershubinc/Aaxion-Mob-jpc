@@ -475,6 +475,7 @@ internal fun AdminUserFormDialog(
     var status by remember(editingUser) { mutableStateOf(editingUser?.status ?: "active") }
     var maxDevices by remember(editingUser) { mutableStateOf((editingUser?.maxDevices ?: 10).toString()) }
     var rootPath by remember(editingUser) { mutableStateOf(editingUser?.rootPath.orEmpty()) }
+    var allowedPathsText by remember(editingUser) { mutableStateOf(editingUser?.allowedPaths?.joinToString("\n").orEmpty()) }
     var selectedScopes by remember(editingUser) {
         mutableStateOf(
             if (editingUser != null) editingUser.scopes.toSet()
@@ -515,17 +516,46 @@ internal fun AdminUserFormDialog(
                 isPassword = true
             )
             AccountTextField(rootPath, { rootPath = it }, "Root Path (blank = default)", accentColor, isMono = true)
+            if (role != "admin") {
+                AccountTextField(
+                    value = allowedPathsText,
+                    onValueChange = { allowedPathsText = it },
+                    label = if (role == "guest") "Allowed Directories (required for guests)" else "Allowed Directories (one absolute path per line)",
+                    accentColor = accentColor,
+                    isMono = true,
+                    singleLine = false
+                )
+                if (role == "guest") {
+                    Text(
+                        text = "Guests can only access directories listed above (no default system roots).",
+                        color = TextTertiary,
+                        fontSize = 10.5.sp,
+                        fontFamily = ModernSans
+                    )
+                }
+            }
             AccountTextField(maxDevices, { maxDevices = it.filter(Char::isDigit) }, "Max Devices (0 = unlimited)", accentColor, isMono = true)
 
             Text("ROLE", color = TextTertiary, fontSize = 10.5.sp, fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(AccountSpacing.CompactGap)) {
-                listOf("user" to "USER", "admin" to "ADMIN").forEach { (value, label) ->
+                listOf("user" to "USER", "guest" to "GUEST", "admin" to "ADMIN").forEach { (value, label) ->
                     val selected = role == value
+                    val pillColor = when (value) {
+                        "admin" -> AccentAmber
+                        "guest" -> TextSecondary
+                        else -> accentColor
+                    }
                     SelectablePill(
                         label = label,
                         selected = selected,
-                        color = if (value == "admin") AccentAmber else accentColor,
-                        onClick = { role = value }
+                        color = pillColor,
+                        onClick = {
+                            role = value
+                            if (isCreate && value == "guest") {
+                                selectedScopes = setOf("READ_MEDIA", "READ_FILES")
+                                if (maxDevices == "10") maxDevices = "3"
+                            }
+                        }
                     )
                 }
             }
@@ -603,8 +633,17 @@ internal fun AdminUserFormDialog(
                 AaxionButton(
                     text = if (isCreate) "Create" else "Save",
                     onClick = {
-                        val md = maxDevices.toIntOrNull() ?: if (role == "admin") 0 else 10
+                        val md = maxDevices.toIntOrNull() ?: when (role) {
+                            "admin" -> 0
+                            "guest" -> 3
+                            else -> 10
+                        }
                         val scopeList = if (role == "admin") listOf("*") else selectedScopes.toList()
+                        val allowedPathsList = if (role == "admin") {
+                            emptyList()
+                        } else {
+                            allowedPathsText.lines().map { it.trim() }.filter { it.isNotBlank() }
+                        }
                         if (isCreate) {
                             onCreate(
                                 AdminCreateUserRequest(
@@ -617,6 +656,7 @@ internal fun AdminUserFormDialog(
                                     status = status,
                                     scopes = scopeList,
                                     rootPath = rootPath.trim(),
+                                    allowedPaths = allowedPathsList,
                                     maxDevices = md
                                 )
                             )
@@ -632,6 +672,7 @@ internal fun AdminUserFormDialog(
                                     isActive = status == "active",
                                     scopes = scopeList,
                                     rootPath = rootPath.trim(),
+                                    allowedPaths = allowedPathsList,
                                     maxDevices = md,
                                     newPassword = password.takeIf { it.isNotBlank() }
                                 )

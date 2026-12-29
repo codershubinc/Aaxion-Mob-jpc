@@ -806,29 +806,39 @@ fun DriveFilesView(
             onConfirm = { name ->
                 showCreateFolderDialog = false
                 scope.launch {
-                    val success = viewModel.createDirectory(serverUri, token, name, tokenManager, context)
-                    if (success) {
+                    val errorMessage = viewModel.createDirectory(serverUri, token, name, tokenManager, context)
+                    if (errorMessage == null) {
                         com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast.show(context, "Directory created")
                     } else {
-                        com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast.show(context, "Failed to create directory")
+                        com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast.show(context, errorMessage)
                     }
                 }
             }
         )
     }
 
+    val authState = com.codershubinc.aaxion_mob.core.data.LocalAuthState.current
     if (showVolumeSwitcher) {
         var storageInfo by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.codershubinc.aaxion_mob.core.model.StorageInfoResponse?>(null) }
+        var accessibleDirs by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.codershubinc.aaxion_mob.core.model.AccessibleDirsResponse?>(null) }
 
         val resolvedVolumeServerUri = ServerHandler.resolveForRequest(serverUri)
-        androidx.compose.runtime.LaunchedEffect(resolvedVolumeServerUri, token) {
+        androidx.compose.runtime.LaunchedEffect(resolvedVolumeServerUri, token, authState.isAdmin) {
             try {
                 val service = Fetcher.getInstance().getService(resolvedVolumeServerUri)
-                val resp = tokenManager.withAuthRetry(resolvedVolumeServerUri, token) { auth ->
-                    service.getStorageInfo("Bearer $auth")
+                val dirsResp = tokenManager.withAuthRetry(resolvedVolumeServerUri, token) { auth ->
+                    service.getAccessibleDirs("Bearer $auth")
                 }
-                if (resp.isSuccessful) {
-                    storageInfo = resp.body()
+                if (dirsResp.isSuccessful) {
+                    accessibleDirs = dirsResp.body()
+                }
+                if (authState.isAdmin) {
+                    val resp = tokenManager.withAuthRetry(resolvedVolumeServerUri, token) { auth ->
+                        service.getStorageInfo("Bearer $auth")
+                    }
+                    if (resp.isSuccessful) {
+                        storageInfo = resp.body()
+                    }
                 }
             } catch (_: Exception) {}
         }
@@ -857,6 +867,46 @@ fun DriveFilesView(
                 )
 
                 InsetGroupedGlassCard {
+                    val restrictedInfo = accessibleDirs
+                    if (restrictedInfo != null && restrictedInfo.restricted) {
+                        restrictedInfo.directories.forEachIndexed { idx, dir ->
+                            if (idx > 0) InsetGlassDivider(startIndent = 54.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showVolumeSwitcher = false
+                                        viewModel.navigateTo(serverUri, token, dir.path, tokenManager = tokenManager)
+                                    }
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(CornerRadiusPill))
+                                        .background(accentColor.copy(alpha = 0.15f))
+                                        .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusPill)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Folder, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(dir.name.ifBlank { dir.path }, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = "${dir.path} • ${if (dir.canWrite) "Read & Write" else "Read only"}",
+                                        color = TextTertiary,
+                                        fontSize = 11.sp,
+                                        fontFamily = JetBrainsMono
+                                    )
+                                }
+                                if (driveUiState.currentPath.startsWith(dir.path)) {
+                                    Icon(Icons.Default.Check, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    } else {
                     // Host Volume
                     Row(
                         modifier = Modifier
@@ -931,6 +981,7 @@ fun DriveFilesView(
                                 Icon(Icons.Default.Check, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(18.dp))
                             }
                         }
+                    }
                     }
                 }
 

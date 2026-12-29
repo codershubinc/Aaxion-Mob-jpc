@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -28,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.codershubinc.aaxion_mob.core.model.AccessibleDirDto
+import com.codershubinc.aaxion_mob.core.model.AccessibleDirsResponse
 import com.codershubinc.aaxion_mob.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
@@ -57,8 +60,13 @@ fun StorageHeroCard(
     onOpenStorageHub: () -> Unit,
     onSelectMountPoint: (String) -> Unit,
     modifier: Modifier = Modifier,
-    isTablet: Boolean = false
+    isTablet: Boolean = false,
+    accessibleDirs: AccessibleDirsResponse? = null
 ) {
+    val showAccessibleDirs = accessibleDirs != null && (
+        accessibleDirs.restricted ||
+            (storageInfo == null && accessibleDirs.directories.isNotEmpty())
+        )
     val allDrives = remember(storageInfo, accentColor) {
         if (storageInfo == null) {
             emptyList()
@@ -107,38 +115,79 @@ fun StorageHeroCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "STORAGE VOLUMES",
+                text = if (showAccessibleDirs) "ACCESSIBLE DIRECTORIES" else "STORAGE VOLUMES",
                 color = TextSecondary,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.8.sp
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(CornerRadiusPill))
-                    .clickable(onClick = onOpenStorageHub)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = "Storage Hub",
-                    color = accentColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.width(2.dp))
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = "Open Storage Hub",
-                    tint = accentColor,
-                    modifier = Modifier.size(14.dp)
-                )
+            if (!showAccessibleDirs) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(CornerRadiusPill))
+                        .clickable(onClick = onOpenStorageHub)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "Storage Hub",
+                        color = accentColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Open Storage Hub",
+                        tint = accentColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
 
         InsetGroupedGlassCard(accentHighlight = accentColor) {
             when {
+                showAccessibleDirs -> {
+                    val dirs = accessibleDirs!!.directories
+                    if (!accessibleDirs.canReadFiles || dirs.isEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = TextTertiary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = if (!accessibleDirs.canReadFiles) {
+                                    "You don't have permission to browse directories."
+                                } else {
+                                    "No accessible directories assigned."
+                                },
+                                color = TextTertiary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    } else {
+                        dirs.forEachIndexed { index, dir ->
+                            if (index > 0) {
+                                InsetGlassDivider(startIndent = 54.dp)
+                            }
+                            AccessibleDirTileRow(
+                                dir = dir,
+                                accentColor = accentColor,
+                                onClick = { onSelectMountPoint(dir.path) }
+                            )
+                        }
+                    }
+                }
                 allDrives.isNotEmpty() -> {
                     allDrives.forEachIndexed { index, drive ->
                         if (index > 0) {
@@ -194,6 +243,76 @@ fun StorageHeroCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AccessibleDirTileRow(
+    dir: AccessibleDirDto,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    val tint = if (!dir.exists) AaxionDanger else if (dir.canWrite) AccentEmerald else accentColor
+    val accessLabel = when {
+        !dir.exists -> "MISSING"
+        dir.canWrite -> "R/W"
+        else -> "READ"
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = dir.exists, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(CornerRadiusBadgeMedium))
+                .background(tint.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Folder,
+                contentDescription = dir.name,
+                tint = tint,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = dir.name.ifBlank { dir.path },
+                color = TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = dir.path,
+                color = TextTertiary,
+                fontSize = 10.5.sp,
+                fontFamily = JetBrainsMono,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(CornerRadiusPill))
+                .background(tint.copy(alpha = 0.14f))
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+        ) {
+            Text(
+                text = accessLabel,
+                color = tint,
+                fontSize = 10.sp,
+                fontFamily = JetBrainsMono,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

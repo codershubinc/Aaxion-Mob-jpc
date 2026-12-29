@@ -49,6 +49,7 @@ object ApiEndpoints {
     // Files & Directories
     // ==========================================
     object FILES {
+        const val ACCESSIBLE_DIRS = "/api/v1/files/accessible-dirs"
         const val VIEW = "/api/v1/files/view"
         const val CREATE_DIR = "/api/v1/files/directory/create"
         const val UNZIP = "/api/v1/files/unzip"

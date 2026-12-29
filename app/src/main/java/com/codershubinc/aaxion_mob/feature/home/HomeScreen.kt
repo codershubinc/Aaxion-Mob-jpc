@@ -8,7 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import com.codershubinc.aaxion_mob.core.data.LocalAuthState
 import com.codershubinc.aaxion_mob.core.data.TokenManager
+import com.codershubinc.aaxion_mob.core.model.AccessibleDirsResponse
 import com.codershubinc.aaxion_mob.core.model.StorageInfoResponse
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
@@ -35,23 +37,37 @@ fun HomeScreen(
     val context = LocalContext.current
     val accentColor = LocalAccentColor.current
     val tokenManager = remember { TokenManager.getInstance(context) }
+    val authState = LocalAuthState.current
     val effectiveServerUri = ServerHandler.resolveForRequest(serverUri)
 
     var storageInfo by remember { mutableStateOf<StorageInfoResponse?>(null) }
+    var accessibleDirs by remember { mutableStateOf<AccessibleDirsResponse?>(null) }
     var isLoadingStorage by remember { mutableStateOf(false) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
-    // Fetch storage capacity and volume telemetry
-    LaunchedEffect(effectiveServerUri, token, refreshTrigger) {
+    // Fetch accessible directories and (for admins) storage capacity telemetry
+    LaunchedEffect(effectiveServerUri, token, refreshTrigger, authState.isAdmin) {
         if (effectiveServerUri.isNotBlank() && token.isNotBlank()) {
             isLoadingStorage = true
             try {
                 val service = Fetcher.getInstance().getService(effectiveServerUri)
-                val response = tokenManager.withAuthRetry(effectiveServerUri, token) { auth ->
-                    service.getStorageInfo("Bearer $auth")
+                val dirsResp = runCatching {
+                    tokenManager.withAuthRetry(effectiveServerUri, token) { auth ->
+                        service.getAccessibleDirs("Bearer $auth")
+                    }
+                }.getOrNull()
+                if (dirsResp?.isSuccessful == true) {
+                    accessibleDirs = dirsResp.body()
                 }
-                if (response.isSuccessful) {
-                    storageInfo = response.body()
+                if (authState.isAdmin && dirsResp?.body()?.restricted != true) {
+                    val response = tokenManager.withAuthRetry(effectiveServerUri, token) { auth ->
+                        service.getStorageInfo("Bearer $auth")
+                    }
+                    if (response.isSuccessful) {
+                        storageInfo = response.body()
+                    }
+                } else {
+                    storageInfo = null
                 }
             } catch (_: Exception) {
             } finally {
@@ -94,6 +110,7 @@ fun HomeScreen(
         )
         StorageHeroCard(
             storageInfo = storageInfo,
+            accessibleDirs = accessibleDirs,
             isLoading = isLoadingStorage,
             accentColor = accentColor,
             isTablet = isTablet,

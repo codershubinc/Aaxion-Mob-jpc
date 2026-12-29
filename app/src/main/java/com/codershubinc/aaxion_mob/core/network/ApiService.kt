@@ -1,5 +1,6 @@
 package com.codershubinc.aaxion_mob.core.network
 
+import com.codershubinc.aaxion_mob.core.model.AccessibleDirsResponse
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.LoginResponse
 import com.codershubinc.aaxion_mob.core.model.RootPathResponse
@@ -205,6 +206,11 @@ interface ApiService {
         @Body body: com.codershubinc.aaxion_mob.core.model.AdminReviewRequestBody,
         @Header("Authorization") token: String
     ): Response<okhttp3.ResponseBody>
+
+    @GET(ApiEndpoints.FILES.ACCESSIBLE_DIRS)
+    suspend fun getAccessibleDirs(
+        @Header("Authorization") token: String
+    ): Response<AccessibleDirsResponse>
 
     @GET(ApiEndpoints.FILES.VIEW)
     suspend fun listFiles(

@@ -2,6 +2,7 @@ package com.codershubinc.aaxion_mob.feature.account
 
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +34,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
@@ -71,6 +74,7 @@ import coil.compose.AsyncImage
 import com.codershubinc.aaxion_mob.core.data.LocalAuthState
 import com.codershubinc.aaxion_mob.core.data.LocalTokenManager
 import com.codershubinc.aaxion_mob.core.data.TokenManager
+import com.codershubinc.aaxion_mob.core.model.AccessibleDirsResponse
 import com.codershubinc.aaxion_mob.core.model.AdminReviewRequestBody
 import com.codershubinc.aaxion_mob.core.model.AdminUserSummaryDto
 import com.codershubinc.aaxion_mob.core.model.NotificationDto
@@ -117,18 +121,11 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
-private fun extractServerErrorMessage(res: retrofit2.Response<*>, fallback: String): String {
-    val raw = runCatching { res.errorBody()?.string().orEmpty() }.getOrDefault("").trim()
-    if (raw.isNotBlank()) {
-        val parsed = runCatching {
-            com.google.gson.JsonParser.parseString(raw).asJsonObject
-                ?.get("error")?.asString?.trim()
-        }.getOrNull()
-        if (!parsed.isNullOrBlank()) return parsed
-        return raw.take(180)
-    }
-    return "$fallback (HTTP ${res.code()})"
-}
+private fun extractServerErrorMessage(res: retrofit2.Response<*>, fallback: String): String =
+    com.codershubinc.aaxion_mob.core.network.ApiErrorFormatter.formatRetrofitError(
+        response = res,
+        fallbackMessage = fallback
+    )
 
 private data class AccountPageState(
     val isLoading: Boolean = true,
@@ -142,7 +139,8 @@ private data class AccountPageState(
     val notifications: List<NotificationDto> = emptyList(),
     val unreadCount: Int = 0,
     val adminUsers: List<AdminUserSummaryDto> = emptyList(),
-    val adminRequests: List<PermissionRequestDto> = emptyList()
+    val adminRequests: List<PermissionRequestDto> = emptyList(),
+    val accessibleDirs: AccessibleDirsResponse? = null
 )
 
 private data class MediaTarget(
@@ -182,6 +180,7 @@ fun AccountScreen(
     var showCreateUserDialog by remember { mutableStateOf(false) }
     var editingAdminUser by remember { mutableStateOf<AdminUserSummaryDto?>(null) }
     var reviewingReq by remember { mutableStateOf<Pair<PermissionRequestDto, Boolean>?>(null) }
+    var sessionsExpanded by remember { mutableStateOf(false) }
 
     fun loadAll(showSpinner: Boolean = false) {
         if (resolvedUri.isBlank()) {
@@ -200,6 +199,11 @@ fun AccountScreen(
                         val catDef = async { tokenManager.withAuthRetry(resolvedUri, effectiveToken) { api.getPermissionsCatalog("Bearer $it") } }
                         val reqDef = async { tokenManager.withAuthRetry(resolvedUri, effectiveToken) { api.getMyPermissionRequests("Bearer $it") } }
                         val notifDef = async { tokenManager.withAuthRetry(resolvedUri, effectiveToken) { api.getNotifications("Bearer $it") } }
+                        val dirsDef = async {
+                            runCatching {
+                                tokenManager.withAuthRetry(resolvedUri, effectiveToken) { api.getAccessibleDirs("Bearer $it") }.body()
+                            }.getOrNull()
+                        }
 
                         val meRes = meDef.await()
                         val meBody = meRes.body()
@@ -227,7 +231,7 @@ fun AccountScreen(
                         val notifBody = notifDef.await().body()
                         AccountPageState(
                             isLoading = false,
-                            error = if (!meRes.isSuccessful) "HTTP ${meRes.code()}: Unable to load account." else null,
+                            error = if (!meRes.isSuccessful) extractServerErrorMessage(meRes, "Unable to load account.") else null,
                             profile = user,
                             effectiveScopes = effScopes,
                             devices = devDef.await().body()?.devices.orEmpty(),
@@ -237,7 +241,8 @@ fun AccountScreen(
                             notifications = notifBody?.notifications.orEmpty(),
                             unreadCount = notifBody?.unreadCount ?: meBody?.unreadNotificationCount ?: 0,
                             adminUsers = adminUsers,
-                            adminRequests = adminReqs
+                            adminRequests = adminReqs,
+                            accessibleDirs = dirsDef.await()
                         )
                     }
                 }
@@ -547,378 +552,7 @@ fun AccountScreen(
                         }
                     }
 
-                    // 2. Permissions & Scopes
-                    SettingsSectionHeader("PERMISSIONS & SCOPES")
-                    InsetGroupedGlassCard {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(AccountSpacing.ItemGap)
-                        ) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                effScopes.forEach { s ->
-                                    SettingsStatusPill(
-                                        text = if (s == "*") "ALL (*)" else s,
-                                        color = AccentEmerald
-                                    )
-                                }
-                            }
-
-                            if (!isAdmin) {
-                                val requestable = ui.catalog.filter { !it.adminOnly && it.scope !in effScopes }
-                                if (requestable.isNotEmpty()) {
-                                    InsetGlassDivider(startIndent = 0.dp)
-                                    Text(
-                                        text = "Request Additional Scopes",
-                                        color = TextPrimary,
-                                        fontSize = 12.5.sp,
-                                        fontFamily = ModernSans,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    requestable.forEach { sc ->
-                                        val checked = sc.scope in selectedReqScopes
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(CornerRadiusSmall))
-                                                .clickable {
-                                                    selectedReqScopes = if (checked) selectedReqScopes - sc.scope else selectedReqScopes + sc.scope
-                                                },
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Checkbox(
-                                                checked = checked,
-                                                onCheckedChange = { on ->
-                                                    selectedReqScopes = if (on) selectedReqScopes + sc.scope else selectedReqScopes - sc.scope
-                                                },
-                                                colors = CheckboxDefaults.colors(checkedColor = accentColor, uncheckedColor = TextTertiary)
-                                            )
-                                            Column {
-                                                Text(sc.scope, color = TextPrimary, fontSize = 12.sp, fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold)
-                                                Text(sc.description, color = TextTertiary, fontSize = 11.sp, fontFamily = ModernSans)
-                                            }
-                                        }
-                                    }
-                                    AccountTextField(
-                                        value = reqReason,
-                                        onValueChange = { reqReason = it },
-                                        label = "Reason (optional)",
-                                        accentColor = accentColor
-                                    )
-                                    AaxionButton(
-                                        text = "Request Admin Approval",
-                                        icon = Icons.Default.Shield,
-                                        onClick = {
-                                            if (selectedReqScopes.isEmpty()) {
-                                                AaxionToast.warning("Select at least one scope")
-                                                return@AaxionButton
-                                            }
-                                            scope.launch {
-                                                isMutating = true
-                                                try {
-                                                    val res = withContext(Dispatchers.IO) {
-                                                        tokenManager.withAuthRetry(resolvedUri, effectiveToken) { t ->
-                                                            Fetcher.getInstance().getService(resolvedUri)
-                                                                .requestPermission(PermissionRequestBody(selectedReqScopes.toList(), reqReason.trim()), "Bearer $t")
-                                                        }
-                                                    }
-                                                    if (res.isSuccessful) {
-                                                        selectedReqScopes = emptySet()
-                                                        reqReason = ""
-                                                        AaxionToast.success("Permission request submitted")
-                                                        loadAll(showSpinner = false)
-                                                    } else AaxionToast.error("Request failed (HTTP ${res.code()})")
-                                                } finally {
-                                                    isMutating = false
-                                                }
-                                            }
-                                        },
-                                        variant = AaxionButtonVariant.TONAL,
-                                        size = AaxionButtonSize.SM,
-                                        enabled = !isMutating,
-                                        accentColor = accentColor
-                                    )
-                                }
-
-                                if (ui.myRequests.isNotEmpty()) {
-                                    InsetGlassDivider(startIndent = 0.dp)
-                                    ui.myRequests.forEach { r ->
-                                        val color = when (r.status) {
-                                            "approved" -> AccentEmerald
-                                            "rejected" -> AaxionDanger
-                                            else -> AccentAmber
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(r.requestedScopes.joinToString(", "), color = TextPrimary, fontSize = 11.5.sp, fontFamily = JetBrainsMono)
-                                                Text(
-                                                    "${formatAccountTime(r.createdAtMs)}${if (r.reviewNote.isNotBlank()) " · ${r.reviewNote}" else ""}",
-                                                    color = TextTertiary,
-                                                    fontSize = 10.5.sp,
-                                                    fontFamily = ModernSans
-                                                )
-                                            }
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                SettingsStatusPill(r.status.uppercase(), color)
-                                                if (r.status == "pending") {
-                                                    AaxionIconButton(
-                                                        icon = Icons.Default.Close,
-                                                        contentDescription = "Cancel request",
-                                                        onClick = {
-                                                            scope.launch {
-                                                                val res = withContext(Dispatchers.IO) {
-                                                                    tokenManager.withAuthRetry(resolvedUri, effectiveToken) { t ->
-                                                                        Fetcher.getInstance().getService(resolvedUri).cancelPermissionRequest(r.id, "Bearer $t")
-                                                                    }
-                                                                }
-                                                                if (res.isSuccessful) loadAll(false)
-                                                            }
-                                                        },
-                                                        variant = AaxionButtonVariant.GHOST,
-                                                        size = 28.dp,
-                                                        iconSize = 15.dp,
-                                                        accentColor = accentColor,
-                                                        tintOverride = TextSecondary
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 3. Registered Devices
-                    SettingsSectionHeader("REGISTERED DEVICES (${ui.devices.size})")
-                    InsetGroupedGlassCard {
-                        if (ui.devices.isEmpty()) {
-                            Text(
-                                "No devices registered yet.",
-                                color = TextTertiary,
-                                fontSize = 12.sp,
-                                fontFamily = ModernSans,
-                                modifier = Modifier.padding(14.dp)
-                            )
-                        } else {
-                            ui.devices.forEachIndexed { idx, d ->
-                                if (idx > 0) InsetGlassDivider(startIndent = AccountSpacing.DividerIndent)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            horizontal = AccountSpacing.RowHorizontal,
-                                            vertical = AccountSpacing.RowVertical
-                                        ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        SettingsIconBadge(
-                                            icon = Icons.Default.Devices,
-                                            tint = if (d.isRevoked) AaxionDanger else accentColor
-                                        )
-                                        Spacer(modifier = Modifier.width(AccountSpacing.ItemGap))
-                                        Column {
-                                            Text(
-                                                text = d.deviceName.ifBlank { d.deviceId },
-                                                color = TextPrimary,
-                                                fontSize = 13.sp,
-                                                fontFamily = ModernSans,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${d.platform.ifBlank { "client" }} · ${d.lastIp.ifBlank { "—" }} · ${formatAccountTime(d.lastSeenMs)}",
-                                                color = TextTertiary,
-                                                fontSize = 10.5.sp,
-                                                fontFamily = JetBrainsMono,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        SettingsStatusPill(
-                                            text = if (d.isRevoked) "REVOKED" else "${d.activeSessions} SESS",
-                                            color = if (d.isRevoked) AaxionDanger else AccentEmerald
-                                        )
-                                        if (!d.isRevoked) {
-                                            AaxionIconButton(
-                                                icon = Icons.Default.Edit,
-                                                contentDescription = "Rename device",
-                                                onClick = { renameDeviceTarget = d },
-                                                variant = AaxionButtonVariant.GHOST,
-                                                size = 30.dp,
-                                                iconSize = 15.dp,
-                                                accentColor = accentColor,
-                                                tintOverride = TextSecondary
-                                            )
-                                            AaxionIconButton(
-                                                icon = Icons.Default.Delete,
-                                                contentDescription = "Revoke device",
-                                                onClick = {
-                                                    scope.launch {
-                                                        val res = withContext(Dispatchers.IO) {
-                                                            tokenManager.withAuthRetry(resolvedUri, effectiveToken) { t ->
-                                                                Fetcher.getInstance().getService(resolvedUri).revokeDevice(d.deviceId, "Bearer $t")
-                                                            }
-                                                        }
-                                                        if (res.isSuccessful) {
-                                                            AaxionToast.success("Device revoked")
-                                                            loadAll(false)
-                                                        } else AaxionToast.error("Revoke failed (HTTP ${res.code()})")
-                                                    }
-                                                },
-                                                variant = AaxionButtonVariant.GHOST,
-                                                size = 30.dp,
-                                                iconSize = 15.dp,
-                                                accentColor = AaxionDanger,
-                                                tintOverride = AaxionDanger
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 4. Active Sessions
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SettingsSectionHeader("ACTIVE SESSIONS (${ui.sessions.size})")
-                        if (ui.sessions.any { it.isActive && !it.isCurrent }) {
-                            AaxionButton(
-                                text = "Sign Out Others",
-                                onClick = {
-                                    scope.launch {
-                                        val res = withContext(Dispatchers.IO) {
-                                            tokenManager.withAuthRetry(resolvedUri, effectiveToken) { t ->
-                                                Fetcher.getInstance().getService(resolvedUri).revokeOtherSessions("Bearer $t")
-                                            }
-                                        }
-                                        if (res.isSuccessful) {
-                                            AaxionToast.success("Signed out other devices")
-                                            loadAll(false)
-                                        }
-                                    }
-                                },
-                                variant = AaxionButtonVariant.SECONDARY,
-                                size = AaxionButtonSize.SM,
-                                accentColor = accentColor
-                            )
-                        }
-                    }
-                    InsetGroupedGlassCard {
-                        if (ui.sessions.isEmpty()) {
-                            Text(
-                                "No sessions found.",
-                                color = TextTertiary,
-                                fontSize = 12.sp,
-                                fontFamily = ModernSans,
-                                modifier = Modifier.padding(14.dp)
-                            )
-                        } else {
-                            ui.sessions.forEachIndexed { idx, s ->
-                                if (idx > 0) InsetGlassDivider(startIndent = AccountSpacing.DividerIndent)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            horizontal = AccountSpacing.RowHorizontal,
-                                            vertical = AccountSpacing.RowVertical
-                                        ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        SettingsIconBadge(
-                                            icon = Icons.Default.Security,
-                                            tint = if (s.isActive) AccentEmerald else AaxionDanger
-                                        )
-                                        Spacer(modifier = Modifier.width(AccountSpacing.ItemGap))
-                                        Column {
-                                            Text(
-                                                text = "${s.deviceName.ifBlank { s.clientType.ifBlank { "Session" } }}${if (s.isCurrent) " (Current)" else ""}",
-                                                color = TextPrimary,
-                                                fontSize = 13.sp,
-                                                fontFamily = ModernSans,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${s.ipAddress.ifBlank { "—" }} · ${s.platform.ifBlank { "client" }} · ${formatAccountTime(s.lastSeenMs)}",
-                                                color = TextTertiary,
-                                                fontSize = 10.5.sp,
-                                                fontFamily = JetBrainsMono,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        SettingsStatusPill(
-                                            text = if (s.isActive) "ACTIVE" else s.revokedReason.ifBlank { "REVOKED" }.uppercase(),
-                                            color = if (s.isActive) AccentEmerald else AaxionDanger
-                                        )
-                                        if (s.isActive && !s.isCurrent) {
-                                            AaxionIconButton(
-                                                icon = Icons.Default.Close,
-                                                contentDescription = "Revoke session",
-                                                onClick = {
-                                                    scope.launch {
-                                                        val res = withContext(Dispatchers.IO) {
-                                                            tokenManager.withAuthRetry(resolvedUri, effectiveToken) { t ->
-                                                                Fetcher.getInstance().getService(resolvedUri).revokeSession(s.id, "Bearer $t")
-                                                            }
-                                                        }
-                                                        if (res.isSuccessful) {
-                                                            AaxionToast.success("Session revoked")
-                                                            loadAll(false)
-                                                        }
-                                                    }
-                                                },
-                                                variant = AaxionButtonVariant.GHOST,
-                                                size = 30.dp,
-                                                iconSize = 15.dp,
-                                                accentColor = AaxionDanger,
-                                                tintOverride = AaxionDanger
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 5. Notifications
+                    // 2. Notifications
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1016,20 +650,12 @@ fun AccountScreen(
                         }
                     }
 
-                    // 6. Admin: Pending Approvals & Users Directory
+                    // 3. Admin: Pending Approvals & Users Directory
                     if (isAdmin) {
                         val pendingReqs = ui.adminRequests.filter { it.status == "pending" }
-                        SettingsSectionHeader("ADMIN · APPROVALS (${pendingReqs.size})")
-                        InsetGroupedGlassCard {
-                            if (pendingReqs.isEmpty()) {
-                                Text(
-                                    "No pending requests.",
-                                    color = TextTertiary,
-                                    fontSize = 12.sp,
-                                    fontFamily = ModernSans,
-                                    modifier = Modifier.padding(14.dp)
-                                )
-                            } else {
+                        if (pendingReqs.isNotEmpty()) {
+                            SettingsSectionHeader("ADMIN · APPROVALS (${pendingReqs.size})")
+                            InsetGroupedGlassCard {
                                 pendingReqs.forEachIndexed { idx, r ->
                                     if (idx > 0) InsetGlassDivider(startIndent = 14.dp)
                                     Column(
@@ -1077,7 +703,7 @@ fun AccountScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            SettingsSectionHeader("ADMIN · USERS (${ui.adminUsers.size})")
+                            SettingsSectionHeader("USERS (${ui.adminUsers.size})")
                             AaxionButton(
                                 text = "New User",
                                 icon = Icons.Default.Add,
@@ -1136,8 +762,17 @@ fun AccountScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            val dirNote = when {
+                                                u.role == "admin" -> "all dirs"
+                                                u.rootPath.isNotBlank() || u.allowedPaths.isNotEmpty() -> {
+                                                    val cnt = u.allowedPaths.size + if (u.rootPath.isNotBlank()) 1 else 0
+                                                    "$cnt dir(s)"
+                                                }
+                                                u.role == "guest" -> "no dirs"
+                                                else -> "default dirs"
+                                            }
                                             Text(
-                                                text = "@${u.username} · ${u.deviceCount} dev · ${u.activeSessions} sess · ${u.playCount} plays",
+                                                text = "@${u.username} · ${u.deviceCount} dev · ${u.activeSessions} sess · $dirNote · ${u.playCount} plays",
                                                 color = TextTertiary,
                                                 fontSize = 10.5.sp,
                                                 fontFamily = JetBrainsMono,
@@ -1155,6 +790,7 @@ fun AccountScreen(
                                             color = when {
                                                 !u.isActive -> AaxionDanger
                                                 u.role == "admin" -> AccentAmber
+                                                u.role == "guest" -> TextSecondary
                                                 else -> accentColor
                                             }
                                         )
@@ -1181,6 +817,469 @@ fun AccountScreen(
                                                 accentColor = AaxionDanger,
                                                 tintOverride = AaxionDanger
                                             )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 4. Accessible Directories
+                    ui.accessibleDirs?.let { dirInfo ->
+                        SettingsSectionHeader(
+                            when {
+                                !dirInfo.canReadFiles -> "ACCESSIBLE DIRECTORIES (NO READ_FILES)"
+                                dirInfo.restricted -> "ACCESSIBLE DIRECTORIES (RESTRICTED)"
+                                else -> "ACCESSIBLE DIRECTORIES (DEFAULT ROOTS)"
+                            }
+                        )
+                        InsetGroupedGlassCard {
+                            when {
+                                !dirInfo.canReadFiles -> {
+                                    Text(
+                                        "You don't have permission to browse directories.",
+                                        color = TextTertiary,
+                                        fontSize = 12.sp,
+                                        fontFamily = ModernSans,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                                dirInfo.directories.isEmpty() -> {
+                                    Text(
+                                        "No accessible directories configured.",
+                                        color = TextTertiary,
+                                        fontSize = 12.sp,
+                                        fontFamily = ModernSans,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                                else -> {
+                                    dirInfo.directories.forEachIndexed { idx, d ->
+                                        if (idx > 0) InsetGlassDivider(startIndent = 14.dp)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = d.name.ifBlank { d.path },
+                                                    color = TextPrimary,
+                                                    fontSize = 13.sp,
+                                                    fontFamily = ModernSans,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = d.path,
+                                                    color = TextTertiary,
+                                                    fontSize = 10.5.sp,
+                                                    fontFamily = JetBrainsMono,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                if (!d.exists) SettingsStatusPill("MISSING", AaxionDanger)
+                                                if (d.canRead) SettingsStatusPill("READ", accentColor)
+                                                if (d.canWrite) SettingsStatusPill("WRITE", AccentEmerald)
+                                                if (d.canReadHidden) SettingsStatusPill("HIDDEN", AccentAmber)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 5. Permissions & Scopes
+                    SettingsSectionHeader("PERMISSIONS & SCOPES")
+                    InsetGroupedGlassCard {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(AccountSpacing.ItemGap)
+                        ) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                effScopes.forEach { s ->
+                                    SettingsStatusPill(
+                                        text = if (s == "*") "ALL (*)" else s,
+                                        color = AccentEmerald
+                                    )
+                                }
+                            }
+
+                            if (!isAdmin) {
+                                val requestable = ui.catalog.filter { !it.adminOnly && it.scope !in effScopes }
+                                if (requestable.isNotEmpty()) {
+                                    InsetGlassDivider(startIndent = 0.dp)
+                                    Text(
+                                        text = "Request Additional Scopes",
+                                        color = TextPrimary,
+                                        fontSize = 12.5.sp,
+                                        fontFamily = ModernSans,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    requestable.forEach { sc ->
+                                        val checked = sc.scope in selectedReqScopes
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(CornerRadiusSmall))
+                                                .clickable {
+                                                    selectedReqScopes = if (checked) selectedReqScopes - sc.scope else selectedReqScopes + sc.scope
+                                                },
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Checkbox(
+                                                checked = checked,
+                                                onCheckedChange = { on ->
+                                                    selectedReqScopes = if (on) selectedReqScopes + sc.scope else selectedReqScopes - sc.scope
+                                                },
+                                                colors = CheckboxDefaults.colors(checkedColor = accentColor, uncheckedColor = TextTertiary)
+                                            )
+                                            Column {
+                                                Text(sc.scope, color = TextPrimary, fontSize = 12.sp, fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold)
+                                                Text(sc.description, color = TextTertiary, fontSize = 11.sp, fontFamily = ModernSans)
+                                            }
+                                        }
+                                    }
+                                    AccountTextField(
+                                        value = reqReason,
+                                        onValueChange = { reqReason = it },
+                                        label = "Reason (optional)",
+                                        accentColor = accentColor
+                                    )
+                                    AaxionButton(
+                                        text = "Request Admin Approval",
+                                        icon = Icons.Default.Shield,
+                                        onClick = {
+                                            if (selectedReqScopes.isEmpty()) {
+                                                AaxionToast.warning("Select at least one scope")
+                                                return@AaxionButton
+                                            }
+                                            scope.launch {
+                                                isMutating = true
+                                                try {
+                                                    val res = withContext(Dispatchers.IO) {
+                                                        tokenManager.withAuthRetry(resolvedUri, effectiveToken) { t ->
+                                                            Fetcher.getInstance().getService(resolvedUri)
+                                                                .requestPermission(PermissionRequestBody(selectedReqScopes.toList(), reqReason.trim()), "Bearer $t")
+                                                        }
+                                                    }
+                                                    if (res.isSuccessful) {
+                                                        selectedReqScopes = emptySet()
+                                                        reqReason = ""
+                                                        AaxionToast.success("Permission request submitted")
+                                                        loadAll(showSpinner = false)
+                                                    } else AaxionToast.error(extractServerErrorMessage(res, "Request failed"))
+                                                } finally {
+                                                    isMutating = false
+                                                }
+                                            }
+                                        },
+                                        variant = AaxionButtonVariant.TONAL,
+                                        size = AaxionButtonSize.SM,
+                                        enabled = !isMutating,
+                                        accentColor = accentColor
+                                    )
+                                }
+
+                                if (ui.myRequests.isNotEmpty()) {
+                                    InsetGlassDivider(startIndent = 0.dp)
+                                    ui.myRequests.forEach { r ->
+                                        val color = when (r.status) {
+                                            "approved" -> AccentEmerald
+                                            "rejected" -> AaxionDanger
+                                            else -> AccentAmber
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(r.requestedScopes.joinToString(", "), color = TextPrimary, fontSize = 11.5.sp, fontFamily = JetBrainsMono)
+                                                Text(
+                                                    "${formatAccountTime(r.createdAtMs)}${if (r.reviewNote.isNotBlank()) " · ${r.reviewNote}" else ""}",
+                                                    color = TextTertiary,
+                                                    fontSize = 10.5.sp,
+                                                    fontFamily = ModernSans
+                                                )
+                                            }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                SettingsStatusPill(r.status.uppercase(), color)
+                                                if (r.status == "pending") {
+                                                    AaxionIconButton(
+                                                        icon = Icons.Default.Close,
+                                                        contentDescription = "Cancel request",
+                                                        onClick = {
+                                                            scope.launch {
+                                                                val res = withContext(Dispatchers.IO) {
+                                                                    tokenManager.withAuthRetry(resolvedUri, effectiveToken) { t ->
+                                                                        Fetcher.getInstance().getService(resolvedUri).cancelPermissionRequest(r.id, "Bearer $t")
+                                                                    }
+                                                                }
+                                                                if (res.isSuccessful) loadAll(false)
+                                                            }
+                                                        },
+                                                        variant = AaxionButtonVariant.GHOST,
+                                                        size = 28.dp,
+                                                        iconSize = 15.dp,
+                                                        accentColor = accentColor,
+                                                        tintOverride = TextSecondary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 6. Registered Devices
+                    SettingsSectionHeader("REGISTERED DEVICES (${ui.devices.size})")
+                    InsetGroupedGlassCard {
+                        if (ui.devices.isEmpty()) {
+                            Text(
+                                "No devices registered yet.",
+                                color = TextTertiary,
+                                fontSize = 12.sp,
+                                fontFamily = ModernSans,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        } else {
+                            ui.devices.forEachIndexed { idx, d ->
+                                if (idx > 0) InsetGlassDivider(startIndent = AccountSpacing.DividerIndent)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = AccountSpacing.RowHorizontal,
+                                            vertical = AccountSpacing.RowVertical
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SettingsIconBadge(
+                                            icon = Icons.Default.Devices,
+                                            tint = if (d.isRevoked) AaxionDanger else accentColor
+                                        )
+                                        Spacer(modifier = Modifier.width(AccountSpacing.ItemGap))
+                                        Column {
+                                            Text(
+                                                text = d.deviceName.ifBlank { d.deviceId },
+                                                color = TextPrimary,
+                                                fontSize = 13.sp,
+                                                fontFamily = ModernSans,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${d.platform.ifBlank { "client" }} · ${d.lastIp.ifBlank { "—" }} · ${formatAccountTime(d.lastSeenMs)}",
+                                                color = TextTertiary,
+                                                fontSize = 10.5.sp,
+                                                fontFamily = JetBrainsMono,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        SettingsStatusPill(
+                                            text = if (d.isRevoked) "REVOKED" else "${d.activeSessions} SESS",
+                                            color = if (d.isRevoked) AaxionDanger else AccentEmerald
+                                        )
+                                        if (!d.isRevoked) {
+                                            AaxionIconButton(
+                                                icon = Icons.Default.Edit,
+                                                contentDescription = "Rename device",
+                                                onClick = { renameDeviceTarget = d },
+                                                variant = AaxionButtonVariant.GHOST,
+                                                size = 30.dp,
+                                                iconSize = 15.dp,
+                                                accentColor = accentColor,
+                                                tintOverride = TextSecondary
+                                            )
+                                            AaxionIconButton(
+                                                icon = Icons.Default.Delete,
+                                                contentDescription = "Revoke device",
+                                                onClick = {
+                                                    scope.launch {
+                                                        val res = withContext(Dispatchers.IO) {
+                                                            tokenManager.withAuthRetry(resolvedUri, effectiveToken) { t ->
+                                                                Fetcher.getInstance().getService(resolvedUri).revokeDevice(d.deviceId, "Bearer $t")
+                                                            }
+                                                        }
+                                                        if (res.isSuccessful) {
+                                                            AaxionToast.success("Device revoked")
+                                                            loadAll(false)
+                                                        } else AaxionToast.error(extractServerErrorMessage(res, "Revoke failed"))
+                                                    }
+                                                },
+                                                variant = AaxionButtonVariant.GHOST,
+                                                size = 30.dp,
+                                                iconSize = 15.dp,
+                                                accentColor = AaxionDanger,
+                                                tintOverride = AaxionDanger
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 7. Active Sessions (collapsible, moved to last)
+                    val activeSessCount = ui.sessions.count { it.isActive }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(CornerRadiusSmall))
+                            .clickable { sessionsExpanded = !sessionsExpanded }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SettingsSectionHeader("ACTIVE SESSIONS ($activeSessCount/${ui.sessions.size})")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (sessionsExpanded && ui.sessions.any { it.isActive && !it.isCurrent }) {
+                                AaxionButton(
+                                    text = "Sign Out Others",
+                                    onClick = {
+                                        scope.launch {
+                                            val res = withContext(Dispatchers.IO) {
+                                                tokenManager.withAuthRetry(resolvedUri, effectiveToken) { t ->
+                                                    Fetcher.getInstance().getService(resolvedUri).revokeOtherSessions("Bearer $t")
+                                                }
+                                            }
+                                            if (res.isSuccessful) {
+                                                AaxionToast.success("Signed out other devices")
+                                                loadAll(false)
+                                            } else AaxionToast.error(extractServerErrorMessage(res, "Failed to sign out others"))
+                                        }
+                                    },
+                                    variant = AaxionButtonVariant.SECONDARY,
+                                    size = AaxionButtonSize.SM,
+                                    accentColor = accentColor
+                                )
+                            }
+                            Icon(
+                                imageVector = if (sessionsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (sessionsExpanded) "Collapse sessions" else "Expand sessions",
+                                tint = TextSecondary
+                            )
+                        }
+                    }
+                    AnimatedVisibility(visible = sessionsExpanded) {
+                        InsetGroupedGlassCard {
+                            if (ui.sessions.isEmpty()) {
+                                Text(
+                                    "No sessions found.",
+                                    color = TextTertiary,
+                                    fontSize = 12.sp,
+                                    fontFamily = ModernSans,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            } else {
+                                ui.sessions.forEachIndexed { idx, s ->
+                                    if (idx > 0) InsetGlassDivider(startIndent = AccountSpacing.DividerIndent)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(
+                                                horizontal = AccountSpacing.RowHorizontal,
+                                                vertical = AccountSpacing.RowVertical
+                                            ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            SettingsIconBadge(
+                                                icon = Icons.Default.Security,
+                                                tint = if (s.isActive) AccentEmerald else AaxionDanger
+                                            )
+                                            Spacer(modifier = Modifier.width(AccountSpacing.ItemGap))
+                                            Column {
+                                                Text(
+                                                    text = "${s.deviceName.ifBlank { s.clientType.ifBlank { "Session" } }}${if (s.isCurrent) " (Current)" else ""}",
+                                                    color = TextPrimary,
+                                                    fontSize = 13.sp,
+                                                    fontFamily = ModernSans,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "${s.ipAddress.ifBlank { "—" }} · ${s.platform.ifBlank { "client" }} · ${formatAccountTime(s.lastSeenMs)}",
+                                                    color = TextTertiary,
+                                                    fontSize = 10.5.sp,
+                                                    fontFamily = JetBrainsMono,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            SettingsStatusPill(
+                                                text = if (s.isActive) "ACTIVE" else s.revokedReason.ifBlank { "REVOKED" }.uppercase(),
+                                                color = if (s.isActive) AccentEmerald else AaxionDanger
+                                            )
+                                            if (s.isActive && !s.isCurrent) {
+                                                AaxionIconButton(
+                                                    icon = Icons.Default.Close,
+                                                    contentDescription = "Revoke session",
+                                                    onClick = {
+                                                        scope.launch {
+                                                            val res = withContext(Dispatchers.IO) {
+                                                                tokenManager.withAuthRetry(resolvedUri, effectiveToken) { t ->
+                                                                    Fetcher.getInstance().getService(resolvedUri).revokeSession(s.id, "Bearer $t")
+                                                                }
+                                                            }
+                                                            if (res.isSuccessful) {
+                                                                AaxionToast.success("Session revoked")
+                                                                loadAll(false)
+                                                            }
+                                                        }
+                                                    },
+                                                    variant = AaxionButtonVariant.GHOST,
+                                                    size = 30.dp,
+                                                    iconSize = 15.dp,
+                                                    accentColor = AaxionDanger,
+                                                    tintOverride = AaxionDanger
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1307,7 +1406,7 @@ fun AccountScreen(
                             AaxionToast.success("Device renamed")
                             renameDeviceTarget = null
                             loadAll(false)
-                        } else AaxionToast.error("Rename failed (HTTP ${res.code()})")
+                        } else AaxionToast.error(extractServerErrorMessage(res, "Rename failed"))
                     } finally {
                         isMutating = false
                     }
@@ -1348,7 +1447,7 @@ fun AccountScreen(
                             AaxionToast.success("Created @${req.username}")
                             showCreateUserDialog = false
                             loadAll(false)
-                        } else AaxionToast.error("Create failed (HTTP ${res.code()})")
+                        } else AaxionToast.error(extractServerErrorMessage(res, "Create failed"))
                     } finally {
                         isMutating = false
                     }
@@ -1401,7 +1500,7 @@ fun AccountScreen(
                             AaxionToast.success(if (approve) "Request approved" else "Request rejected")
                             reviewingReq = null
                             loadAll(false)
-                        } else AaxionToast.error("Action failed (HTTP ${res.code()})")
+                        } else AaxionToast.error(extractServerErrorMessage(res, "Action failed"))
                     } finally {
                         isMutating = false
                     }

@@ -13,7 +13,32 @@ data class PingResponse(
 
 data class RootPathResponse(
     @SerializedName("root_path")
-    val rootPath: String
+    val rootPath: String,
+    @SerializedName("allowed_paths")
+    val allowedPaths: List<String> = emptyList(),
+    @SerializedName("restricted")
+    val restricted: Boolean = false
+)
+
+data class AccessibleDirDto(
+    @SerializedName("path") val path: String = "",
+    @SerializedName("name") val name: String = "",
+    @SerializedName("source") val source: String = "",
+    @SerializedName("exists") val exists: Boolean = false,
+    @SerializedName("isDir") val isDir: Boolean = false,
+    @SerializedName("canRead") val canRead: Boolean = false,
+    @SerializedName("canWrite") val canWrite: Boolean = false,
+    @SerializedName("canReadHidden") val canReadHidden: Boolean = false
+)
+
+data class AccessibleDirsResponse(
+    @SerializedName("rootPath") val rootPath: String = "",
+    @SerializedName("allowedPaths") val allowedPaths: List<String> = emptyList(),
+    @SerializedName("restricted") val restricted: Boolean = false,
+    @SerializedName("canReadFiles") val canReadFiles: Boolean = false,
+    @SerializedName("canWriteFiles") val canWriteFiles: Boolean = false,
+    @SerializedName("canReadHidden") val canReadHidden: Boolean = false,
+    @SerializedName("directories") val directories: List<AccessibleDirDto> = emptyList()
 )
 
 data class StorageInfoResponse(

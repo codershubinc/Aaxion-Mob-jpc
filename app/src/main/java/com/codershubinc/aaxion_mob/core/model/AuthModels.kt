@@ -184,6 +184,7 @@ data class AdminUserSummaryDto(
     @SerializedName("avatarUrl") val avatarUrl: String = "",
     @SerializedName("artworkUrl") val artworkUrl: String = "",
     @SerializedName("rootPath") val rootPath: String = "",
+    @SerializedName("allowedPaths") val allowedPaths: List<String> = emptyList(),
     @SerializedName("maxDevices") val maxDevices: Int = 10,
     @SerializedName("storageQuotaBytes") val storageQuotaBytes: Long = 0L,
     @SerializedName("lastLoginAtMs") val lastLoginAtMs: Long = 0L,
@@ -209,6 +210,7 @@ data class AdminCreateUserRequest(
     @SerializedName("status") val status: String = "active",
     @SerializedName("scopes") val scopes: List<String> = emptyList(),
     @SerializedName("rootPath") val rootPath: String = "",
+    @SerializedName("allowedPaths") val allowedPaths: List<String> = emptyList(),
     @SerializedName("maxDevices") val maxDevices: Int = 10
 )
 
@@ -221,6 +223,7 @@ data class AdminUpdateUserRequest(
     @SerializedName("isActive") val isActive: Boolean? = null,
     @SerializedName("scopes") val scopes: List<String>? = null,
     @SerializedName("rootPath") val rootPath: String? = null,
+    @SerializedName("allowedPaths") val allowedPaths: List<String>? = null,
     @SerializedName("maxDevices") val maxDevices: Int? = null,
     @SerializedName("newPassword") val newPassword: String? = null
 )

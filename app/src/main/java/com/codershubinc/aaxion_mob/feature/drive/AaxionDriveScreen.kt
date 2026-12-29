@@ -75,6 +75,7 @@ import com.codershubinc.aaxion_mob.core.update.AppUpdateManager
 import com.codershubinc.aaxion_mob.core.update.UpdateCheckResult
 import com.codershubinc.aaxion_mob.feature.drive.components.MobileUploadStatus
 import com.codershubinc.aaxion_mob.feature.drive.components.Sidebar
+import com.codershubinc.aaxion_mob.feature.account.AccountScreen
 import com.codershubinc.aaxion_mob.feature.settings.AboutScreen
 import com.codershubinc.aaxion_mob.feature.settings.SettingsScreen
 import com.codershubinc.aaxion_mob.feature.settings.UpdateAvailableDialog
@@ -124,7 +125,7 @@ fun AaxionDriveScreen(
 
     val effectiveToken = if (!activeAccessToken.isNullOrBlank()) activeAccessToken else token
 
-    // Tabs: 0 = Home, 1 = Drive, 2 = Music, 3 = Storage & Hub, 4 = Settings, 5 = Watch Library, 6 = About
+    // Tabs: 0 = Home, 1 = Drive, 2 = Music, 3 = Storage & Hub, 4 = Settings, 5 = Watch Library, 6 = About, 7 = Account
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
     var isGridView by rememberSaveable { mutableStateOf(true) }
     var isSidebarVisible by remember(isDesktop) { mutableStateOf(isDesktop) }
@@ -287,7 +288,13 @@ fun AaxionDriveScreen(
                             onBackClick = { currentTab = 0 },
                             onLogout = onLogout,
                             onNavigateToConnectionManager = onNavigateToConnectionManager,
+                            onOpenAccount = { currentTab = 7 },
                             onOpenAbout = { currentTab = 6 }
+                        )
+                        7 -> AccountScreen(
+                            serverUri = activeServerUri,
+                            token = effectiveToken,
+                            onBackClick = { currentTab = 4 }
                         )
                         6 -> AboutScreen(
                             onBackClick = { currentTab = 4 }
@@ -348,7 +355,7 @@ fun AaxionDriveScreen(
 
                             tabs.forEach { (title, icon, index) ->
                                 val isOverflowTab = index == -1
-                                val isOverflowRouteActive = currentTab == 3 || currentTab == 5 || currentTab == 6
+                                val isOverflowRouteActive = currentTab == 3 || currentTab == 5 || currentTab == 6 || currentTab == 7
                                 val isSelected = if (isOverflowTab) {
                                     isOverflowRouteActive || showMoreNavMenu
                                 } else {
@@ -446,6 +453,27 @@ fun AaxionDriveScreen(
                                             accentHighlight = accentColor,
                                             offset = androidx.compose.ui.unit.DpOffset(0.dp, (-10).dp)
                                         ) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = "Account & Devices",
+                                                        color = if (currentTab == 7) accentColor else TextPrimary,
+                                                        fontFamily = ModernSans,
+                                                        fontWeight = if (currentTab == 7) FontWeight.SemiBold else FontWeight.Normal
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Person,
+                                                        contentDescription = null,
+                                                        tint = if (currentTab == 7) accentColor else TextSecondary
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showMoreNavMenu = false
+                                                    currentTab = 7
+                                                }
+                                            )
                                             DropdownMenuItem(
                                                 text = {
                                                     Text(
@@ -642,7 +670,13 @@ fun AaxionDriveScreen(
                             onBackClick = { currentTab = 0 },
                             onLogout = onLogout,
                             onNavigateToConnectionManager = onNavigateToConnectionManager,
+                            onOpenAccount = { currentTab = 7 },
                             onOpenAbout = { currentTab = 6 }
+                        )
+                        7 -> AccountScreen(
+                            serverUri = activeServerUri,
+                            token = effectiveToken,
+                            onBackClick = { currentTab = 4 }
                         )
                         6 -> AboutScreen(
                             onBackClick = { currentTab = 4 }

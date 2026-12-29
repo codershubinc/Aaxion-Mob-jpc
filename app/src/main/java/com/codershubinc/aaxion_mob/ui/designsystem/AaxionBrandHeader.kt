@@ -71,6 +71,11 @@ fun resolveAaxionPageBranding(
         suffix = "about",
         suffixColor = TextSecondary
     )
+    7 -> AaxionPageBranding(
+        iconRes = R.drawable.aaxion_logo,
+        suffix = "account",
+        suffixColor = accentColor
+    )
     else -> AaxionPageBranding(
         iconRes = R.drawable.aaxion_logo,
         suffix = null,

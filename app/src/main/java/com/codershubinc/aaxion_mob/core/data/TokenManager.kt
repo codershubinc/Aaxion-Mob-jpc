@@ -31,10 +31,29 @@ data class AuthSnapshot(
     val accessToken: String? = null,
     val masterToken: String? = null,
     val isRefreshing: Boolean = false,
-    val lastRefreshTimestamp: Long = 0L
+    val lastRefreshTimestamp: Long = 0L,
+    val sessionId: String? = null,
+    val userId: Long = 0L,
+    val username: String = "",
+    val displayName: String = "",
+    val email: String = "",
+    val bio: String = "",
+    val role: String = "user",
+    val scopes: Set<String> = emptySet(),
+    val avatarUrl: String = "",
+    val artworkUrl: String = "",
+    val unreadNotifications: Int = 0
 ) {
     val isLoggedIn: Boolean
         get() = !accessToken.isNullOrBlank() && !masterToken.isNullOrBlank()
+
+    val isAdmin: Boolean
+        get() = role.equals("admin", ignoreCase = true) || "*" in scopes || "SYSTEM_ADMIN" in scopes
+
+    fun hasScope(scope: String): Boolean {
+        if (scopes.isEmpty()) return isLoggedIn && role.equals("admin", ignoreCase = true)
+        return "*" in scopes || "SYSTEM_ADMIN" in scopes || scope in scopes
+    }
 }
 
 val LocalAuthState = staticCompositionLocalOf { AuthSnapshot() }
@@ -61,6 +80,18 @@ class TokenManager private constructor(private val context: Context) {
     private val _isInitialized = MutableStateFlow(false)
     val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
 
+    private var sessionIdValue: String? = null
+    private var userIdValue: Long = 0L
+    private var usernameValue: String = ""
+    private var displayNameValue: String = ""
+    private var emailValue: String = ""
+    private var bioValue: String = ""
+    private var roleValue: String = "user"
+    private var scopesValue: Set<String> = emptySet()
+    private var avatarUrlValue: String = ""
+    private var artworkUrlValue: String = ""
+    private var unreadNotificationsValue: Int = 0
+
     private val _authState = MutableStateFlow(AuthSnapshot())
     val authState: StateFlow<AuthSnapshot> = _authState.asStateFlow()
 
@@ -70,7 +101,18 @@ class TokenManager private constructor(private val context: Context) {
             accessToken = _accessTokenState.value,
             masterToken = _masterTokenState.value,
             isRefreshing = _isRefreshing.value,
-            lastRefreshTimestamp = _lastRefreshTimestamp.value
+            lastRefreshTimestamp = _lastRefreshTimestamp.value,
+            sessionId = sessionIdValue,
+            userId = userIdValue,
+            username = usernameValue,
+            displayName = displayNameValue,
+            email = emailValue,
+            bio = bioValue,
+            role = roleValue,
+            scopes = scopesValue,
+            avatarUrl = avatarUrlValue,
+            artworkUrl = artworkUrlValue,
+            unreadNotifications = unreadNotificationsValue
         )
     }
 
@@ -93,6 +135,19 @@ class TokenManager private constructor(private val context: Context) {
         val access = dataStore.accessToken.firstOrNull()
         val ts = dataStore.tokenTimestamp.firstOrNull() ?: 0L
 
+        sessionIdValue = dataStore.sessionId.firstOrNull()
+        userIdValue = dataStore.userId.firstOrNull() ?: 0L
+        usernameValue = dataStore.username.firstOrNull().orEmpty()
+        displayNameValue = dataStore.userDisplayName.firstOrNull().orEmpty()
+        emailValue = dataStore.userEmail.firstOrNull().orEmpty()
+        bioValue = dataStore.userBio.firstOrNull().orEmpty()
+        roleValue = dataStore.userRole.firstOrNull().orEmpty().ifBlank { "user" }
+        scopesValue = dataStore.userScopesCsv.firstOrNull()
+            ?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() }?.toSet()
+            ?: emptySet()
+        avatarUrlValue = dataStore.userAvatarUrl.firstOrNull().orEmpty()
+        artworkUrlValue = dataStore.userArtworkUrl.firstOrNull().orEmpty()
+
         _masterTokenState.value = master
         _accessTokenState.value = access
         _lastRefreshTimestamp.value = ts
@@ -106,9 +161,31 @@ class TokenManager private constructor(private val context: Context) {
         serverUri: String? = null,
         deviceId: String? = null,
         deviceName: String? = null,
-        username: String? = null
+        username: String? = null,
+        sessionId: String? = null,
+        userId: Long = 0L,
+        displayName: String? = null,
+        role: String? = null,
+        scopes: List<String> = emptyList(),
+        avatarUrl: String? = null,
+        artworkUrl: String? = null
     ) {
+        // Account Switch Guard: back up and clear local SQLite caches when switching accounts on a shared device
+        val previousSyncedUserId = dataStore.lastSyncedUserId.firstOrNull() ?: 0L
+        if (userId > 0L && previousSyncedUserId > 0L && userId != previousSyncedUserId) {
+            Log.i(TAG, "Account switch detected ($previousSyncedUserId -> $userId). Backing up and resetting local caches.")
+            runCatching {
+                com.codershubinc.aaxion_mob.core.media.stats.MusicStatsBackupManager
+                    .getInstance(context).ensureDailyBackup(forceOverwrite = true)
+            }
+            runCatching { MusicStatsDb.getInstance(context).clearAll() }
+            runCatching { VideoMetadataCacheDb.getInstance(context).clear() }
+            runCatching { com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context).clearAll() }
+        }
+
         val now = System.currentTimeMillis()
+        val normalizedScopes = scopes.map { it.trim() }.filter { it.isNotBlank() }
+        val scopesCsv = normalizedScopes.joinToString(",")
         dataStore.saveLoginSession(
             masterToken = masterToken,
             accessToken = accessToken,
@@ -116,11 +193,132 @@ class TokenManager private constructor(private val context: Context) {
             deviceId = deviceId,
             deviceName = deviceName,
             username = username,
-            timestamp = now
+            timestamp = now,
+            sessionId = sessionId,
+            userId = userId,
+            displayName = displayName,
+            role = role,
+            scopesCsv = scopesCsv.ifBlank { null },
+            avatarUrl = avatarUrl,
+            artworkUrl = artworkUrl
         )
+        sessionIdValue = sessionId
+        if (userId > 0L) userIdValue = userId
+        if (!username.isNullOrBlank()) usernameValue = username
+        if (!displayName.isNullOrBlank()) displayNameValue = displayName
+        if (!role.isNullOrBlank()) roleValue = role
+        if (normalizedScopes.isNotEmpty()) scopesValue = normalizedScopes.toSet()
+        if (avatarUrl != null) avatarUrlValue = avatarUrl
+        if (artworkUrl != null) artworkUrlValue = artworkUrl
         _masterTokenState.value = masterToken
         _accessTokenState.value = accessToken
         _lastRefreshTimestamp.value = now
+        publishAuthSnapshot()
+    }
+
+    suspend fun refreshUserProfile(serverUri: String = ServerHandler.getServerUri(context)): Boolean {
+        val effectiveUri = ServerHandler.resolveForRequest(serverUri).ifBlank { ServerHandler.getServerUri(context) }
+        if (effectiveUri.isBlank()) return false
+        return try {
+            val res = withAuthRetry(effectiveUri) { token ->
+                Fetcher.getInstance().getService(effectiveUri).getMe("Bearer $token")
+            }
+            val body = res.body()
+            val user = body?.user
+            if (res.isSuccessful && user != null) {
+                val eff = (body.effectiveScopes.ifEmpty { user.scopes }).map { it.trim() }.filter { it.isNotBlank() }
+                dataStore.saveUserProfileMeta(
+                    userId = user.id,
+                    username = user.username,
+                    displayName = user.displayName,
+                    role = user.role,
+                    scopesCsv = eff.joinToString(","),
+                    avatarUrl = user.avatarUrl,
+                    artworkUrl = user.artworkUrl,
+                    sessionId = body.session?.id,
+                    email = user.email,
+                    bio = user.bio
+                )
+                userIdValue = user.id
+                usernameValue = user.username
+                displayNameValue = user.displayName
+                emailValue = user.email
+                bioValue = user.bio
+                roleValue = user.role
+                scopesValue = eff.toSet()
+                avatarUrlValue = user.avatarUrl
+                artworkUrlValue = user.artworkUrl
+                if (!body.session?.id.isNullOrBlank()) sessionIdValue = body.session?.id
+                unreadNotificationsValue = body.unreadNotificationCount
+                publishAuthSnapshot()
+                true
+            } else false
+        } catch (e: Exception) {
+            Log.w(TAG, "refreshUserProfile failed: ${e.message}")
+            false
+        }
+    }
+
+    suspend fun applyUserProfile(
+        user: com.codershubinc.aaxion_mob.core.model.UserProfileDto,
+        effectiveScopes: List<String> = emptyList()
+    ) {
+        val eff = (effectiveScopes.ifEmpty { user.scopes }).map { it.trim() }.filter { it.isNotBlank() }
+        dataStore.saveUserProfileMeta(
+            userId = user.id,
+            username = user.username,
+            displayName = user.displayName,
+            role = user.role,
+            scopesCsv = (eff.ifEmpty { scopesValue.toList() }).joinToString(","),
+            avatarUrl = user.avatarUrl,
+            artworkUrl = user.artworkUrl,
+            sessionId = sessionIdValue,
+            email = user.email,
+            bio = user.bio
+        )
+        if (user.id > 0L) userIdValue = user.id
+        if (user.username.isNotBlank()) usernameValue = user.username
+        displayNameValue = user.displayName.ifBlank { user.username }
+        emailValue = user.email
+        bioValue = user.bio
+        if (user.role.isNotBlank()) roleValue = user.role
+        if (eff.isNotEmpty()) scopesValue = eff.toSet()
+        avatarUrlValue = user.avatarUrl
+        artworkUrlValue = user.artworkUrl
+        publishAuthSnapshot()
+    }
+
+    suspend fun applyAvatarUrl(kind: String, url: String) {
+        if (kind == "artwork") {
+            artworkUrlValue = url
+        } else {
+            avatarUrlValue = url
+        }
+        dataStore.saveUserProfileMeta(
+            userId = userIdValue,
+            username = usernameValue,
+            displayName = displayNameValue,
+            role = roleValue,
+            scopesCsv = scopesValue.joinToString(","),
+            avatarUrl = avatarUrlValue,
+            artworkUrl = artworkUrlValue,
+            sessionId = sessionIdValue,
+            email = emailValue,
+            bio = bioValue
+        )
+        publishAuthSnapshot()
+    }
+
+    suspend fun applyPermissionsUpdated(role: String, scopes: List<String>) {
+        val clean = scopes.map { it.trim() }.filter { it.isNotBlank() }
+        if (role.isNotBlank()) roleValue = role
+        if (clean.isNotEmpty()) scopesValue = clean.toSet()
+        dataStore.updateUserScopes(roleValue, scopesValue.joinToString(","))
+        publishAuthSnapshot()
+    }
+
+    fun onIncomingNotification(unreadCount: Int? = null) {
+        unreadNotificationsValue = unreadCount ?: (unreadNotificationsValue + 1)
         publishAuthSnapshot()
     }
 
@@ -141,7 +339,6 @@ class TokenManager private constructor(private val context: Context) {
         _isRefreshing.value = true
         publishAuthSnapshot()
         return try {
-            Log.d(TAG, "Requesting new access token from $resolvedServerUri using master token...")
             val apiService = Fetcher.getInstance().getService(resolvedServerUri)
             val response = apiService.generateAccessToken(masterBearerToken = "Bearer $master")
 
@@ -160,7 +357,7 @@ class TokenManager private constructor(private val context: Context) {
                     false
                 }
             } else {
-                Log.e(TAG, "Token refresh failed with HTTP ${response.code()}: ${response.errorBody()?.string()}")
+                Log.e(TAG, "Token refresh failed with HTTP ${response.code()}")
                 false
             }
         } catch (e: Exception) {
@@ -175,7 +372,6 @@ class TokenManager private constructor(private val context: Context) {
     fun startPeriodicRefresh(scope: CoroutineScope, serverUriProvider: () -> String) {
         periodicJob?.cancel()
         periodicJob = scope.launch(Dispatchers.IO) {
-            Log.d(TAG, "Starting periodic 4-hour token refresher loop.")
             while (isActive) {
                 val uri = serverUriProvider()
                 val master = _masterTokenState.value ?: dataStore.masterToken.firstOrNull()
@@ -207,7 +403,6 @@ class TokenManager private constructor(private val context: Context) {
         // If access token is missing or older than 3.5 hours (refresh buffer before 4h expiry), refresh it
         val isExpiredOrNearing = currentAccess.isNullOrBlank() || lastTs <= 0L || elapsed >= (3.5 * 60 * 60 * 1000L)
         if (isExpiredOrNearing) {
-            Log.d(TAG, "Access token expired or near expiration (elapsed: ${elapsed}ms). Refreshing...")
             val success = refreshAccessToken(serverUri)
             if (success) {
                 return _accessTokenState.value
@@ -257,6 +452,17 @@ class TokenManager private constructor(private val context: Context) {
             runCatching { VideoMetadataCacheDb.getInstance(context).clear() }
             runCatching { com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager.getInstance(context).clearAll() }
         }
+        sessionIdValue = null
+        userIdValue = 0L
+        usernameValue = ""
+        displayNameValue = ""
+        emailValue = ""
+        bioValue = ""
+        roleValue = "user"
+        scopesValue = emptySet()
+        avatarUrlValue = ""
+        artworkUrlValue = ""
+        unreadNotificationsValue = 0
         _masterTokenState.value = null
         _accessTokenState.value = null
         _lastRefreshTimestamp.value = 0L

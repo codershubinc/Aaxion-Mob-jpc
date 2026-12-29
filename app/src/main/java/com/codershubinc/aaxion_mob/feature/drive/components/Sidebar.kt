@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MovieFilter
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -37,7 +38,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,7 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.codershubinc.aaxion_mob.R
+import com.codershubinc.aaxion_mob.feature.account.resolveUserMediaUrl
 import com.codershubinc.aaxion_mob.ui.theme.*
 import com.codershubinc.aaxion_mob.feature.storage.SidebarStorageDevices
 import androidx.core.net.toUri
@@ -69,10 +74,13 @@ fun TabletSidebarItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selectedColor: Color = LocalAccentColor.current,
-    showBadgeDot: Boolean = false
+    showBadgeDot: Boolean = false,
+    avatarUrl: String? = null
 ) {
     val shape = RoundedCornerShape(CornerRadiusPill)
     val iconContainerShape = RoundedCornerShape(CornerRadiusSmall)
+    var avatarLoadFailed by remember(avatarUrl) { mutableStateOf(false) }
+    val showAvatar = !avatarUrl.isNullOrBlank() && !avatarLoadFailed
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -95,24 +103,35 @@ fun TabletSidebarItem(
             ) { onClick() }
             .padding(horizontal = 10.dp, vertical = 7.dp)
     ) {
+        val leadingShape = if (showAvatar) CircleShape else iconContainerShape
         Box(
             modifier = Modifier
                 .size(28.dp)
-                .clip(iconContainerShape)
+                .clip(leadingShape)
                 .background(if (isSelected) selectedColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.05f))
                 .border(
-                    width = 0.5.dp,
-                    color = if (isSelected) selectedColor.copy(alpha = 0.40f) else Color.White.copy(alpha = 0.08f),
-                    shape = iconContainerShape
+                    width = if (showAvatar && isSelected) 1.dp else 0.5.dp,
+                    color = if (isSelected) selectedColor.copy(alpha = if (showAvatar) 0.70f else 0.40f) else Color.White.copy(alpha = 0.08f),
+                    shape = leadingShape
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (isSelected) selectedColor else TextSecondary,
-                modifier = Modifier.size(16.dp)
-            )
+            if (showAvatar) {
+                AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = label,
+                    contentScale = ContentScale.Crop,
+                    onError = { avatarLoadFailed = true },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (isSelected) selectedColor else TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
         Spacer(modifier = Modifier.width(10.dp))
         Text(
@@ -161,6 +180,7 @@ fun SidebarContent(
     val skippedUpdateTag by com.codershubinc.aaxion_mob.core.update.AppUpdateManager.skippedReleaseTag.collectAsState()
     val hasPendingUpdate = (latestUpdateResult as? com.codershubinc.aaxion_mob.core.update.UpdateCheckResult.UpdateAvailable)
         ?.let { it.release.tagName != skippedUpdateTag } == true
+    val authState = com.codershubinc.aaxion_mob.core.data.LocalAuthState.current
     val sidebarShape = RoundedCornerShape(topEnd = CornerRadiusSheetLarge, bottomEnd = CornerRadiusSheetLarge)
 
     Column(
@@ -337,7 +357,17 @@ fun SidebarContent(
                 .padding(bottom = 16.dp)
         ) {
             HorizontalDivider(color = GlassHairline, thickness = 0.5.dp)
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+            TabletSidebarItem(
+                icon = Icons.Default.Person,
+                label = authState.displayName.ifBlank { authState.username.ifBlank { "Account" } },
+                isSelected = currentTab == 7,
+                onClick = { onTabSelected(7) },
+                selectedColor = accentColor,
+                showBadgeDot = authState.unreadNotifications > 0,
+                avatarUrl = resolveUserMediaUrl(activeServerUri, authState.avatarUrl, effectiveToken).takeIf { it.isNotBlank() }
+            )
+            Spacer(modifier = Modifier.height(4.dp))
             TabletSidebarItem(
                 icon = Icons.Default.Settings,
                 label = "Settings",

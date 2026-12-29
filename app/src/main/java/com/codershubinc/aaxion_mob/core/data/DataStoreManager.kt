@@ -36,6 +36,16 @@ class DataStoreManager(private val context: Context) {
         val DEVICE_ID_KEY = stringPreferencesKey("device_id")
         val DEVICE_NAME_KEY = stringPreferencesKey("device_name")
         val USERNAME_KEY = stringPreferencesKey("username")
+        val SESSION_ID_KEY = stringPreferencesKey("session_id")
+        val USER_ID_KEY = longPreferencesKey("user_id")
+        val LAST_SYNCED_USER_ID_KEY = longPreferencesKey("last_synced_user_id")
+        val USER_DISPLAY_NAME_KEY = stringPreferencesKey("user_display_name")
+        val USER_EMAIL_KEY = stringPreferencesKey("user_email")
+        val USER_BIO_KEY = stringPreferencesKey("user_bio")
+        val USER_ROLE_KEY = stringPreferencesKey("user_role")
+        val USER_SCOPES_KEY = stringPreferencesKey("user_scopes")
+        val USER_AVATAR_URL_KEY = stringPreferencesKey("user_avatar_url")
+        val USER_ARTWORK_URL_KEY = stringPreferencesKey("user_artwork_url")
         val ACCENT_THEME_KEY = stringPreferencesKey("accent_theme")
         val ICON_PACK_KEY = stringPreferencesKey("icon_pack_theme")
         val PRIORITIZED_SERVER_URIS_KEY = stringPreferencesKey("prioritized_server_uris")
@@ -123,7 +133,14 @@ class DataStoreManager(private val context: Context) {
         deviceId: String? = null,
         deviceName: String? = null,
         username: String? = null,
-        timestamp: Long = System.currentTimeMillis()
+        timestamp: Long = System.currentTimeMillis(),
+        sessionId: String? = null,
+        userId: Long = 0L,
+        displayName: String? = null,
+        role: String? = null,
+        scopesCsv: String? = null,
+        avatarUrl: String? = null,
+        artworkUrl: String? = null
     ) {
         context.dataStore.edit { preferences ->
             preferences[MASTER_TOKEN_KEY] = masterToken
@@ -141,8 +158,77 @@ class DataStoreManager(private val context: Context) {
             if (!username.isNullOrBlank()) {
                 preferences[USERNAME_KEY] = username
             }
+            if (!sessionId.isNullOrBlank()) {
+                preferences[SESSION_ID_KEY] = sessionId
+            }
+            if (userId > 0L) {
+                preferences[USER_ID_KEY] = userId
+                preferences[LAST_SYNCED_USER_ID_KEY] = userId
+            }
+            if (!displayName.isNullOrBlank()) {
+                preferences[USER_DISPLAY_NAME_KEY] = displayName
+            }
+            if (!role.isNullOrBlank()) {
+                preferences[USER_ROLE_KEY] = role
+            }
+            if (scopesCsv != null) {
+                preferences[USER_SCOPES_KEY] = scopesCsv
+            }
+            if (avatarUrl != null) {
+                preferences[USER_AVATAR_URL_KEY] = avatarUrl
+            }
+            if (artworkUrl != null) {
+                preferences[USER_ARTWORK_URL_KEY] = artworkUrl
+            }
         }
     }
+
+    suspend fun saveUserProfileMeta(
+        userId: Long,
+        username: String,
+        displayName: String,
+        role: String,
+        scopesCsv: String,
+        avatarUrl: String,
+        artworkUrl: String,
+        sessionId: String? = null,
+        email: String? = null,
+        bio: String? = null
+    ) {
+        context.dataStore.edit { preferences ->
+            if (userId > 0L) {
+                preferences[USER_ID_KEY] = userId
+                preferences[LAST_SYNCED_USER_ID_KEY] = userId
+            }
+            if (username.isNotBlank()) preferences[USERNAME_KEY] = username
+            if (displayName.isNotBlank()) preferences[USER_DISPLAY_NAME_KEY] = displayName
+            if (email != null) preferences[USER_EMAIL_KEY] = email
+            if (bio != null) preferences[USER_BIO_KEY] = bio
+            if (role.isNotBlank()) preferences[USER_ROLE_KEY] = role
+            preferences[USER_SCOPES_KEY] = scopesCsv
+            preferences[USER_AVATAR_URL_KEY] = avatarUrl
+            preferences[USER_ARTWORK_URL_KEY] = artworkUrl
+            if (!sessionId.isNullOrBlank()) preferences[SESSION_ID_KEY] = sessionId
+        }
+    }
+
+    suspend fun updateUserScopes(role: String, scopesCsv: String) {
+        context.dataStore.edit { preferences ->
+            if (role.isNotBlank()) preferences[USER_ROLE_KEY] = role
+            preferences[USER_SCOPES_KEY] = scopesCsv
+        }
+    }
+
+    val sessionId: Flow<String?> = context.dataStore.data.map { it[SESSION_ID_KEY] }
+    val userId: Flow<Long> = context.dataStore.data.map { it[USER_ID_KEY] ?: 0L }
+    val lastSyncedUserId: Flow<Long> = context.dataStore.data.map { it[LAST_SYNCED_USER_ID_KEY] ?: 0L }
+    val userDisplayName: Flow<String?> = context.dataStore.data.map { it[USER_DISPLAY_NAME_KEY] }
+    val userEmail: Flow<String?> = context.dataStore.data.map { it[USER_EMAIL_KEY] }
+    val userBio: Flow<String?> = context.dataStore.data.map { it[USER_BIO_KEY] }
+    val userRole: Flow<String?> = context.dataStore.data.map { it[USER_ROLE_KEY] }
+    val userScopesCsv: Flow<String?> = context.dataStore.data.map { it[USER_SCOPES_KEY] }
+    val userAvatarUrl: Flow<String?> = context.dataStore.data.map { it[USER_AVATAR_URL_KEY] }
+    val userArtworkUrl: Flow<String?> = context.dataStore.data.map { it[USER_ARTWORK_URL_KEY] }
 
     suspend fun updateAccessToken(
         accessToken: String,
@@ -254,6 +340,7 @@ class DataStoreManager(private val context: Context) {
      */
     suspend fun clearAll(wipeLocalHistory: Boolean = false) {
         val stableId = getOrCreateStatsIdentity(context).deviceId
+        val prevSyncedUid = context.dataStore.data.map { it[LAST_SYNCED_USER_ID_KEY] ?: 0L }.firstOrNull() ?: 0L
         context.dataStore.edit { preferences ->
             if (wipeLocalHistory) {
                 preferences.clear()
@@ -263,7 +350,17 @@ class DataStoreManager(private val context: Context) {
                 preferences.remove(ACCESS_TOKEN_KEY)
                 preferences.remove(TOKEN_TIMESTAMP_KEY)
                 preferences.remove(USERNAME_KEY)
+                preferences.remove(SESSION_ID_KEY)
+                preferences.remove(USER_ID_KEY)
+                preferences.remove(USER_DISPLAY_NAME_KEY)
+                preferences.remove(USER_EMAIL_KEY)
+                preferences.remove(USER_BIO_KEY)
+                preferences.remove(USER_ROLE_KEY)
+                preferences.remove(USER_SCOPES_KEY)
+                preferences.remove(USER_AVATAR_URL_KEY)
+                preferences.remove(USER_ARTWORK_URL_KEY)
                 preferences[STATS_DEVICE_ID_KEY] = stableId
+                if (prevSyncedUid > 0L) preferences[LAST_SYNCED_USER_ID_KEY] = prevSyncedUid
             }
         }
     }

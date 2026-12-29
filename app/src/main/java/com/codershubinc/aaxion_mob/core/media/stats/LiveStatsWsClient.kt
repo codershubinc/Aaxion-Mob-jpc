@@ -518,6 +518,24 @@ class LiveStatsWsClient(
                     val payload = json.optJSONObject("payload") ?: json
                     dispatchQueueAction(action, payload)
                 }
+                "NOTIFICATION" -> {
+                    val unread = if (json.has("unreadCount")) json.optInt("unreadCount") else null
+                    TokenManager.getInstance(appContext).onIncomingNotification(unread)
+                }
+                "PERMISSIONS_UPDATED" -> {
+                    val role = json.optString("role")
+                    val arr = json.optJSONArray("scopes") ?: JSONArray()
+                    val scopes = buildList {
+                        for (i in 0 until arr.length()) {
+                            val s = arr.optString(i)
+                            if (s.isNotBlank()) add(s)
+                        }
+                    }
+                    scope.launch {
+                        TokenManager.getInstance(appContext).applyPermissionsUpdated(role, scopes)
+                        TokenManager.getInstance(appContext).refreshUserProfile()
+                    }
+                }
                 "COMMAND" -> {
                     if (isFromLocalDevice(json)) return
                     val action = json.optString("action").ifBlank { json.optString("command") }

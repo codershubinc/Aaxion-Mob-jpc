@@ -16,8 +16,33 @@ object ApiEndpoints {
         const val LOGIN = "/api/v1/auth/login"
         const val REGISTER = "/api/v1/auth/register"
         const val LOGOUT = "/api/v1/auth/logout"
+        const val ME = "/api/v1/auth/me"
+        const val SESSIONS = "/api/v1/auth/sessions"
+        const val SESSIONS_REVOKE_OTHERS = "/api/v1/auth/sessions/revoke-others"
+        const val DEVICES = "/api/v1/auth/devices"
         const val TOKEN_GENERATE = "/api/v1/auth/token/generate"
         const val TOKEN_REMOVE = "/api/v1/auth/token/remove"
+    }
+
+    object PERMISSIONS {
+        const val CATALOG = "/api/v1/permissions/catalog"
+        const val REQUESTS = "/api/v1/permissions/requests"
+    }
+
+    object NOTIFICATIONS {
+        const val LIST = "/api/v1/notifications"
+        const val READ_ALL = "/api/v1/notifications/read-all"
+    }
+
+    object USERS {
+        const val BASE = "/api/v1/users"
+    }
+
+    object ADMIN {
+        const val USERS = "/api/v1/admin/users"
+        const val SESSIONS = "/api/v1/admin/sessions"
+        const val PERMISSION_REQUESTS = "/api/v1/admin/permission-requests"
+        const val DB_BACKUP = "/api/v1/admin/db-backup"
     }
 
     // ==========================================
@@ -120,6 +145,7 @@ object ApiEndpoints {
         const val DAILY = "/api/v1/music/stats/daily"
         const val LIVE = "/api/v1/music/stats/live"
         const val ARTWORK = "/api/v1/music/stats/artwork"
+        const val ARTIST_IMAGE = "/api/v1/music/stats/artist-image"
         const val BACKUP = "/api/v1/music/stats/backup"
         const val RESTORE = "/api/v1/music/stats/restore"
         const val IMPORT_SYNKER = "/api/v1/music/stats/import/synker"

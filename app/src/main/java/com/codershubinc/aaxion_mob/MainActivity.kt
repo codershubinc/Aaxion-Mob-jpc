@@ -520,6 +520,9 @@ fun AppNavigation(
     LaunchedEffect(activeServerUri) {
         if (activeServerUri.isNotBlank()) {
             tokenManager.startPeriodicRefresh(scope) { ServerHandler.getServerUri(context) }
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                tokenManager.refreshUserProfile(activeServerUri)
+            }
         }
     }
 
@@ -695,6 +698,22 @@ fun AppNavigation(
                         }
                     }
                 },
+                onOpenAccount = {
+                    if (navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
+                        navController.navigate("account") {
+                            launchSingleTop = true
+                        }
+                    }
+                },
+                wrapWithBackground = true
+            )
+        }
+
+        composable("account") {
+            com.codershubinc.aaxion_mob.feature.account.AccountScreen(
+                serverUri = activeServerUri,
+                token = activeAccessToken ?: "",
+                onBackClick = safePopBackStack,
                 wrapWithBackground = true
             )
         }

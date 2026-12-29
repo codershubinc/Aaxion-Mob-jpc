@@ -1,6 +1,7 @@
 package com.codershubinc.aaxion_mob.core.data
 
 import android.content.Context
+import android.os.Build
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 
 data class AuthResult(
@@ -21,16 +22,27 @@ class AuthRepository {
     ): AuthResult {
         return try {
             val apiService = Fetcher.getInstance().getService(serverUri)
-            val response = apiService.login(
-                mapOf("password" to password, "username" to username)
-            )
+            val statsIdentity = context?.let { DataStoreManager.getOrCreateStatsIdentity(it) }
+            val payload = buildMap<String, String> {
+                put("username", username.trim())
+                put("password", password)
+                if (statsIdentity != null) {
+                    put("deviceId", statsIdentity.deviceId)
+                    put("deviceName", statsIdentity.deviceName)
+                    put("deviceModel", Build.MODEL.orEmpty())
+                    put("platform", "android")
+                    put("clientType", "aaxion_mob")
+                }
+            }
+            val response = apiService.login(payload)
 
             if (response.isSuccessful) {
                 val body = response.body()
                 val masterToken = body?.masterToken
-                val accessToken = body?.accessToken
+                val accessToken = body?.accessToken ?: masterToken
                 val deviceId = body?.deviceInfo?.id
                 val deviceName = body?.deviceInfo?.name
+                val user = body?.user
 
                 if (!masterToken.isNullOrBlank() && !accessToken.isNullOrBlank()) {
                     if (context != null) {
@@ -40,32 +52,20 @@ class AuthRepository {
                             serverUri = serverUri,
                             deviceId = deviceId,
                             deviceName = deviceName,
-                            username = username.trim()
+                            username = user?.username?.ifBlank { null } ?: username.trim(),
+                            sessionId = body.sessionId,
+                            userId = user?.id ?: 0L,
+                            displayName = user?.displayName,
+                            role = user?.role,
+                            scopes = user?.scopes.orEmpty(),
+                            avatarUrl = user?.avatarUrl,
+                            artworkUrl = user?.artworkUrl
                         )
                     }
                     AuthResult(
                         success = true,
                         masterToken = masterToken,
                         accessToken = accessToken,
-                        deviceId = deviceId,
-                        deviceName = deviceName
-                    )
-                } else if (!masterToken.isNullOrBlank()) {
-                    // Fallback if accessToken wasn't provided directly
-                    if (context != null) {
-                        TokenManager.getInstance(context).saveTokens(
-                            masterToken = masterToken,
-                            accessToken = masterToken,
-                            serverUri = serverUri,
-                            deviceId = deviceId,
-                            deviceName = deviceName,
-                            username = username.trim()
-                        )
-                    }
-                    AuthResult(
-                        success = true,
-                        masterToken = masterToken,
-                        accessToken = masterToken,
                         deviceId = deviceId,
                         deviceName = deviceName
                     )

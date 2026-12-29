@@ -122,7 +122,12 @@ fun TextViewerModal(
                         throw IllegalStateException("Empty file response received.")
                     }
                 } else {
-                    throw IllegalStateException("Server error: HTTP ${response.code}")
+                    throw IllegalStateException(
+                        com.codershubinc.aaxion_mob.core.network.ApiErrorFormatter.formatOkHttpError(
+                            response = response,
+                            fallbackMessage = "Failed to load file."
+                        )
+                    )
                 }
             }
 

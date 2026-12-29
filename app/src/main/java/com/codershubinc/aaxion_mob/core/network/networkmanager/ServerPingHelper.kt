@@ -205,12 +205,26 @@ object ServerPingHelper {
                 .build(),
             require2xx = true
         )
+        val finalAuthResult = if (!authResult.isReachable) {
+            executeRequest(
+                client = client,
+                request = Request.Builder()
+                    .url(ApiEndpoints.url(cleanUri, ApiEndpoints.AUTH.ME))
+                    .header("Connection", "keep-alive")
+                    .header("Authorization", "Bearer $accessToken")
+                    .get()
+                    .build(),
+                require2xx = true
+            )
+        } else {
+            authResult
+        }
         return EndpointProbeResult(
             uri = cleanUri,
             latencyMs = pingResult.latencyMs,
             isReachable = true,
-            authVerified = authResult.isReachable,
-            errorMessage = if (authResult.isReachable) null else authResult.errorMessage ?: "Auth failed"
+            authVerified = finalAuthResult.isReachable,
+            errorMessage = if (finalAuthResult.isReachable) null else finalAuthResult.errorMessage ?: "Auth failed"
         )
     }
 

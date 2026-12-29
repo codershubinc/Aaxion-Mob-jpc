@@ -751,11 +751,24 @@ object OmdbClient {
             }
             401, 403 -> {
                 _serverStatus.value = ServerImdbStatus.AUTH_REQUIRED
-                ServerImdbResult.AuthError(errMsg.ifBlank { "Full-access authentication required" })
+                ServerImdbResult.AuthError(
+                    ApiErrorFormatter.formatRetrofitError(
+                        response = response,
+                        fallbackMessage = "You don't have permission to access media metadata."
+                    )
+                )
             }
             else -> {
                 _serverStatus.value = ServerImdbStatus.ERROR
-                ServerImdbResult.Failure(errMsg.ifBlank { "Server returned HTTP ${response.code()}" })
+                ServerImdbResult.Failure(
+                    errMsg.ifBlank {
+                        ApiErrorFormatter.formatHttpError(
+                            code = response.code(),
+                            rawBody = null,
+                            fallbackMessage = "Failed to load media metadata."
+                        )
+                    }
+                )
             }
         }
     }

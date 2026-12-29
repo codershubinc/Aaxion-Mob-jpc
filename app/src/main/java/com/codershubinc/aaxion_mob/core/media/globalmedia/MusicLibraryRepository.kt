@@ -271,7 +271,11 @@ class MusicLibraryRepository(
                         )
                     }
                 } else {
-                    val err = "Failed to load music tracks (HTTP ${response.code()})"
+                    val err = com.codershubinc.aaxion_mob.core.network.ApiErrorFormatter.formatRetrofitError(
+                        response = response,
+                        fallbackAction = "load_music",
+                        fallbackMessage = "Failed to load music tracks"
+                    )
                     val offlineFallback = offlineManager?.getOfflineMusicTracks().orEmpty()
                     updateSnapshot { cur ->
                         val useOffline = offlineFallback.isNotEmpty()
@@ -387,7 +391,11 @@ class MusicLibraryRepository(
                     ensureTracksLoaded(effectiveBase, token, tokenManager, context, forceRefresh = true)
                     onComplete(true, msg)
                 } else {
-                    val err = "Download failed (HTTP ${response.code()})"
+                    val err = com.codershubinc.aaxion_mob.core.network.ApiErrorFormatter.formatRetrofitError(
+                        response = response,
+                        fallbackAction = "add_music",
+                        fallbackMessage = "Download failed"
+                    )
                     updateSnapshot { it.copy(addStatusMessage = err) }
                     onComplete(false, err)
                 }

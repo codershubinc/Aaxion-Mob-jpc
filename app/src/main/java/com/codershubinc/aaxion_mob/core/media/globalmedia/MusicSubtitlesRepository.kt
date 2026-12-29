@@ -5,6 +5,7 @@ import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.media.MusicSubtitleParser
 import com.codershubinc.aaxion_mob.core.media.SubtitleCue
 import com.codershubinc.aaxion_mob.core.network.ApiEndpoints
+import com.codershubinc.aaxion_mob.core.network.ApiErrorFormatter
 import com.codershubinc.aaxion_mob.core.network.ApiService
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
@@ -301,8 +302,11 @@ class MusicSubtitlesRepository private constructor() {
                     )
                 }
             } else if (streamResp.code() != 404) {
-                val err = parseApiError(streamResp.errorBody()?.string())
-                    ?: "Failed to load subtitles (HTTP ${streamResp.code()})"
+                val err = ApiErrorFormatter.formatRetrofitError(
+                    response = streamResp,
+                    fallbackAction = "load_music",
+                    fallbackMessage = "Failed to load subtitles."
+                )
                 return MusicSubtitlesUiState.Error(trackKey, err, canTryAutoCaptions = !tryAutoCaptions)
             }
             // Fall through cleanly on 404 or empty file to POST /api/v1/music/subs
@@ -372,7 +376,12 @@ class MusicSubtitlesRepository private constructor() {
 
             return MusicSubtitlesUiState.Error(
                 trackKey = trackKey,
-                message = errMsg ?: "Subtitle fetch failed (HTTP ${fetchResponse.code()})",
+                message = ApiErrorFormatter.formatHttpError(
+                    code = fetchResponse.code(),
+                    rawBody = rawErr,
+                    fallbackAction = "load_music",
+                    fallbackMessage = "Failed to fetch subtitles."
+                ),
                 canTryAutoCaptions = !tryAutoCaptions
             )
         }
@@ -406,7 +415,8 @@ class MusicSubtitlesRepository private constructor() {
         )
 
         if (!bodyResp.isSuccessful) {
-            val errMsg = parseApiError(bodyResp.errorBody()?.string())
+            val rawBodyErr = runCatching { bodyResp.errorBody()?.string() }.getOrNull()
+            val errMsg = parseApiError(rawBodyErr)
             if (bodyResp.code() == 404) {
                 return MusicSubtitlesUiState.NotFound(
                     trackKey = trackKey,
@@ -416,7 +426,12 @@ class MusicSubtitlesRepository private constructor() {
             }
             return MusicSubtitlesUiState.Error(
                 trackKey = trackKey,
-                message = errMsg ?: "Failed to stream subtitles (HTTP ${bodyResp.code()})",
+                message = ApiErrorFormatter.formatHttpError(
+                    code = bodyResp.code(),
+                    rawBody = rawBodyErr,
+                    fallbackAction = "load_music",
+                    fallbackMessage = "Failed to stream subtitles."
+                ),
                 canTryAutoCaptions = !tryAutoCaptions
             )
         }

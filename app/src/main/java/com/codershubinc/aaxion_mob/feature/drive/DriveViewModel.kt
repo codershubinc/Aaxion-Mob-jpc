@@ -8,6 +8,7 @@ import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.core.media.MediaDirectoryManager
 import com.codershubinc.aaxion_mob.core.model.FileItem
+import com.codershubinc.aaxion_mob.core.network.ApiErrorFormatter
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.network.OmdbClient
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
@@ -276,9 +277,9 @@ class DriveViewModel : ViewModel() {
         folderName: String,
         tokenManager: TokenManager? = null,
         context: Context? = null
-    ): Boolean {
+    ): String? {
         val cleanName = folderName.trim().trim('/')
-        if (cleanName.isBlank()) return false
+        if (cleanName.isBlank()) return "Folder name cannot be empty."
         val targetPath = if (currentPath.endsWith("/")) "$currentPath$cleanName" else "$currentPath/$cleanName"
 
         val effectiveBase = ServerHandler.resolveForRequest(baseUrl).ifBlank { lastBaseUrl }
@@ -300,12 +301,16 @@ class DriveViewModel : ViewModel() {
             }
             if (response.isSuccessful || response.code() == 201 || response.code() == 200) {
                 fetchFiles(effectiveBase, effectiveTok, currentPath, tokenManager, context)
-                true
+                null
             } else {
-                false
+                ApiErrorFormatter.formatRetrofitError(
+                    response = response,
+                    fallbackAction = "create_dir",
+                    fallbackMessage = "Failed to create directory."
+                )
             }
         } catch (e: Exception) {
-            false
+            e.localizedMessage ?: "Failed to create directory."
         }
     }
 

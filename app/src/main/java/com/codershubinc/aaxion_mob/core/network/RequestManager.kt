@@ -95,12 +95,10 @@ object RequestManager {
                     ApiResult.Error(response.code(), "Empty response body from server")
                 }
             } else {
-                val errorMsg = try {
-                    response.errorBody()?.string()
-                } catch (_: Throwable) {
-                    null
-                } ?: response.message()
-                val finalMsg = if (!errorMsg.isNullOrBlank()) errorMsg else "HTTP ${response.code()}"
+                val finalMsg = ApiErrorFormatter.formatRetrofitError(
+                    response = response,
+                    fallbackMessage = response.message().ifBlank { "Request failed. Please try again." }
+                )
                 ApiResult.Error(response.code(), finalMsg)
             }
         } catch (e: Throwable) {

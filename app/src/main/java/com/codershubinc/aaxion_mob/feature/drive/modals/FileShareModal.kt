@@ -222,7 +222,15 @@ fun FileShareModal(
                 if (resp.isSuccessful && resp.body() != null) {
                     Result.success(resp.body()!!)
                 } else {
-                    Result.failure(IllegalStateException("Share request failed (HTTP ${resp.code()})"))
+                    Result.failure(
+                        IllegalStateException(
+                            com.codershubinc.aaxion_mob.core.network.ApiErrorFormatter.formatRetrofitError(
+                                response = resp,
+                                fallbackAction = "share",
+                                fallbackMessage = "Unable to generate share link"
+                            )
+                        )
+                    )
                 }
             }.getOrElse { Result.failure(it) }
         }

@@ -76,10 +76,13 @@ class AuthRepository {
                     )
                 }
             } else {
-                val errorBody = response.errorBody()?.string()
                 AuthResult(
                     success = false,
-                    errorMessage = errorBody ?: "HTTP ${response.code()}: Login failed"
+                    errorMessage = com.codershubinc.aaxion_mob.core.network.ApiErrorFormatter.formatRetrofitError(
+                        response = response,
+                        fallbackAction = "login",
+                        fallbackMessage = "Login failed. Please check your credentials."
+                    )
                 )
             }
         } catch (e: Exception) {

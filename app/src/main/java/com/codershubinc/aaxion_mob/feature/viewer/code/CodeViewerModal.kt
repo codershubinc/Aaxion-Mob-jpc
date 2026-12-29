@@ -139,7 +139,12 @@ fun CodeViewerModal(
                         throw IllegalStateException("Empty response received.")
                     }
                 } else {
-                    throw IllegalStateException("Server error: HTTP ${response.code}")
+                    throw IllegalStateException(
+                        com.codershubinc.aaxion_mob.core.network.ApiErrorFormatter.formatOkHttpError(
+                            response = response,
+                            fallbackMessage = "Failed to load code file."
+                        )
+                    )
                 }
             }
 

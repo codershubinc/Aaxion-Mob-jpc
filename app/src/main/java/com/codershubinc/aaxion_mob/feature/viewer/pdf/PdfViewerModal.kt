@@ -121,7 +121,13 @@ fun PdfViewerModal(
                             response.body!!.byteStream().copyTo(output)
                         }
                     } else {
-                        throw IllegalStateException("Failed to download document: HTTP ${response.code}")
+                        throw IllegalStateException(
+                            com.codershubinc.aaxion_mob.core.network.ApiErrorFormatter.formatOkHttpError(
+                                response = response,
+                                fallbackAction = "download",
+                                fallbackMessage = "Failed to download document."
+                            )
+                        )
                     }
                 }
 

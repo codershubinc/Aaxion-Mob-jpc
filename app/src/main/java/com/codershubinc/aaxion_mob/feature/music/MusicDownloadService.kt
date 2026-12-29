@@ -150,7 +150,11 @@ class MusicDownloadService : Service() {
             } else {
                 showResultNotification(
                     title = "Music download failed",
-                    message = "Server returned HTTP ${response.code()}"
+                    message = com.codershubinc.aaxion_mob.core.network.ApiErrorFormatter.formatRetrofitError(
+                        response = response,
+                        fallbackAction = "add_music",
+                        fallbackMessage = "Could not download track"
+                    )
                 )
             }
         } catch (e: Exception) {

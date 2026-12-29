@@ -68,15 +68,13 @@ internal fun shouldSkipHttpBodyLogging(path: String, contentType: String): Boole
 }
 
 /**
- * Selective HTTP logging interceptor that logs full bodies for JSON API requests/responses,
- * but omits file binary bodies for uploads, chunk streaming, artwork, backups, imports, and downloads.
+ * Selective HTTP logging interceptor that logs only concise request/status summaries ([HttpLoggingInterceptor.Level.BASIC])
+ * for REST endpoints (omitting headers and response JSON bodies), and silences noisy binary/chunk/artwork transfers.
  */
 class SelectiveHttpLoggingInterceptor : Interceptor {
-    private val bodyLogger = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.BODY
-    }
-    private val headersLogger = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.HEADERS
+    private val basicLogger = HttpLoggingInterceptor().apply {
+        level = HttpLoggingInterceptor.Level.BASIC
+        redactHeader("Authorization")
     }
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -84,11 +82,10 @@ class SelectiveHttpLoggingInterceptor : Interceptor {
         val path = request.url.encodedPath
         val contentType = request.body?.contentType()?.toString().orEmpty()
 
-        val logger = if (shouldSkipHttpBodyLogging(path, contentType)) {
-            headersLogger
+        return if (shouldSkipHttpBodyLogging(path, contentType)) {
+            chain.proceed(request)
         } else {
-            bodyLogger
+            basicLogger.intercept(chain)
         }
-        return logger.intercept(chain)
     }
 }

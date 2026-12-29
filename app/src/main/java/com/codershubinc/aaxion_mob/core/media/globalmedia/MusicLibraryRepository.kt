@@ -9,7 +9,10 @@ import com.codershubinc.aaxion_mob.core.model.MusicTrack
 import com.codershubinc.aaxion_mob.core.model.UpdateTrackRequest
 import com.codershubinc.aaxion_mob.core.network.Fetcher
 import com.codershubinc.aaxion_mob.core.server.ServerHandler
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,9 +59,15 @@ class MusicLibraryRepository(
     @Volatile
     private var favoritesLoaded = false
 
+    @Volatile
+    private var diskCacheHydrated = false
+
+    private val libraryGson = Gson()
+
     companion object {
         private const val PREFS_NAME = "aaxion_music_favorites"
         private const val KEY_FAVORITES = "favorite_track_ids"
+        private const val DISK_CACHE_FILENAME = "aaxion_music_library_cache.json"
         const val DEFAULT_STALE_TTL_MS = 2 * 60 * 1000L
 
         @Volatile
@@ -213,14 +222,19 @@ class MusicLibraryRepository(
             if (!forceRefresh && isCacheFreshFor(effectiveBase)) {
                 return
             }
-            if (currentSnapshot.tracks.isEmpty() && offlineManager != null) {
-                val immediateOffline = offlineManager.getOfflineMusicTracks()
-                if (immediateOffline.isNotEmpty()) {
+            if (currentSnapshot.tracks.isEmpty()) {
+                val diskTracks = context?.let { readTracksDiskCache(it) }.orEmpty()
+                val immediateFallback = if (diskTracks.isNotEmpty()) {
+                    diskTracks
+                } else {
+                    offlineManager?.getOfflineMusicTracks().orEmpty()
+                }
+                if (immediateFallback.isNotEmpty()) {
                     updateSnapshot { cur ->
                         cur.copy(
-                            tracks = immediateOffline,
-                            offlinePaths = offlineManager.offlineRecords.value.keys,
-                            isOfflineFallbackMode = true
+                            tracks = immediateFallback,
+                            offlinePaths = offlineManager?.offlineRecords?.value?.keys ?: cur.offlinePaths,
+                            isOfflineFallbackMode = diskTracks.isEmpty() && offlineManager != null
                         )
                     }
                 }
@@ -246,6 +260,7 @@ class MusicLibraryRepository(
                 if (response.isSuccessful) {
                     val fetched = response.body() ?: emptyList()
                     offlineManager?.syncTrackMetadataIfCached(fetched)
+                    context?.let { persistTracksDiskCache(it, fetched) }
                     updateSnapshot {
                         it.copy(
                             tracks = fetched,
@@ -283,6 +298,27 @@ class MusicLibraryRepository(
             } finally {
                 updateSnapshot { it.copy(isLoading = false) }
             }
+        }
+    }
+
+    private fun readTracksDiskCache(context: Context): List<MusicTrack> {
+        if (diskCacheHydrated) return emptyList()
+        diskCacheHydrated = true
+        return runCatching {
+            val file = File(context.cacheDir, DISK_CACHE_FILENAME)
+            if (!file.exists() || file.length() == 0L) return emptyList()
+            val listType = object : TypeToken<List<MusicTrack>>() {}.type
+            libraryGson.fromJson<List<MusicTrack>>(file.readText(), listType).orEmpty()
+        }.getOrDefault(emptyList())
+    }
+
+    private fun persistTracksDiskCache(context: Context, tracks: List<MusicTrack>) {
+        runCatching {
+            val file = File(context.cacheDir, DISK_CACHE_FILENAME)
+            val tmp = File(context.cacheDir, "$DISK_CACHE_FILENAME.tmp")
+            tmp.writeText(libraryGson.toJson(tracks))
+            if (file.exists()) file.delete()
+            tmp.renameTo(file)
         }
     }
 

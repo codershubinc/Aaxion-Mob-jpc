@@ -3,8 +3,11 @@ package com.codershubinc.aaxion_mob.feature.music.stats
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,9 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Restore
@@ -30,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -50,6 +56,11 @@ import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
 import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
 import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
 import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
+import com.codershubinc.aaxion_mob.ui.theme.AccentAmber
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_mob.ui.theme.GlassSurfaceTint
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 import com.codershubinc.aaxion_mob.ui.theme.MusicQuickCardBg
@@ -328,6 +339,7 @@ internal fun StatsBackupSheet(
     val dryRunReport = pendingDryRunReport
     val previewUri = pendingImportUri
     if (dryRunReport != null && previewUri != null) {
+        val badgeShape = RoundedCornerShape(CornerRadiusSmall)
         GlassDialog(
             onDismissRequest = {
                 pendingDryRunReport = null
@@ -335,34 +347,92 @@ internal fun StatsBackupSheet(
             },
             accentHighlight = accentColor
         ) {
-            Text(
-                text = "Confirm Streaming Import",
-                color = TextPrimary,
-                fontSize = 17.sp,
-                fontFamily = ModernSans,
-                fontWeight = FontWeight.Black
-            )
-            Spacer(modifier = Modifier.height(StatsSpacing.CompactGap))
-            Text(
-                text = "Format: ${dryRunReport.format.ifBlank { "auto" }} • Device: ${dryRunReport.deviceName.ifBlank { dryRunReport.deviceId }}",
-                color = accentColor,
-                fontSize = 12.sp,
-                fontFamily = JetBrainsMono
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(badgeShape)
+                        .background(accentColor.copy(alpha = 0.14f))
+                        .border(0.8.dp, accentColor.copy(alpha = 0.35f), badgeShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FileUpload,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "IMPORT PREVIEW",
+                        color = accentColor,
+                        fontSize = 10.sp,
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Text(
+                        text = "Confirm Streaming Import",
+                        color = TextPrimary,
+                        fontSize = 16.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                AaxionIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    onClick = {
+                        pendingDryRunReport = null
+                        pendingImportUri = null
+                    },
+                    variant = AaxionButtonVariant.SECONDARY,
+                    size = 28.dp,
+                    iconSize = 14.dp,
+                    enabled = !busyAction,
+                    cornerRadius = CornerRadiusSmall,
+                    accentColor = accentColor
+                )
+            }
             Spacer(modifier = Modifier.height(StatsSpacing.ItemGap))
-            Text(
-                text = buildString {
-                    appendLine("Tracks: ${dryRunReport.tracksImported} (linked: ${dryRunReport.linkedAaxionTracks})")
-                    appendLine("Plays to import: ${dryRunReport.playsImported} (dupes skipped: ${dryRunReport.playsSkippedDupes})")
-                    appendLine("Daily rows: ${dryRunReport.dailyStatsImported} • Artwork saved: ${dryRunReport.artworksSaved}")
-                    if (dryRunReport.warnings.isNotEmpty()) {
-                        append("Warnings: ${dryRunReport.warnings.joinToString("; ")}")
-                    }
-                }.trim(),
-                color = MusicTextSecondary,
-                fontSize = 12.sp,
-                fontFamily = ModernSans
+            val previewRows = listOf(
+                "Format" to dryRunReport.format.ifBlank { "auto" },
+                "Device" to dryRunReport.deviceName.ifBlank { dryRunReport.deviceId },
+                "Tracks Imported" to "${dryRunReport.tracksImported} (${dryRunReport.linkedAaxionTracks} linked)",
+                "Plays to Import" to "${dryRunReport.playsImported} (${dryRunReport.playsSkippedDupes} skipped)",
+                "Daily Rows" to dryRunReport.dailyStatsImported.toString(),
+                "Artworks Saved" to dryRunReport.artworksSaved.toString()
             )
+            InsetGroupedGlassCard(
+                cornerRadius = CornerRadiusMedium,
+                backgroundColor = GlassSurfaceTint
+            ) {
+                previewRows.forEachIndexed { idx, (label, value) ->
+                    if (idx > 0) InsetGlassDivider(startIndent = 14.dp)
+                    ImportPreviewSpecRow(label = label, value = value)
+                }
+            }
+            if (dryRunReport.warnings.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(StatsSpacing.CompactGap))
+                InsetGroupedGlassCard(
+                    cornerRadius = CornerRadiusSmall,
+                    backgroundColor = AccentAmber.copy(alpha = 0.10f),
+                    accentHighlight = AccentAmber
+                ) {
+                    Text(
+                        text = "Warnings: ${dryRunReport.warnings.joinToString("; ")}",
+                        color = AccentAmber,
+                        fontSize = 11.5.sp,
+                        fontFamily = ModernSans,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(StatsSpacing.CardPadding))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -408,5 +478,32 @@ internal fun StatsBackupSheet(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ImportPreviewSpecRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            color = TextTertiary,
+            fontSize = 11.5.sp,
+            fontFamily = ModernSans
+        )
+        Text(
+            text = value,
+            color = TextPrimary,
+            fontSize = 12.sp,
+            fontFamily = JetBrainsMono,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

@@ -177,6 +177,18 @@ class MusicPlaylistRepository private constructor(context: Context) {
         }
     }
 
+    fun renamePlaylist(playlistId: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        _playlists.update { current ->
+            val updated = current.map { pl ->
+                if (pl.id == playlistId) pl.copy(name = clean) else pl
+            }
+            persist(updated)
+            updated
+        }
+    }
+
     companion object {
         @Volatile
         private var instance: MusicPlaylistRepository? = null

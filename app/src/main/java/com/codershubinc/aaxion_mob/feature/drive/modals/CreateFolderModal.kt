@@ -2,18 +2,35 @@ package com.codershubinc.aaxion_mob.feature.drive.modals
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -21,13 +38,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusModal
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
+import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.ScrimDark
+import com.codershubinc.aaxion_mob.ui.theme.SurfaceModalOled
+import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
+import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
+import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
+
+private object FolderModalSpacing {
+    val MaxWidth = 400.dp
+    val OuterPadding = 20.dp
+    val ContentPadding = 18.dp
+    val Gap = 12.dp
+    val BadgeSize = 28.dp
+    val BadgeIcon = 15.dp
+    val CloseSize = 28.dp
+}
 
 /**
- * AMOLED Glass modal dialog for creating a new server directory.
+ * Obsidian Flagship modal dialog for creating a new server directory.
  */
 @Composable
 fun CreateFolderModal(
@@ -41,63 +81,95 @@ fun CreateFolderModal(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
     ) {
-        SyncDialogWindow()
+        SyncDialogWindow(clearDimBehind = true)
         Box(
             modifier = Modifier
-                .padding(24.dp)
-                .fillMaxWidth(0.92f)
-                .clip(dialogShape)
-                .background(SurfaceModalOled)
-                .border(0.8.dp, GlassBrushes.specularBorder(accentColor), dialogShape)
-                .padding(20.dp)
+                .fillMaxSize()
+                .background(ScrimDark)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .padding(FolderModalSpacing.OuterPadding),
+            contentAlignment = Alignment.Center
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = FolderModalSpacing.MaxWidth)
+                    .fillMaxWidth()
+                    .clip(dialogShape)
+                    .background(SurfaceModalOled)
+                    .border(1.dp, GlassBrushes.modalTopLitBorder(), dialogShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .padding(FolderModalSpacing.ContentPadding),
+                verticalArrangement = Arrangement.spacedBy(FolderModalSpacing.Gap)
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    val badgeShape = RoundedCornerShape(CornerRadiusSmall)
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(CornerRadiusChip))
-                            .background(accentColor.copy(alpha = 0.15f)),
+                            .size(FolderModalSpacing.BadgeSize)
+                            .clip(badgeShape)
+                            .background(accentColor.copy(alpha = 0.14f))
+                            .border(0.8.dp, accentColor.copy(alpha = 0.35f), badgeShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.CreateNewFolder,
-                            contentDescription = "New Folder",
+                            contentDescription = null,
                             tint = accentColor,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(FolderModalSpacing.BadgeIcon)
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "New Folder",
                             color = TextPrimary,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold
+                            fontFamily = ModernSans,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = "In: $parentPath",
                             color = TextSecondary,
-                            fontSize = 11.sp,
+                            fontFamily = ModernSans,
+                            fontSize = 11.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                    AaxionIconButton(
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss,
+                        variant = AaxionButtonVariant.SECONDARY,
+                        size = FolderModalSpacing.CloseSize,
+                        iconSize = 14.dp
+                    )
+                }
 
                 OutlinedTextField(
                     value = folderName,
                     onValueChange = { folderName = it },
-                    placeholder = { Text("Folder name", color = TextTertiary, fontSize = 14.sp) },
+                    placeholder = { Text("Folder name", color = TextTertiary, fontSize = 13.sp) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accentColor,
@@ -106,7 +178,7 @@ fun CreateFolderModal(
                         unfocusedTextColor = TextPrimary,
                         cursorColor = accentColor
                     ),
-                    shape = RoundedCornerShape(CornerRadiusCardCompact),
+                    shape = RoundedCornerShape(CornerRadiusPill),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = {
                         val trimmed = folderName.trim()
@@ -115,30 +187,28 @@ fun CreateFolderModal(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    GlassButton(
+                    AaxionButton(
                         text = "Cancel",
                         onClick = onDismiss,
-                        isPrimary = false,
-                        cornerRadius = CornerRadiusPill
+                        variant = AaxionButtonVariant.SECONDARY,
+                        size = AaxionButtonSize.SM,
+                        accentColor = accentColor
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    GlassButton(
+                    AaxionButton(
                         text = "Create",
                         onClick = {
                             val trimmed = folderName.trim()
                             if (trimmed.isNotBlank()) onConfirm(trimmed)
                         },
                         enabled = folderName.trim().isNotBlank(),
-                        isPrimary = true,
-                        accentColor = accentColor,
-                        cornerRadius = CornerRadiusPill
+                        variant = AaxionButtonVariant.PRIMARY,
+                        size = AaxionButtonSize.SM,
+                        accentColor = accentColor
                     )
                 }
             }

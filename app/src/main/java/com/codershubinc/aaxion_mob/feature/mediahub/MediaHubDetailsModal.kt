@@ -6,9 +6,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,13 +47,14 @@ import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
 import com.codershubinc.aaxion_mob.core.external.watchlibrary.WatchLibraryMediaEntry
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
 import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 /**
- * Full-bleed glassmorphic popup modal matching the expanded card style:
- * 20dp rounded corners, warm amber glow border, 1.04x spring-scaled poster,
- * 78% gradient scrim, and frosted tag chips.
+ * Full-bleed Obsidian Flagship poster details modal for Media Hub items.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MediaHubDetailsModal(
     entry: WatchLibraryMediaEntry,
@@ -103,7 +105,7 @@ fun MediaHubDetailsModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f))
+                .background(ScrimDark)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -111,7 +113,7 @@ fun MediaHubDetailsModal(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            val cardShape = RoundedCornerShape(CornerRadiusCard)
+            val cardShape = RoundedCornerShape(CornerRadiusModal)
             Surface(
                 modifier = Modifier
                     .widthIn(min = 290.dp, max = if (isTablet) 440.dp else 360.dp)
@@ -122,13 +124,13 @@ fun MediaHubDetailsModal(
                         scaleY = modalScale
                     }
                     .clip(cardShape)
-                    .border(1.dp, AccentAmber.copy(alpha = 0.45f), cardShape)
+                    .border(1.dp, GlassBrushes.modalTopLitBorder(), cardShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {}
                     ),
-                color = MediaPosterBg,
+                color = SurfaceModalOled,
                 shadowElevation = 24.dp,
                 shape = cardShape
             ) {
@@ -156,34 +158,27 @@ fun MediaHubDetailsModal(
                         Icon(
                             imageVector = if (isSeries) Icons.Default.LiveTv else Icons.Default.Movie,
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.22f),
+                            tint = TextTertiary,
                             modifier = Modifier
                                 .size(48.dp)
                                 .align(Alignment.Center)
                         )
                     }
 
-                    // 2. Top-Left Close (✕) Button (10dp inset)
-                    Box(
+                    // 2. Top-Left Close Button
+                    AaxionIconButton(
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss,
+                        variant = AaxionButtonVariant.SECONDARY,
+                        size = 30.dp,
+                        iconSize = 15.dp,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(12.dp)
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.72f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    )
 
-                    // 3. Top-Right Type Badge (12dp inset)
+                    // 3. Top-Right Type Badge
                     val badgeShape = RoundedCornerShape(CornerRadiusCompact)
                     Box(
                         modifier = Modifier
@@ -195,15 +190,15 @@ fun MediaHubDetailsModal(
                                     Modifier.background(AccentAmber)
                                 } else {
                                     Modifier
-                                        .background(Color.Black.copy(alpha = 0.72f))
-                                        .border(0.8.dp, Color.White.copy(alpha = 0.22f), badgeShape)
+                                        .background(SurfaceModalOled.copy(alpha = 0.85f))
+                                        .border(0.8.dp, GlassHairline, badgeShape)
                                 }
                             )
                             .padding(horizontal = 8.dp, vertical = 3.5.dp)
                     ) {
                         Text(
                             text = if (isSeries) "SERIES" else "MOVIE",
-                            color = if (isSeries) Color.Black else Color.White,
+                            color = if (isSeries) AaxionBg else TextPrimary,
                             fontSize = 10.sp,
                             fontFamily = ModernSans,
                             fontWeight = FontWeight.Bold,
@@ -292,13 +287,13 @@ fun MediaHubDetailsModal(
                         Text(
                             text = entry.title,
                             style = TextStyle(
-                                color = Color.White,
+                                color = TextPrimary,
                                 fontSize = 18.sp,
                                 fontFamily = ModernSans,
                                 fontWeight = FontWeight.Bold,
                                 lineHeight = 22.sp,
                                 shadow = Shadow(
-                                    color = Color.Black.copy(alpha = 0.85f),
+                                    color = AaxionBg.copy(alpha = 0.85f),
                                     offset = Offset(0f, 1.5f),
                                     blurRadius = 4f
                                 )
@@ -318,7 +313,7 @@ fun MediaHubDetailsModal(
                             )
                         }
 
-                        // Small dark frosted genre / runtime tag chips
+                        // Wrapping genre / runtime tag pills
                         val tags = buildList {
                             if (entry.runtime.isNotBlank() && !entry.runtime.equals("N/A", ignoreCase = true)) {
                                 add(entry.runtime)
@@ -326,18 +321,17 @@ fun MediaHubDetailsModal(
                             addAll(entry.genres.take(4))
                         }
                         if (tags.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 tags.forEach { tag ->
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(CornerRadiusSmall))
-                                            .background(Color.Black.copy(alpha = 0.55f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(CornerRadiusSmall))
+                                            .background(Surface2.copy(alpha = 0.85f))
+                                            .border(0.75.dp, GlassHairline, RoundedCornerShape(CornerRadiusSmall))
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
                                         Text(

@@ -4,20 +4,32 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,15 +37,48 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
-import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
+import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
+import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.designsystem.components.FileVisualIcon
 import com.codershubinc.aaxion_mob.ui.designsystem.components.resolveFileStyle
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusModal
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
+import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
+import com.codershubinc.aaxion_mob.ui.theme.GlassSurfaceTint
+import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
+import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.ScrimDark
+import com.codershubinc.aaxion_mob.ui.theme.Surface2
+import com.codershubinc.aaxion_mob.ui.theme.SurfaceModalOled
+import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
+import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
+import com.codershubinc.aaxion_mob.ui.theme.TextSlateLight
+
+private object DownloadModalSpacing {
+    val ModalMaxWidth = 380.dp
+    val OuterPadding = 20.dp
+    val ContentPadding = 18.dp
+    val SectionGap = 12.dp
+    val RowGap = 10.dp
+    val BadgeSize = 28.dp
+    val BadgeIconSize = 15.dp
+    val CloseSize = 28.dp
+    val DividerIndent = 12.dp
+}
 
 /**
- * Responsive confirmation dialog shown before downloading non-previewable files.
- * Automatically adapts dimensions, icon scales, and padding for optimal tablet and phone UX.
+ * Obsidian Flagship confirmation modal before downloading non-previewable files.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloadConfirmModal(
     file: FileItem,
@@ -42,14 +87,9 @@ fun DownloadConfirmModal(
     onDismiss: () -> Unit,
     onConfirmDownload: () -> Unit
 ) {
-    val configuration = LocalConfiguration.current
-    val screenWidthDp = configuration.screenWidthDp
-    val isTablet = screenWidthDp >= 600
-
     val accentColor = LocalAccentColor.current
     val fileStyle = resolveFileStyle(file)
-    val cardShape = RoundedCornerShape(if (isTablet) CornerRadiusCard else CornerRadiusSearchPill)
-    val modalWidth = if (isTablet) 320.dp else (screenWidthDp * 0.85f).dp.coerceIn(280.dp, 350.dp)
+    val modalShape = RoundedCornerShape(CornerRadiusModal)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -64,143 +104,181 @@ fun DownloadConfirmModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.65f))
+                .background(ScrimDark)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onDismiss
-                ),
+                )
+                .padding(DownloadModalSpacing.OuterPadding),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier
-                    .width(modalWidth)
-                    .clip(cardShape)
-                    .background(GlassBrushes.glassSurface(accent = accentColor, isHighlighted = false))
-                    .border(1.dp, GlassBrushes.specularBorder(accentColor.copy(alpha = 0.40f)), cardShape)
+                    .widthIn(max = DownloadModalSpacing.ModalMaxWidth)
+                    .fillMaxWidth()
+                    .clip(modalShape)
+                    .background(SurfaceModalOled)
+                    .border(1.dp, GlassBrushes.modalTopLitBorder(), modalShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = {} // Prevent dismiss when tapping inside the modal card
+                        onClick = {}
                     )
-                    .padding(if (isTablet) 18.dp else 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(DownloadModalSpacing.ContentPadding),
+                verticalArrangement = Arrangement.spacedBy(DownloadModalSpacing.SectionGap)
             ) {
-                // Header: Visual Icon in Squircle Container
-                val iconBoxSize = if (isTablet) 46.dp else 50.dp
-                val iconSize = if (isTablet) 24.dp else 26.dp
-                Box(
-                    modifier = Modifier
-                        .size(iconBoxSize)
-                        .clip(RoundedCornerShape(CornerRadiusPill))
-                        .background(fileStyle.containerBrush)
-                        .border(0.8.dp, fileStyle.tint.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusPill)),
-                    contentAlignment = Alignment.Center
+                // Header: Tinted Icon Badge + Title + Secondary Close Button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DownloadModalSpacing.RowGap)
                 ) {
-                    FileVisualIcon(
-                        fileStyle = fileStyle,
-                        iconSize = iconSize
+                    val badgeShape = RoundedCornerShape(CornerRadiusSmall)
+                    Box(
+                        modifier = Modifier
+                            .size(DownloadModalSpacing.BadgeSize)
+                            .clip(badgeShape)
+                            .background(fileStyle.tint.copy(alpha = 0.14f))
+                            .border(0.8.dp, fileStyle.tint.copy(alpha = 0.35f), badgeShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        FileVisualIcon(
+                            fileStyle = fileStyle,
+                            iconSize = DownloadModalSpacing.BadgeIconSize
+                        )
+                    }
+                    Text(
+                        text = "Download File?",
+                        color = TextPrimary,
+                        fontSize = 15.5.sp,
+                        fontFamily = ModernSans,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AaxionIconButton(
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss,
+                        variant = AaxionButtonVariant.SECONDARY,
+                        size = DownloadModalSpacing.CloseSize,
+                        iconSize = 14.dp
                     )
                 }
 
-                Spacer(modifier = Modifier.height(if (isTablet) 10.dp else 12.dp))
-
-                // Title
-                Text(
-                    text = "Download File?",
-                    color = Color.White,
-                    fontSize = if (isTablet) 16.sp else 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Description
                 Text(
                     text = "This file cannot be previewed in-app. Would you like to download it to your device?",
                     color = TextSecondary,
+                    fontFamily = ModernSans,
                     fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    textAlign = TextAlign.Center
+                    lineHeight = 17.sp
                 )
 
-                Spacer(modifier = Modifier.height(if (isTablet) 12.dp else 14.dp))
+                // File Badges
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val pillShape = RoundedCornerShape(CornerRadiusPill)
+                    if (file.extension.isNotBlank()) {
+                        Text(
+                            text = file.extension.uppercase().take(6),
+                            color = accentColor,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(pillShape)
+                                .background(accentColor.copy(alpha = 0.14f))
+                                .border(0.75.dp, accentColor.copy(alpha = 0.35f), pillShape)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = IntentUtils.formatFileSize(file.size),
+                        color = TextSlateLight,
+                        fontFamily = JetBrainsMono,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(pillShape)
+                            .background(Surface2)
+                            .border(0.75.dp, GlassHairline, pillShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
 
-                // File Details Box
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(CornerRadiusPill))
-                        .background(Color.Black.copy(alpha = 0.30f))
-                        .border(0.75.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill))
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                // Spec Card
+                InsetGroupedGlassCard(
+                    cornerRadius = CornerRadiusMedium,
+                    backgroundColor = GlassSurfaceTint
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = file.displayName(28),
-                                color = TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = IntentUtils.formatFileSize(file.size),
-                                color = TextTertiary,
-                                fontSize = 11.sp
-                            )
-                        }
-
-                        if (file.extension.isNotBlank()) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(CornerRadiusCompact))
-                                    .background(accentColor.copy(alpha = 0.15f))
-                                    .border(0.6.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusCompact))
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = file.extension.uppercase().take(5),
-                                    color = accentColor,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                        Text(
+                            text = "Name",
+                            color = TextSecondary,
+                            fontFamily = ModernSans,
+                            fontSize = 11.5.sp
+                        )
+                        Text(
+                            text = file.name,
+                            color = TextPrimary,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 11.5.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.MiddleEllipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    InsetGlassDivider(startIndent = DownloadModalSpacing.DividerIndent)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Path",
+                            color = TextSecondary,
+                            fontFamily = ModernSans,
+                            fontSize = 11.5.sp
+                        )
+                        Text(
+                            text = file.rawPath,
+                            color = TextSlateLight,
+                            fontFamily = JetBrainsMono,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.MiddleEllipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Action Buttons: Cancel and Download
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(DownloadModalSpacing.RowGap)
                 ) {
-                    GlassButton(
+                    AaxionButton(
                         text = "Cancel",
                         onClick = onDismiss,
-                        isPrimary = false,
-                        cornerRadius = CornerRadiusCardCompact,
+                        variant = AaxionButtonVariant.SECONDARY,
+                        size = AaxionButtonSize.MD,
+                        accentColor = accentColor,
                         modifier = Modifier.weight(1f)
                     )
-
-                    GlassButton(
+                    AaxionButton(
                         text = "Download",
                         onClick = onConfirmDownload,
-                        isPrimary = true,
+                        variant = AaxionButtonVariant.PRIMARY,
+                        size = AaxionButtonSize.MD,
                         icon = Icons.Default.Download,
                         accentColor = accentColor,
-                        cornerRadius = CornerRadiusCardCompact,
                         modifier = Modifier.weight(1f)
                     )
                 }

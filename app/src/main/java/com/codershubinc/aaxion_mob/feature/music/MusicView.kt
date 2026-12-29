@@ -163,7 +163,10 @@ fun MusicView(
     var showStatsScreen by remember { mutableStateOf(false) }
     var menuTargetTrack by remember { mutableStateOf<MusicTrack?>(null) }
     var playlistDialogTrack by remember { mutableStateOf<MusicTrack?>(null) }
+    var editMetadataTrack by remember { mutableStateOf<MusicTrack?>(null) }
     var infoDialogTrack by remember { mutableStateOf<MusicTrack?>(null) }
+    var renamePlaylistTarget by remember { mutableStateOf<com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylist?>(null) }
+    var libraryViewMode by remember { mutableStateOf(MusicLibraryViewMode.GRID) }
 
     BackHandler(enabled = showStatsScreen) {
         showStatsScreen = false
@@ -571,6 +574,27 @@ fun MusicView(
                                         onPlayPlaylist = { playlist ->
                                             manager.playPlaylist(playlist, token, serverUri)
                                         },
+                                        onShufflePlaylist = { playlist ->
+                                            val plTracks = playlist.toMusicTracks()
+                                            if (plTracks.isNotEmpty()) {
+                                                manager.playMusicQueue(
+                                                    tracks = plTracks,
+                                                    startIndex = 0,
+                                                    shuffle = true,
+                                                    token = token,
+                                                    baseUrl = serverUri
+                                                )
+                                            }
+                                        },
+                                        onSavePlaylistOffline = { playlist ->
+                                            val plTracks = playlist.toMusicTracks()
+                                            if (plTracks.isNotEmpty()) {
+                                                offlineCacheManager.downloadAllOffline(plTracks, serverUri, token) { completed, _ ->
+                                                    AaxionToast.show(context, "Saved $completed track(s) from ${playlist.name} offline")
+                                                }
+                                            }
+                                        },
+                                        onRenamePlaylist = { playlist -> renamePlaylistTarget = playlist },
                                         onDeletePlaylist = { playlist ->
                                             playlistRepository.deletePlaylist(playlist.id)
                                         }
@@ -585,6 +609,8 @@ fun MusicView(
                                 totalTrackCount = libraryStats.totalTracks,
                                 filteredTrackCount = displayTracks.size,
                                 isCompactLayout = isCompactLayout,
+                                viewMode = libraryViewMode,
+                                onViewModeChange = { libraryViewMode = it },
                                 onSelectFilter = { filter -> musicViewModel.selectedFilter = filter }
                             )
 
@@ -656,6 +682,111 @@ fun MusicView(
                                     }
                                 }
                             }
+                        }
+                    } else if (libraryViewMode == MusicLibraryViewMode.LIST) {
+                        itemsIndexed(
+                            items = displayTracks,
+                            key = { _, track -> "row-${track.id}" },
+                            span = { _, _ -> GridItemSpan(maxLineSpan) }
+                        ) { index, track ->
+                            val isCurrentTrack = activeTrackState.musicTrackId == track.id ||
+                                activeTrackState.currentRawPath == track.filePath
+                            val isOffline = track.filePath in offlineRecords
+                            val trackDownloadProgress = downloadingProgress[track.filePath]
+                            val isFavorite = track.id in musicViewModel.favoriteTrackIds
+
+                            MusicTrackListRow(
+                                index = index,
+                                track = track,
+                                isCurrentTrack = isCurrentTrack,
+                                isPlaying = isCurrentTrack && activeTrackState.isPlaying,
+                                serverUri = serverUri,
+                                token = token,
+                                isFavorite = isFavorite,
+                                isOfflineCached = isOffline,
+                                downloadProgress = trackDownloadProgress,
+                                onLongClick = { menuTargetTrack = track },
+                                menuContent = {
+                                    MusicTrackOptionsMenu(
+                                        expanded = menuTargetTrack?.id == track.id,
+                                        onDismiss = { menuTargetTrack = null },
+                                        track = track,
+                                        isCurrentTrack = isCurrentTrack,
+                                        isPlaying = isCurrentTrack && activeTrackState.isPlaying,
+                                        isFavorite = isFavorite,
+                                        isOfflineCached = isOffline,
+                                        isDownloading = trackDownloadProgress != null,
+                                        accentColor = accentColor,
+                                        onPlayOrTogglePause = {
+                                            if (isCurrentTrack) {
+                                                manager.togglePlayPause()
+                                            } else {
+                                                manager.playMusicQueue(
+                                                    tracks = displayTracks,
+                                                    startIndex = index,
+                                                    shuffle = false,
+                                                    token = token,
+                                                    baseUrl = serverUri
+                                                )
+                                            }
+                                        },
+                                        onPlayNext = {
+                                            manager.playNextInQueue(track, token = token, baseUrl = serverUri)
+                                            AaxionToast.show(context, "Playing next: ${track.cleanTitle}")
+                                        },
+                                        onAddToQueue = {
+                                            manager.addToQueue(track, token = token, baseUrl = serverUri)
+                                            AaxionToast.show(context, "Added to queue: ${track.cleanTitle}")
+                                        },
+                                        onToggleFavorite = {
+                                            musicViewModel.toggleFavorite(context, track.id)
+                                        },
+                                        onToggleOffline = {
+                                            offlineCacheManager.toggleOfflineTrack(
+                                                track = track,
+                                                baseUrl = serverUri,
+                                                token = token
+                                            )
+                                        },
+                                        onAddToPlaylist = {
+                                            playlistDialogTrack = track
+                                        },
+                                        onDownloadFile = {
+                                            if (serverUri.isBlank() || token.isBlank()) {
+                                                AaxionToast.error("Server connection required to download")
+                                            } else {
+                                                val downloadUrl = AaxionUrlBuilder.buildDownloadUrl(serverUri, track.filePath, token)
+                                                val ext = track.filePath.substringAfterLast('.', "mp3")
+                                                val fileName = "${track.cleanTitle}.$ext"
+                                                DownloadHelper.enqueueDownload(context, downloadUrl, fileName, token)
+                                            }
+                                        },
+                                        onEditMetadata = {
+                                            editMetadataTrack = track
+                                        },
+                                        onShowDetails = {
+                                            infoDialogTrack = track
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(200),
+                                    fadeOutSpec = tween(150),
+                                    placementSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ),
+                                onClick = {
+                                    manager.playMusicQueue(
+                                        tracks = displayTracks,
+                                        startIndex = index,
+                                        shuffle = false,
+                                        token = token,
+                                        baseUrl = serverUri
+                                    )
+                                }
+                            )
                         }
                     } else {
                         itemsIndexed(
@@ -742,6 +873,9 @@ fun MusicView(
                                                 val fileName = "${track.cleanTitle}.$ext"
                                                 DownloadHelper.enqueueDownload(context, downloadUrl, fileName, token)
                                             }
+                                        },
+                                        onEditMetadata = {
+                                            editMetadataTrack = track
                                         },
                                         onShowDetails = {
                                             infoDialogTrack = track
@@ -837,10 +971,46 @@ fun MusicView(
         )
     }
 
+    editMetadataTrack?.let { target ->
+        EditTrackMetadataDialog(
+            track = target,
+            accentColor = accentColor,
+            onDismiss = { editMetadataTrack = null },
+            onSave = { req ->
+                musicViewModel.updateTrack(
+                    baseUrl = serverUri,
+                    token = token,
+                    request = req,
+                    tokenManager = tokenManager
+                ) { ok ->
+                    if (ok) {
+                        AaxionToast.success("Updated track metadata")
+                    } else {
+                        AaxionToast.error("Failed to update track metadata")
+                    }
+                    editMetadataTrack = null
+                }
+            }
+        )
+    }
+
+    renamePlaylistTarget?.let { target ->
+        RenamePlaylistDialog(
+            playlist = target,
+            accentColor = accentColor,
+            onDismiss = { renamePlaylistTarget = null },
+            onConfirm = { newName ->
+                playlistRepository.renamePlaylist(target.id, newName)
+                renamePlaylistTarget = null
+            }
+        )
+    }
+
     infoDialogTrack?.let { target ->
         MusicTrackDetailsDialog(
             track = target,
             accentColor = accentColor,
+            isOfflineCached = target.filePath in offlineRecords,
             onDismiss = { infoDialogTrack = null }
         )
     }

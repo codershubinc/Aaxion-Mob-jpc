@@ -274,7 +274,6 @@ class ServerHandler private constructor(private val appContext: Context) {
                             _state.update { it.copy(serverTxtMetadata = txt) }
                         }
                     ).also { it.startDiscovery() }
-                    Log.d(TAG, "Started global mDNS ServerDiscovery")
                 } catch (e: Throwable) {
                     Log.e(TAG, "Failed to start ServerDiscovery", e)
                 }
@@ -379,7 +378,6 @@ class ServerHandler private constructor(private val appContext: Context) {
             }
         }
         if (addedNew) {
-            Log.d(TAG, "Discovered LAN server: $normalized")
             val snap = _state.value
             val addedPriority = snap.discoveredRoutes[normalized]?.priority
                 ?: DiscoveryRouteParser.fallbackHostPriority(ServerEndpointNormalizer.extractHost(normalized))
@@ -947,7 +945,6 @@ class ServerHandler private constructor(private val appContext: Context) {
             }
             cm.registerDefaultNetworkCallback(callback)
             networkCallback = callback
-            Log.d(TAG, "Registered system default NetworkCallback for LAN <-> Tunnel failover.")
         } catch (e: Throwable) {
             Log.w(TAG, "Could not register ConnectivityManager NetworkCallback", e)
         }

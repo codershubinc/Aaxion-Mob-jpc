@@ -272,16 +272,16 @@ fun GlassDialog(
         properties = properties
     ) {
         SyncDialogWindow()
-        val shape = RoundedCornerShape(CornerRadiusCard)
+        val shape = RoundedCornerShape(CornerRadiusModal)
         Column(
             modifier = modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .clip(shape)
-                .background(Surface1)
+                .background(SurfaceModalOled)
                 .border(
                     width = 1.dp,
-                    brush = GlassBrushes.specularBorder(accentHighlight),
+                    brush = GlassBrushes.modalTopLitBorder(),
                     shape = shape
                 )
                 .padding(20.dp)
@@ -291,7 +291,7 @@ fun GlassDialog(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
-                    textAlign = TextAlign.Center,
+                    textAlign = TextAlign.Start,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(14.dp))

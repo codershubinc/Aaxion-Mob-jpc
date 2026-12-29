@@ -7,24 +7,44 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Launch
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,20 +52,42 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.network.buildDownloadUrl
-import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
 import com.codershubinc.aaxion_mob.core.util.FileOpenHelper
+import com.codershubinc.aaxion_mob.core.util.download.DownloadHelper
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
-import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
+import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
+import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
+import com.codershubinc.aaxion_mob.ui.designsystem.SyncDialogWindow
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.designsystem.components.FileVisualIcon
 import com.codershubinc.aaxion_mob.ui.designsystem.components.resolveFileStyle
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMicro
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusModal
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
+import com.codershubinc.aaxion_mob.ui.theme.GlassSurfaceTint
+import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
+import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.ScrimDark
+import com.codershubinc.aaxion_mob.ui.theme.Surface1
+import com.codershubinc.aaxion_mob.ui.theme.Surface2
+import com.codershubinc.aaxion_mob.ui.theme.SurfaceModalOled
+import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
+import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
+import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 import kotlinx.coroutines.launch
 
 /**
- * Flagship "Open in App" modal modeled after native Android file manager dialogs.
- * Shown when an in-built viewer is not available or when the user wants to hand off
- * the file to an external app installed on the device.
+ * Obsidian Flagship modal shown when handing off a remote file to an external Android app
+ * or switching to an alternate built-in viewer.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OpenFileInAppModal(
     file: FileItem,
@@ -63,8 +105,9 @@ fun OpenFileInAppModal(
 
     val accentColor = LocalAccentColor.current
     val fileStyle = resolveFileStyle(file)
-    val cardShape = RoundedCornerShape(if (isTablet) CornerRadiusCard else CornerRadiusSearchPill)
-    val modalWidth = if (isTablet) 360.dp else (configuration.screenWidthDp * 0.90f).dp.coerceIn(300.dp, 380.dp)
+    val modalShape = RoundedCornerShape(CornerRadiusModal)
+    val badgeShape = RoundedCornerShape(CornerRadiusSmall)
+    val modalWidth = if (isTablet) 390.dp else (configuration.screenWidthDp * 0.90f).dp.coerceIn(308.dp, 400.dp)
 
     var isPreparingFile by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
@@ -87,7 +130,7 @@ fun OpenFileInAppModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.85f))
+                .background(ScrimDark)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -98,145 +141,145 @@ fun OpenFileInAppModal(
             Column(
                 modifier = Modifier
                     .width(modalWidth)
-                    .clip(cardShape)
-                    .background(ViewerSurfaceDark)
-                    .border(1.dp, GlassHairline, cardShape)
+                    .clip(modalShape)
+                    .background(SurfaceModalOled)
+                    .border(1.dp, GlassBrushes.modalTopLitBorder(), modalShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = {} // Intercept taps inside card
+                        onClick = {}
                     )
-                    .padding(if (isTablet) 20.dp else 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // File Visual Icon Squircle
-                Box(
-                    modifier = Modifier
-                        .size(if (isTablet) 52.dp else 56.dp)
-                        .clip(RoundedCornerShape(CornerRadiusCardCompact))
-                        .background(fileStyle.containerBrush)
-                        .border(1.dp, fileStyle.tint.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusCardCompact)),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    FileVisualIcon(fileStyle = fileStyle, iconSize = 28.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(badgeShape)
+                            .background(fileStyle.tint.copy(alpha = 0.14f))
+                            .border(0.8.dp, fileStyle.tint.copy(alpha = 0.35f), badgeShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        FileVisualIcon(fileStyle = fileStyle, iconSize = 15.dp)
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "OPEN WITH APP",
+                            color = accentColor,
+                            fontSize = 10.sp,
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                        Text(
+                            text = "External Handoff & Viewers",
+                            color = TextPrimary,
+                            fontSize = 15.sp,
+                            fontFamily = ModernSans,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    AaxionIconButton(
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss,
+                        variant = AaxionButtonVariant.SECONDARY,
+                        size = 28.dp,
+                        iconSize = 14.dp,
+                        enabled = !isPreparingFile,
+                        cornerRadius = CornerRadiusSmall,
+                        accentColor = accentColor
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Title
-                Text(
-                    text = "Open with App",
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(3.dp))
-
-                Text(
-                    text = "Choose how you would like to open this file",
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // File Details Card Box
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(CornerRadiusPill))
-                        .background(Surface2)
-                        .border(0.75.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill))
-                        .padding(horizontal = 14.dp, vertical = 11.dp)
+                InsetGroupedGlassCard(
+                    cornerRadius = CornerRadiusMedium,
+                    backgroundColor = GlassSurfaceTint
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = file.displayName(30),
-                                color = TextPrimary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = IntentUtils.formatFileSize(file.size),
-                                color = TextTertiary,
-                                fontSize = 11.sp,
-                                fontFamily = JetBrainsMono
-                            )
-                        }
-
-                        if (file.extension.isNotBlank()) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(CornerRadiusCompact))
-                                    .background(accentColor.copy(alpha = 0.15f))
-                                    .border(0.6.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusCompact))
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = file.extension.uppercase().take(6),
-                                    color = accentColor,
-                                    fontSize = 10.sp,
-                                    fontFamily = JetBrainsMono,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                    OpenFileSpecRow(label = "File", value = file.displayName(36))
+                    InsetGlassDivider(startIndent = 14.dp)
+                    OpenFileSpecRow(
+                        label = "Size",
+                        value = IntentUtils.formatFileSize(file.size),
+                        valueFont = JetBrainsMono,
+                        valueColor = TextSecondary
+                    )
+                    if (file.extension.isNotBlank()) {
+                        InsetGlassDivider(startIndent = 14.dp)
+                        OpenFileSpecRow(
+                            label = "Format",
+                            value = file.extension.uppercase().take(8),
+                            valueFont = JetBrainsMono,
+                            valueColor = accentColor
+                        )
                     }
                 }
 
-                // Preparing / Progress indicator
                 AnimatedVisibility(
                     visible = isPreparingFile,
                     enter = fadeIn(),
                     exit = fadeOut()
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    InsetGroupedGlassCard(
+                        cornerRadius = CornerRadiusSmall,
+                        backgroundColor = Surface2,
+                        accentHighlight = accentColor
                     ) {
-                        LinearProgressIndicator(
-                            progress = { downloadProgress },
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(CornerRadiusMicro)),
-                            color = accentColor,
-                            trackColor = Surface2
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = if (downloadProgress > 0f) "Downloading ${(downloadProgress * 100).toInt()}%..." else "Opening default app...",
-                            color = TextSecondary,
-                            fontSize = 11.5.sp
-                        )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (downloadProgress > 0f) "Caching file for handoff..." else "Opening default app...",
+                                    color = TextSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontFamily = ModernSans
+                                )
+                                if (downloadProgress > 0f) {
+                                    Text(
+                                        text = "${(downloadProgress * 100).toInt()}%",
+                                        color = accentColor,
+                                        fontSize = 11.5.sp,
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            LinearProgressIndicator(
+                                progress = { downloadProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(CornerRadiusMicro)),
+                                color = accentColor,
+                                trackColor = Surface1
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Primary Action: Open in Default App
-                GlassButton(
+                AaxionButton(
                     text = if (isPreparingFile) "Preparing..." else "Open in Default App",
                     icon = Icons.AutoMirrored.Filled.Launch,
-                    isPrimary = true,
-                    accentColor = accentColor,
-                    cornerRadius = CornerRadiusCardCompact,
-                    modifier = Modifier.fillMaxWidth(),
+                    variant = AaxionButtonVariant.PRIMARY,
+                    size = AaxionButtonSize.MD,
+                    isLoading = isPreparingFile,
                     enabled = !isPreparingFile,
+                    accentColor = accentColor,
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         isPreparingFile = true
                         scope.launch {
@@ -258,22 +301,20 @@ fun OpenFileInAppModal(
                     }
                 )
 
-                // Optional "Open As..." Quick Options
                 val hasSecondaryViewers = onOpenAsText != null || onOpenAsCode != null || onOpenAsAudio != null
                 if (hasSecondaryViewers && !isPreparingFile) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (onOpenAsText != null) {
-                            GlassButton(
+                            AaxionButton(
                                 text = "As Text",
                                 icon = Icons.Default.Description,
-                                isPrimary = false,
-                                cornerRadius = CornerRadiusPill,
-                                modifier = Modifier.weight(1f),
+                                variant = AaxionButtonVariant.TONAL,
+                                size = AaxionButtonSize.SM,
+                                accentColor = accentColor,
                                 onClick = {
                                     onDismiss()
                                     onOpenAsText()
@@ -281,12 +322,12 @@ fun OpenFileInAppModal(
                             )
                         }
                         if (onOpenAsCode != null) {
-                            GlassButton(
+                            AaxionButton(
                                 text = "As Code",
                                 icon = Icons.Default.Code,
-                                isPrimary = false,
-                                cornerRadius = CornerRadiusPill,
-                                modifier = Modifier.weight(1f),
+                                variant = AaxionButtonVariant.TONAL,
+                                size = AaxionButtonSize.SM,
+                                accentColor = accentColor,
                                 onClick = {
                                     onDismiss()
                                     onOpenAsCode()
@@ -294,12 +335,12 @@ fun OpenFileInAppModal(
                             )
                         }
                         if (onOpenAsAudio != null) {
-                            GlassButton(
+                            AaxionButton(
                                 text = "As Audio",
                                 icon = Icons.Default.MusicNote,
-                                isPrimary = false,
-                                cornerRadius = CornerRadiusPill,
-                                modifier = Modifier.weight(1f),
+                                variant = AaxionButtonVariant.TONAL,
+                                size = AaxionButtonSize.SM,
+                                accentColor = accentColor,
                                 onClick = {
                                     onDismiss()
                                     onOpenAsAudio()
@@ -309,34 +350,53 @@ fun OpenFileInAppModal(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Action: Save to Downloads
-                GlassButton(
+                AaxionButton(
                     text = "Save to Downloads",
                     icon = Icons.Default.Download,
-                    isPrimary = false,
-                    cornerRadius = CornerRadiusCardCompact,
-                    modifier = Modifier.fillMaxWidth(),
+                    variant = AaxionButtonVariant.SECONDARY,
+                    size = AaxionButtonSize.MD,
                     enabled = !isPreparingFile,
+                    accentColor = accentColor,
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         DownloadHelper.enqueueDownload(context, downloadUrl, file.name, token)
                         onDismiss()
                     }
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Action: Cancel
-                GlassButton(
-                    text = "Cancel",
-                    isPrimary = false,
-                    cornerRadius = CornerRadiusCardCompact,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !isPreparingFile,
-                    onClick = onDismiss
-                )
             }
         }
+    }
+}
+
+@Composable
+private fun OpenFileSpecRow(
+    label: String,
+    value: String,
+    valueFont: FontFamily = ModernSans,
+    valueColor: Color = TextPrimary
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            color = TextTertiary,
+            fontSize = 12.sp,
+            fontFamily = ModernSans
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = value,
+            color = valueColor,
+            fontSize = 12.5.sp,
+            fontFamily = valueFont,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

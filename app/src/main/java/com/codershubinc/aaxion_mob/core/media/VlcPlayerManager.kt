@@ -387,8 +387,6 @@ class VlcPlayerManager private constructor(private val context: Context) {
         val displayTitle = curated.title
         val artworkUrl = curated.posterUrl
 
-        Log.d("VlcPlayerManager", "Resolved artworkUrl=$artworkUrl for title=$displayTitle")
-
         // Ensure poster is cached to local disk for offline & notification usage
         if (!artworkUrl.isNullOrBlank()) {
             com.codershubinc.aaxion_mob.core.data.PosterCacheManager

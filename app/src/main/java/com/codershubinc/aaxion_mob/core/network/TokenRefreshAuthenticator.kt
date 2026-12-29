@@ -55,7 +55,6 @@ class TokenRefreshAuthenticator(
 
             // 3. Concurrency check: If another thread already refreshed the token while this request was running
             if (!currentToken.isNullOrBlank() && currentToken != originalToken) {
-                Log.d(TAG, "Token already refreshed concurrently by another request. Retrying with new token.")
                 return request.newBuilder()
                     .header("Authorization", "Bearer $currentToken")
                     .header(HEADER_RETRY_AUTH, "true")
@@ -64,7 +63,6 @@ class TokenRefreshAuthenticator(
 
             // 4. Perform synchronized refresh
             val serverUri = extractServerUri(request)
-            Log.d(TAG, "Refreshing access token for server $serverUri...")
             val success = refreshAction(serverUri)
             if (success) {
                 val newToken = tokenProvider()?.removePrefix("Bearer ")?.removePrefix("bearer ")?.trim()

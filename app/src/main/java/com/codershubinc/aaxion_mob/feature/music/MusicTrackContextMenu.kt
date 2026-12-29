@@ -4,10 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,7 +27,9 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -48,12 +54,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.model.MusicTrack
+import com.codershubinc.aaxion_mob.core.model.UpdateTrackRequest
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylist
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
@@ -65,9 +73,12 @@ import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
 import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
 import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
 import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
-import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
+import com.codershubinc.aaxion_mob.ui.theme.GlassSurfaceTint
 import com.codershubinc.aaxion_mob.ui.theme.HairlineBorder
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
@@ -76,6 +87,7 @@ import com.codershubinc.aaxion_mob.ui.theme.MusicTextSecondary
 import com.codershubinc.aaxion_mob.ui.theme.Surface2
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
 import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
+import com.codershubinc.aaxion_mob.ui.theme.TextSlateLight
 import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 
 private object MusicMenuSpacing {
@@ -92,6 +104,70 @@ private object MusicMenuSpacing {
     val PillHorizontal = 10.dp
     val PillVertical = 7.dp
     val ThumbIconSize = 28.dp
+    val HeaderCloseSize = 28.dp
+    val HeaderIconSize = 15.dp
+    val SpecLabelWidth = 84.dp
+}
+
+/** Standard Obsidian Flagship dialog header (`28.dp` tinted badge + title + secondary close button). */
+@Composable
+internal fun ObsidianDialogHeader(
+    title: String,
+    subtitle: String? = null,
+    icon: ImageVector,
+    accentColor: Color,
+    onClose: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MusicMenuSpacing.ItemGap)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(MusicMenuSpacing.ThumbIconSize)
+                .clip(RoundedCornerShape(CornerRadiusSmall))
+                .background(accentColor.copy(alpha = 0.14f))
+                .border(0.8.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(CornerRadiusSmall)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(MusicMenuSpacing.HeaderIconSize)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = TextPrimary,
+                fontFamily = ModernSans,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = TextSecondary,
+                    fontFamily = ModernSans,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        AaxionIconButton(
+            icon = Icons.Default.Close,
+            contentDescription = "Close",
+            onClick = onClose,
+            variant = AaxionButtonVariant.SECONDARY,
+            size = MusicMenuSpacing.HeaderCloseSize,
+            iconSize = 14.dp
+        )
+    }
 }
 
 /**
@@ -116,6 +192,7 @@ internal fun MusicTrackOptionsMenu(
     onToggleOffline: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onDownloadFile: () -> Unit,
+    onEditMetadata: (() -> Unit)? = null,
     onShowDetails: () -> Unit
 ) {
     GlassContextMenu(
@@ -261,7 +338,7 @@ internal fun MusicTrackOptionsMenu(
                         isOfflineCached -> "Remove Offline Copy"
                         else -> "Save Offline"
                     },
-                    color = if (isOfflineCached) AccentEmerald else TextPrimary,
+                    color = if (isOfflineCached) accentColor else TextPrimary,
                     fontFamily = ModernSans,
                     fontSize = 13.sp
                 )
@@ -270,7 +347,7 @@ internal fun MusicTrackOptionsMenu(
                 Icon(
                     imageVector = if (isOfflineCached) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                     contentDescription = null,
-                    tint = if (isOfflineCached) AccentEmerald else MusicTextSecondary,
+                    tint = if (isOfflineCached) accentColor else MusicTextSecondary,
                     modifier = Modifier.size(MusicMenuSpacing.MenuIconSize)
                 )
             },
@@ -327,6 +404,31 @@ internal fun MusicTrackOptionsMenu(
                 onDownloadFile()
             }
         )
+
+        if (onEditMetadata != null) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = "Edit Metadata",
+                        color = TextPrimary,
+                        fontFamily = ModernSans,
+                        fontSize = 13.sp
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                        tint = MusicTextSecondary,
+                        modifier = Modifier.size(MusicMenuSpacing.MenuIconSize)
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    onEditMetadata()
+                }
+            )
+        }
 
         DropdownMenuItem(
             text = {
@@ -453,7 +555,7 @@ internal fun AddTrackToPlaylistDialog(
                                 if (alreadyPresent) {
                                     Text(
                                         text = "Added",
-                                        color = AccentEmerald,
+                                        color = accentColor,
                                         fontFamily = JetBrainsMono,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold
@@ -506,12 +608,14 @@ internal fun AddTrackToPlaylistDialog(
 }
 
 /**
- * Compact glass modal showing detailed metadata and copyable identifiers for a [MusicTrack].
+ * Obsidian Flagship modal showing track metadata tags and spec rows grouped in [InsetGroupedGlassCard].
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MusicTrackDetailsDialog(
     track: MusicTrack,
     accentColor: Color,
+    isOfflineCached: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -536,41 +640,73 @@ internal fun MusicTrackDetailsDialog(
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(MusicMenuSpacing.ItemGap)) {
-            Text(
-                text = "Track Info",
-                color = TextPrimary,
-                fontFamily = ModernSans,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
+            ObsidianDialogHeader(
+                title = "Track Info",
+                subtitle = track.cleanTitle,
+                icon = Icons.Rounded.Info,
+                accentColor = accentColor,
+                onClose = onDismiss
             )
 
-            val infoRows = buildList {
-                add("TITLE" to track.cleanTitle)
-                add("ARTIST" to track.displayArtist)
-                if (track.album.isNotBlank()) add("ALBUM" to track.album)
-                add("DURATION" to track.formattedDuration)
-                add("CODEC • SIZE" to "${track.codecLabel} • ${IntentUtils.formatFileSize(track.size)}")
-                if (track.releaseYear > 0) add("YEAR" to track.releaseYear.toString())
-                add("FILE PATH" to track.filePath)
+            val tags = buildList {
+                add(track.codecLabel)
+                add(track.formattedDuration)
+                if (track.size > 0L) add(IntentUtils.formatFileSize(track.size))
+                if (track.releaseYear > 0) add(track.releaseYear.toString())
+                add(if (isOfflineCached) "OFFLINE CACHED" else "STREAM")
             }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(CornerRadiusPill))
-                    .background(Surface2.copy(alpha = 0.65f))
-                    .padding(horizontal = MusicMenuSpacing.PillHorizontal, vertical = MusicMenuSpacing.PillVertical),
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(MusicMenuSpacing.CompactGap),
                 verticalArrangement = Arrangement.spacedBy(MusicMenuSpacing.CompactGap)
             ) {
-                infoRows.forEach { (label, value) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                val pillShape = RoundedCornerShape(CornerRadiusPill)
+                tags.forEach { badge ->
+                    Text(
+                        text = badge,
+                        color = if (badge == "OFFLINE CACHED") accentColor else TextSlateLight,
+                        fontFamily = JetBrainsMono,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(pillShape)
+                            .background(Surface2)
+                            .border(0.75.dp, GlassHairline, pillShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            val infoRows = buildList {
+                add("Artist" to track.displayArtist)
+                add("Album" to track.album.ifBlank { "Single" })
+                add("Path" to track.filePath)
+                if (track.ytUri.isNotBlank()) add("Source URL" to track.ytUri)
+            }
+
+            InsetGroupedGlassCard(
+                cornerRadius = CornerRadiusMedium,
+                backgroundColor = GlassSurfaceTint
+            ) {
+                infoRows.forEachIndexed { idx, (label, value) ->
+                    if (idx > 0) {
+                        InsetGlassDivider(startIndent = MusicMenuSpacing.RowHorizontal)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = MusicMenuSpacing.RowHorizontal,
+                                vertical = MusicMenuSpacing.RowVertical
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(MusicMenuSpacing.ItemGap),
+                        verticalAlignment = Alignment.Top
+                    ) {
                         Text(
                             text = label,
-                            color = TextTertiary,
+                            color = TextSecondary,
                             fontFamily = ModernSans,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.width(MusicMenuSpacing.SpecLabelWidth)
                         )
                         Text(
                             text = value,
@@ -578,7 +714,8 @@ internal fun MusicTrackDetailsDialog(
                             fontFamily = JetBrainsMono,
                             fontSize = 11.5.sp,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -609,6 +746,171 @@ internal fun MusicTrackDetailsDialog(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Obsidian Flagship modal matching AaxionDesk for editing track title, artist, album, and year.
+ */
+@Composable
+internal fun EditTrackMetadataDialog(
+    track: MusicTrack,
+    accentColor: Color,
+    onDismiss: () -> Unit,
+    onSave: (UpdateTrackRequest) -> Unit
+) {
+    var title by remember(track.id) { mutableStateOf(track.title) }
+    var artist by remember(track.id) { mutableStateOf(track.artist) }
+    var album by remember(track.id) { mutableStateOf(track.album) }
+    var yearText by remember(track.id) {
+        mutableStateOf(if (track.releaseYear > 0) track.releaseYear.toString() else "")
+    }
+    val fieldShape = RoundedCornerShape(CornerRadiusPill)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = accentColor,
+        unfocusedBorderColor = HairlineBorder,
+        focusedTextColor = TextPrimary,
+        unfocusedTextColor = TextPrimary,
+        cursorColor = accentColor
+    )
+
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        accentHighlight = accentColor,
+        dismissButton = {
+            AaxionButton(
+                text = "Cancel",
+                onClick = onDismiss,
+                variant = AaxionButtonVariant.SECONDARY,
+                size = AaxionButtonSize.SM,
+                accentColor = accentColor
+            )
+        },
+        confirmButton = {
+            AaxionButton(
+                text = "Save",
+                onClick = {
+                    onSave(
+                        UpdateTrackRequest(
+                            id = track.id,
+                            title = title.trim(),
+                            artist = artist.trim(),
+                            album = album.trim(),
+                            releaseYear = yearText.toIntOrNull() ?: track.releaseYear
+                        )
+                    )
+                },
+                variant = AaxionButtonVariant.PRIMARY,
+                size = AaxionButtonSize.SM,
+                enabled = title.trim().isNotEmpty(),
+                accentColor = accentColor
+            )
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(MusicMenuSpacing.ItemGap)) {
+            ObsidianDialogHeader(
+                title = "Edit Metadata",
+                subtitle = track.cleanTitle,
+                icon = Icons.Default.Edit,
+                accentColor = accentColor,
+                onClose = onDismiss
+            )
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Title", fontFamily = ModernSans, fontSize = 11.5.sp) },
+                singleLine = true,
+                shape = fieldShape,
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = artist,
+                onValueChange = { artist = it },
+                label = { Text("Artist", fontFamily = ModernSans, fontSize = 11.5.sp) },
+                singleLine = true,
+                shape = fieldShape,
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = album,
+                onValueChange = { album = it },
+                label = { Text("Album", fontFamily = ModernSans, fontSize = 11.5.sp) },
+                singleLine = true,
+                shape = fieldShape,
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = yearText,
+                onValueChange = { yearText = it.filter(Char::isDigit).take(4) },
+                label = { Text("Release Year", fontFamily = ModernSans, fontSize = 11.5.sp) },
+                singleLine = true,
+                shape = fieldShape,
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+internal fun RenamePlaylistDialog(
+    playlist: MusicPlaylist,
+    accentColor: Color,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var name by remember(playlist.id) { mutableStateOf(playlist.name) }
+    val fieldShape = RoundedCornerShape(CornerRadiusPill)
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        accentHighlight = accentColor,
+        dismissButton = {
+            AaxionButton(
+                text = "Cancel",
+                onClick = onDismiss,
+                variant = AaxionButtonVariant.SECONDARY,
+                size = AaxionButtonSize.SM,
+                accentColor = accentColor
+            )
+        },
+        confirmButton = {
+            AaxionButton(
+                text = "Rename",
+                onClick = { if (name.isNotBlank()) onConfirm(name.trim()) },
+                variant = AaxionButtonVariant.PRIMARY,
+                size = AaxionButtonSize.SM,
+                enabled = name.trim().isNotEmpty(),
+                accentColor = accentColor
+            )
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(MusicMenuSpacing.ItemGap)) {
+            ObsidianDialogHeader(
+                title = "Rename Playlist",
+                subtitle = "${playlist.items.size} track(s)",
+                icon = Icons.Rounded.LibraryMusic,
+                accentColor = accentColor,
+                onClose = onDismiss
+            )
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                shape = fieldShape,
+                placeholder = { Text("Playlist name", color = TextTertiary, fontSize = 12.sp) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = accentColor,
+                    unfocusedBorderColor = HairlineBorder,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    cursorColor = accentColor
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

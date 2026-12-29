@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.feature.drive.util.DrivePathHelper
 import com.codershubinc.aaxion_mob.ui.designsystem.*
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -200,37 +203,48 @@ fun InteractiveBreadcrumbs(
             Text(
                 text = "Go to Directory",
                 color = TextPrimary,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
+                fontFamily = ModernSans,
                 fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Enter an absolute folder path to navigate directly in Drive.",
+                color = TextTertiary,
+                fontSize = 12.sp,
+                fontFamily = ModernSans
             )
             Spacer(modifier = Modifier.height(14.dp))
             OutlinedTextField(
                 value = customPathInput,
                 onValueChange = { customPathInput = it },
                 singleLine = true,
+                shape = RoundedCornerShape(CornerRadiusCardCompact),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = accentColor,
-                    unfocusedBorderColor = AaxionBorder,
+                    unfocusedBorderColor = GlassHairline,
+                    focusedContainerColor = Surface2,
+                    unfocusedContainerColor = Surface2,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextSecondary
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GlassButton(
-                    text = "CANCEL",
+                AaxionButton(
+                    text = "Cancel",
                     onClick = { showPathDialog = false },
-                    isPrimary = false,
-                    cornerRadius = CornerRadiusPill
+                    variant = AaxionButtonVariant.SECONDARY,
+                    size = AaxionButtonSize.SM,
+                    accentColor = accentColor
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                GlassButton(
-                    text = "GO",
+                AaxionButton(
+                    text = "Go",
                     onClick = {
                         showPathDialog = false
                         var targetPath = customPathInput.trim()
@@ -254,6 +268,8 @@ fun InteractiveBreadcrumbs(
                             onNavigate(targetPath)
                         }
                     },
+                    variant = AaxionButtonVariant.PRIMARY,
+                    size = AaxionButtonSize.SM,
                     accentColor = accentColor
                 )
             }

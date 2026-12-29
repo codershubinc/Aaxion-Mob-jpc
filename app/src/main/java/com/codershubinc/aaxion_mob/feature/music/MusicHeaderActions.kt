@@ -9,10 +9,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,16 +37,22 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -84,6 +92,9 @@ import com.codershubinc.aaxion_mob.core.network.buildArtworkUrl
 import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
 import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import com.codershubinc.aaxion_mob.feature.music.player.MusicPlaylist
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassContextMenu
+import com.codershubinc.aaxion_mob.ui.designsystem.GlassMenuDivider
+import com.codershubinc.aaxion_mob.ui.theme.AaxionDanger
 import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCardCompact
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusChip
@@ -632,16 +643,24 @@ internal fun BoundedSquareThumb(
  * "ALL TRACKS" section header + pill badge + filter chips (`All`, `FLAC`, `MP3`,
  * `Recently Added`, `Favorites`).
  */
+enum class MusicLibraryViewMode {
+    GRID,
+    LIST
+}
+
 @Composable
 fun MusicFilterChipRow(
     selectedFilter: MusicFilterTab,
     totalTrackCount: Int,
     filteredTrackCount: Int,
     isCompactLayout: Boolean,
+    viewMode: MusicLibraryViewMode = MusicLibraryViewMode.GRID,
+    onViewModeChange: ((MusicLibraryViewMode) -> Unit)? = null,
     onSelectFilter: (MusicFilterTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val chipShape = RoundedCornerShape(CornerRadiusSmall)
+    val accentColor = LocalAccentColor.current
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -678,6 +697,40 @@ fun MusicFilterChipRow(
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+
+            if (onViewModeChange != null) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(CornerRadiusChip))
+                        .background(MusicSpotlightDark)
+                        .border(1.dp, MusicCardBorder, RoundedCornerShape(CornerRadiusChip))
+                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(
+                        MusicLibraryViewMode.GRID to Icons.Default.GridView,
+                        MusicLibraryViewMode.LIST to Icons.AutoMirrored.Filled.FormatListBulleted
+                    ).forEach { (mode, icon) ->
+                        val active = viewMode == mode
+                        Box(
+                            modifier = Modifier
+                                .size(width = 28.dp, height = 24.dp)
+                                .clip(RoundedCornerShape(CornerRadiusSmall))
+                                .background(if (active) accentColor.copy(alpha = 0.18f) else Color.Transparent)
+                                .clickable { onViewModeChange(mode) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = mode.name,
+                                tint = if (active) accentColor else MusicTextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -775,16 +828,21 @@ private fun MusicFilterChipsLazyRow(
 /**
  * Compact horizontal shelf for user-created playlists saved from the live queue.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SavedPlaylistsStrip(
     playlists: List<MusicPlaylist>,
     serverUri: String,
     token: String,
     onPlayPlaylist: (MusicPlaylist) -> Unit,
+    onShufflePlaylist: ((MusicPlaylist) -> Unit)? = null,
+    onSavePlaylistOffline: ((MusicPlaylist) -> Unit)? = null,
+    onRenamePlaylist: ((MusicPlaylist) -> Unit)? = null,
     onDeletePlaylist: (MusicPlaylist) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (playlists.isEmpty()) return
+    var menuPlaylistId by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -814,74 +872,119 @@ fun SavedPlaylistsStrip(
                         AaxionUrlBuilder.buildMusicArtworkUrl(serverUri, coverPath, token)
                     } else null
                 }
+                val playlistAccent = LocalAccentColor.current
 
-                Row(
-                    modifier = Modifier
-                        .animateItem(
-                            fadeInSpec = tween(180),
-                            fadeOutSpec = tween(140),
-                            placementSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .animateItem(
+                                fadeInSpec = tween(180),
+                                fadeOutSpec = tween(140),
+                                placementSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
                             )
-                        )
-                        .clip(cardShape)
-                        .background(MusicQuickCardBg)
-                        .border(1.dp, MusicCardBorder, cardShape)
-                        .clickable { onPlayPlaylist(playlist) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    val playlistAccent = LocalAccentColor.current
-                    BoundedSquareThumb(
-                        artworkUrl = artworkUrl,
-                        size = 36.dp,
-                        cornerRadius = CornerRadiusSmall,
-                        accentTint = playlistAccent
-                    )
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                            .clip(cardShape)
+                            .background(MusicQuickCardBg)
+                            .border(1.dp, MusicCardBorder, cardShape)
+                            .combinedClickable(
+                                onClick = { onPlayPlaylist(playlist) },
+                                onLongClick = { menuPlaylistId = playlist.id }
+                            )
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Text(
-                            text = playlist.name,
-                            color = TextPrimary,
-                            fontSize = 12.5.sp,
-                            fontFamily = ModernSans,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        BoundedSquareThumb(
+                            artworkUrl = artworkUrl,
+                            size = 36.dp,
+                            cornerRadius = CornerRadiusSmall,
+                            accentTint = playlistAccent
                         )
-                        val metaLabel = if (playlist.totalMinutes > 0) {
-                            "${playlist.items.size} tracks • ${playlist.totalMinutes}m"
-                        } else {
-                            "${playlist.items.size} tracks"
+
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = playlist.name,
+                                color = TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontFamily = ModernSans,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val metaLabel = if (playlist.totalMinutes > 0) {
+                                "${playlist.items.size} tracks • ${playlist.totalMinutes}m"
+                            } else {
+                                "${playlist.items.size} tracks"
+                            }
+                            Text(
+                                text = metaLabel,
+                                color = MusicTextMuted,
+                                fontSize = 10.5.sp,
+                                fontFamily = JetBrainsMono,
+                                maxLines = 1
+                            )
                         }
-                        Text(
-                            text = metaLabel,
-                            color = MusicTextMuted,
-                            fontSize = 10.5.sp,
-                            fontFamily = JetBrainsMono,
-                            maxLines = 1
+
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Play ${playlist.name}",
+                            tint = playlistAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Delete ${playlist.name}",
+                            tint = MusicTextMuted,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { onDeletePlaylist(playlist) }
                         )
                     }
 
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Play ${playlist.name}",
-                        tint = playlistAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Delete ${playlist.name}",
-                        tint = MusicTextMuted,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clickable { onDeletePlaylist(playlist) }
-                    )
+                    GlassContextMenu(
+                        expanded = menuPlaylistId == playlist.id,
+                        onDismissRequest = { if (menuPlaylistId == playlist.id) menuPlaylistId = null },
+                        accentHighlight = playlistAccent
+                    ) {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, tint = playlistAccent, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Play Playlist", color = TextPrimary, fontFamily = ModernSans, fontSize = 13.sp) },
+                            onClick = { menuPlaylistId = null; onPlayPlaylist(playlist) }
+                        )
+                        if (onShufflePlaylist != null) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.Shuffle, null, tint = playlistAccent, modifier = Modifier.size(18.dp)) },
+                                text = { Text("Shuffle Playlist", color = TextPrimary, fontFamily = ModernSans, fontSize = 13.sp) },
+                                onClick = { menuPlaylistId = null; onShufflePlaylist(playlist) }
+                            )
+                        }
+                        if (onSavePlaylistOffline != null) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Rounded.Download, null, tint = MusicTextSecondary, modifier = Modifier.size(18.dp)) },
+                                text = { Text("Save Playlist Offline", color = TextPrimary, fontFamily = ModernSans, fontSize = 13.sp) },
+                                onClick = { menuPlaylistId = null; onSavePlaylistOffline(playlist) }
+                            )
+                        }
+                        if (onRenamePlaylist != null) {
+                            GlassMenuDivider()
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.Edit, null, tint = MusicTextSecondary, modifier = Modifier.size(18.dp)) },
+                                text = { Text("Rename Playlist", color = TextPrimary, fontFamily = ModernSans, fontSize = 13.sp) },
+                                onClick = { menuPlaylistId = null; onRenamePlaylist(playlist) }
+                            )
+                        }
+                        GlassMenuDivider()
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Default.DeleteOutline, null, tint = AaxionDanger, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Delete Playlist", color = AaxionDanger, fontFamily = ModernSans, fontSize = 13.sp) },
+                            onClick = { menuPlaylistId = null; onDeletePlaylist(playlist) }
+                        )
+                    }
                 }
             }
         }

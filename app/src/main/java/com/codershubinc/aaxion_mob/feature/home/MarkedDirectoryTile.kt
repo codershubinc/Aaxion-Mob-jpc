@@ -22,9 +22,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.core.media.DirectoryMediaType
-import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassCard
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassDialog
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 @Composable
@@ -211,23 +213,23 @@ internal fun MarkedDirectoryTile(
             title = "Unmark Directory",
             accentHighlight = tileTint,
             confirmButton = {
-                GlassButton(
+                AaxionButton(
                     text = "Unmark",
                     onClick = {
                         showUnmarkDialog = false
                         onRemoveClick()
                     },
-                    isPrimary = true,
-                    accentColor = AaxionDanger,
-                    cornerRadius = CornerRadiusChip
+                    variant = AaxionButtonVariant.DANGER,
+                    size = AaxionButtonSize.SM
                 )
             },
             dismissButton = {
-                GlassButton(
+                AaxionButton(
                     text = "Cancel",
                     onClick = { showUnmarkDialog = false },
-                    isPrimary = false,
-                    cornerRadius = CornerRadiusChip
+                    variant = AaxionButtonVariant.SECONDARY,
+                    size = AaxionButtonSize.SM,
+                    accentColor = tileTint
                 )
             }
         ) {

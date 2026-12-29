@@ -1014,12 +1014,6 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
 
             val effectivePlayableUrl = if (hasLocalCache) localCachedUri else effectiveStreamUrl
 
-            Log.d(
-                TAG,
-                "Starting audio session gen=$sessionToken trackId=$musicTrackId file=${file.rawPath} " +
-                    "base=$effectiveBase playable=${GlobalAudioEngine.redactUrlForLog(effectivePlayableUrl)}"
-            )
-
             prepareEngineWithAuthRetry(
                 sessionToken = sessionToken,
                 file = file,

@@ -29,8 +29,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.R
-import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassDialog
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
 import com.codershubinc.aaxion_mob.ui.theme.*
 
 private val SHARED_URL_REGEX = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE)
@@ -102,17 +105,16 @@ fun AddMusicDialog(
                     }
 
                     if (!isAdding) {
-                        IconButton(
+                        AaxionIconButton(
+                            icon = Icons.Default.Close,
+                            contentDescription = "Close",
                             onClick = onDismiss,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                            variant = AaxionButtonVariant.SECONDARY,
+                            size = 28.dp,
+                            iconSize = 14.dp,
+                            cornerRadius = CornerRadiusSmall,
+                            accentColor = accentColor
+                        )
                     }
                 }
 
@@ -172,10 +174,12 @@ fun AddMusicDialog(
                             Spacer(modifier = Modifier.width(4.dp))
                         }
                     },
-                    shape = RoundedCornerShape(CornerRadiusPill),
+                    shape = RoundedCornerShape(CornerRadiusCardCompact),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accentColor,
                         unfocusedBorderColor = GlassHairline,
+                        focusedContainerColor = Surface2,
+                        unfocusedContainerColor = Surface2,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary,
                         cursorColor = accentColor
@@ -215,20 +219,20 @@ fun AddMusicDialog(
                 // Actions row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!isAdding) {
-                        GlassButton(
+                        AaxionButton(
                             text = "Cancel",
                             onClick = onDismiss,
-                            isPrimary = false,
-                            cornerRadius = CornerRadiusChip
+                            variant = AaxionButtonVariant.SECONDARY,
+                            size = AaxionButtonSize.SM,
+                            accentColor = accentColor
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
                     }
 
-                    GlassButton(
+                    AaxionButton(
                         text = if (isAdding) "Adding..." else "Download & Add",
                         onClick = {
                             val trimmed = urlText.trim()
@@ -237,10 +241,10 @@ fun AddMusicDialog(
                             }
                         },
                         icon = Icons.Default.Download,
-                        isPrimary = true,
+                        variant = AaxionButtonVariant.PRIMARY,
+                        size = AaxionButtonSize.SM,
                         isLoading = isAdding,
                         enabled = urlText.isNotBlank() && !isAdding,
-                        cornerRadius = CornerRadiusChip,
                         accentColor = accentColor
                     )
                 }

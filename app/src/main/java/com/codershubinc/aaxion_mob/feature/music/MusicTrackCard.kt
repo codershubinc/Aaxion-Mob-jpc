@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -80,6 +82,7 @@ import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusBadge
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCardCompact
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCompact
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_mob.ui.theme.GlassTonalFill
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
@@ -560,5 +563,167 @@ internal fun BoundedTrackArtwork(
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()
         )
+    }
+}
+
+/**
+ * Compact dense list row matching AaxionDesk's List/Table track view for Music Library LIST mode.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun MusicTrackListRow(
+    index: Int,
+    track: MusicTrack,
+    isCurrentTrack: Boolean,
+    isPlaying: Boolean,
+    serverUri: String,
+    token: String,
+    isFavorite: Boolean = false,
+    isOfflineCached: Boolean = false,
+    downloadProgress: Float? = null,
+    onLongClick: () -> Unit,
+    menuContent: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accentColor = LocalAccentColor.current
+    val haptics = LocalHapticFeedback.current
+    val artworkUrl = remember(track.imagePath, serverUri, token) {
+        if (track.imagePath.isNotBlank()) track.buildArtworkUrl(serverUri, token) else null
+    }
+    val rowShape = RoundedCornerShape(CornerRadiusSmall)
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(rowShape)
+                .background(if (isCurrentTrack) accentColor.copy(alpha = 0.12f) else MusicCardContainerBg)
+                .border(
+                    width = 0.8.dp,
+                    color = if (isCurrentTrack) accentColor.copy(alpha = 0.45f) else MusicCardBorder,
+                    shape = rowShape
+                )
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongClick()
+                    }
+                )
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = (index + 1).toString().padStart(2, '0'),
+                style = TextStyle(
+                    color = if (isCurrentTrack) accentColor else MusicTextMuted,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 11.sp,
+                    fontFeatureSettings = "tnum"
+                )
+            )
+
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(CornerRadiusSmall))
+                    .background(Surface2)
+            ) {
+                BoundedTrackArtwork(
+                    artworkUrl = artworkUrl,
+                    contentDescription = track.cleanTitle,
+                    isCurrentTrack = isCurrentTrack
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = track.cleanTitle,
+                    color = if (isCurrentTrack) accentColor else TextPrimary,
+                    fontFamily = ModernSans,
+                    fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = 13.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = buildString {
+                        append(track.displayArtist)
+                        if (track.album.isNotBlank()) {
+                            append(" • ")
+                            append(track.album)
+                        }
+                    },
+                    color = MusicTextSecondary,
+                    fontFamily = ModernSans,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (isFavorite) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = "Favorite",
+                        tint = accentColor,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                if (downloadProgress != null) {
+                    CircularProgressIndicator(
+                        progress = { downloadProgress },
+                        color = accentColor,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(13.dp)
+                    )
+                } else if (isOfflineCached) {
+                    Icon(
+                        imageVector = Icons.Rounded.DownloadDone,
+                        contentDescription = "Offline cached",
+                        tint = accentColor,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                Text(
+                    text = track.codecLabel,
+                    color = MusicTextSecondary,
+                    fontFamily = JetBrainsMono,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(CornerRadiusBadge))
+                        .background(Surface2)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+                Text(
+                    text = track.formattedDuration,
+                    style = TextStyle(
+                        color = if (isCurrentTrack) accentColor else MusicTextMuted,
+                        fontFamily = JetBrainsMono,
+                        fontSize = 11.sp,
+                        fontFeatureSettings = "tnum"
+                    )
+                )
+                IconButton(
+                    onClick = onLongClick,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Track options",
+                        tint = MusicTextMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+        }
+        menuContent?.invoke()
     }
 }

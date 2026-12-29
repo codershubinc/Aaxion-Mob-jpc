@@ -46,12 +46,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codershubinc.aaxion_mob.feature.music.player.MusicQueueEntry
-import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassDialog
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusCardCompact
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusPill
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
+import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 import com.codershubinc.aaxion_mob.ui.theme.MusicTextMuted
@@ -338,9 +342,10 @@ internal fun SavePlaylistDialog(
         title = "Save Queue as Playlist",
         accentHighlight = accentColor,
         confirmButton = {
-            GlassButton(
+            AaxionButton(
                 text = "Save",
-                isPrimary = true,
+                variant = AaxionButtonVariant.PRIMARY,
+                size = AaxionButtonSize.SM,
                 enabled = playlistName.trim().isNotEmpty(),
                 accentColor = accentColor,
                 onClick = {
@@ -350,9 +355,10 @@ internal fun SavePlaylistDialog(
             )
         },
         dismissButton = {
-            GlassButton(
+            AaxionButton(
                 text = "Cancel",
-                isPrimary = false,
+                variant = AaxionButtonVariant.SECONDARY,
+                size = AaxionButtonSize.SM,
                 accentColor = accentColor,
                 onClick = onDismiss
             )
@@ -369,7 +375,7 @@ internal fun SavePlaylistDialog(
                 value = playlistName,
                 onValueChange = { playlistName = it },
                 singleLine = true,
-                shape = RoundedCornerShape(CornerRadiusPill),
+                shape = RoundedCornerShape(CornerRadiusCardCompact),
                 placeholder = {
                     Text("Playlist name", color = MusicTextMuted, fontSize = 13.sp)
                 },
@@ -379,7 +385,7 @@ internal fun SavePlaylistDialog(
                     focusedContainerColor = Surface2,
                     unfocusedContainerColor = Surface2,
                     focusedBorderColor = accentColor,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                    unfocusedBorderColor = GlassHairline,
                     cursorColor = accentColor
                 ),
                 modifier = Modifier.fillMaxWidth()

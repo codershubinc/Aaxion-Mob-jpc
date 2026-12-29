@@ -4,35 +4,74 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.codershubinc.aaxion_mob.BuildConfig
 import com.codershubinc.aaxion_mob.core.update.AppReleaseInfo
 import com.codershubinc.aaxion_mob.core.update.AppUpdateManager
 import com.codershubinc.aaxion_mob.core.util.system.IntentUtils
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
-import com.codershubinc.aaxion_mob.ui.designsystem.GlassButton
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassDialog
-import com.codershubinc.aaxion_mob.ui.theme.*
+import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
+import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonSize
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButtonVariant
+import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionIconButton
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusBar
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusMedium
+import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
+import com.codershubinc.aaxion_mob.ui.theme.GlassSurfaceTint
+import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
+import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
+import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.Surface1
+import com.codershubinc.aaxion_mob.ui.theme.Surface2
+import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
+import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
+import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 import kotlinx.coroutines.launch
 
 /**
- * Obsidian Glass dialog displaying a new GitHub release with changelog,
- * direct in-app APK download & install, or fallback browser link.
+ * Obsidian Flagship dialog displaying a new GitHub release with grouped release specs,
+ * scrollable changelog, and direct in-app APK download & install.
  */
 @Composable
 fun UpdateAvailableDialog(
@@ -47,96 +86,121 @@ fun UpdateAvailableDialog(
     var isDownloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableIntStateOf(0) }
 
+    val badgeShape = RoundedCornerShape(CornerRadiusSmall)
+
     GlassDialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
-        accentHighlight = accentColor
+        accentHighlight = accentColor,
+        properties = DialogProperties(
+            dismissOnBackPress = !isDownloading,
+            dismissOnClickOutside = !isDownloading
+        )
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(CornerRadiusPill))
-                    .background(accentColor.copy(alpha = 0.16f))
-                    .border(0.8.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(CornerRadiusPill)),
+                    .size(28.dp)
+                    .clip(badgeShape)
+                    .background(accentColor.copy(alpha = 0.14f))
+                    .border(0.8.dp, accentColor.copy(alpha = 0.35f), badgeShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.SystemUpdate,
                     contentDescription = "Update Available",
                     tint = accentColor,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "APP UPDATE",
+                    color = accentColor,
+                    fontSize = 10.sp,
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                )
                 Text(
                     text = "Update Available",
                     color = TextPrimary,
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = ModernSans
                 )
-                Text(
-                    text = "${BuildConfig.VERSION_NAME} → ${release.versionName}",
-                    color = accentColor,
-                    fontSize = 12.sp,
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.Bold
+            }
+            AaxionIconButton(
+                icon = Icons.Default.Close,
+                contentDescription = "Close",
+                onClick = onDismiss,
+                variant = AaxionButtonVariant.SECONDARY,
+                size = 28.dp,
+                iconSize = 14.dp,
+                enabled = !isDownloading,
+                cornerRadius = CornerRadiusSmall,
+                accentColor = accentColor
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        val metadataRows = buildList {
+            add(Triple("Version", "${BuildConfig.VERSION_NAME} → ${release.versionName}", accentColor))
+            if (release.releaseName.isNotBlank() && release.releaseName != release.tagName) {
+                add(Triple("Release", release.releaseName, TextPrimary))
+            }
+            if (release.publishedAt.isNotBlank()) {
+                add(Triple("Published", release.publishedAt, TextSecondary))
+            }
+            if (release.apkSizeBytes > 0L) {
+                add(Triple("Package Size", IntentUtils.formatFileSize(release.apkSizeBytes), TextSecondary))
+            }
+        }
+
+        InsetGroupedGlassCard(
+            cornerRadius = CornerRadiusMedium,
+            backgroundColor = GlassSurfaceTint
+        ) {
+            metadataRows.forEachIndexed { idx, (label, value, color) ->
+                if (idx > 0) InsetGlassDivider(startIndent = 14.dp)
+                UpdateMetaRow(
+                    label = label,
+                    value = value,
+                    valueFont = if (label == "Release") ModernSans else JetBrainsMono,
+                    valueColor = color
                 )
             }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        if (release.releaseName.isNotBlank() && release.releaseName != release.tagName) {
-            Text(
-                text = release.releaseName,
-                color = TextPrimary,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = ModernSans
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-        }
-
-        val metaLine = buildString {
-            if (release.publishedAt.isNotBlank()) append("Released ${release.publishedAt}")
-            if (release.apkSizeBytes > 0L) {
-                if (isNotEmpty()) append(" • ")
-                append(IntentUtils.formatFileSize(release.apkSizeBytes))
-            }
-        }
-        if (metaLine.isNotBlank()) {
-            Text(
-                text = metaLine,
-                color = TextTertiary,
-                fontSize = 11.sp,
-                fontFamily = JetBrainsMono
-            )
-            Spacer(modifier = Modifier.height(10.dp))
         }
 
         if (release.changelog.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 180.dp)
-                    .clip(RoundedCornerShape(CornerRadiusPill))
-                    .background(Surface1)
-                    .border(0.8.dp, GlassHairline, RoundedCornerShape(CornerRadiusPill))
-                    .verticalScroll(rememberScrollState())
-                    .padding(12.dp)
+            Spacer(modifier = Modifier.height(12.dp))
+            InsetGroupedGlassCard(
+                cornerRadius = CornerRadiusMedium,
+                backgroundColor = Surface1
             ) {
-                Text(
-                    text = release.changelog,
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    fontFamily = ModernSans,
-                    lineHeight = 17.sp
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 180.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = release.changelog,
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontFamily = ModernSans,
+                        lineHeight = 17.sp
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(14.dp))
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
 
         if (isDownloading) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -144,8 +208,19 @@ fun UpdateAvailableDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Downloading APK...", color = TextSecondary, fontSize = 12.sp)
-                    Text("$downloadProgress%", color = accentColor, fontSize = 12.sp, fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Downloading APK...",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontFamily = ModernSans
+                    )
+                    Text(
+                        text = "$downloadProgress%",
+                        color = accentColor,
+                        fontSize = 12.sp,
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 LinearProgressIndicator(
@@ -155,33 +230,34 @@ fun UpdateAvailableDialog(
                         .height(6.dp)
                         .clip(RoundedCornerShape(CornerRadiusBar)),
                     color = accentColor,
-                    trackColor = Color.White.copy(alpha = 0.1f)
+                    trackColor = Surface2
                 )
             }
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (onSkipVersion != null) {
-                    GlassButton(
+                    AaxionButton(
                         text = "Skip",
                         onClick = onSkipVersion,
-                        isPrimary = false,
-                        cornerRadius = CornerRadiusChip
+                        variant = AaxionButtonVariant.GHOST,
+                        size = AaxionButtonSize.SM,
+                        accentColor = accentColor
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
                 }
-                GlassButton(
+                AaxionButton(
                     text = "Later",
                     onClick = onDismiss,
-                    isPrimary = false,
-                    cornerRadius = CornerRadiusChip
+                    variant = AaxionButtonVariant.SECONDARY,
+                    size = AaxionButtonSize.SM,
+                    accentColor = accentColor
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                GlassButton(
-                    text = if (!release.apkDownloadUrl.isNullOrBlank()) "Download & Install" else "Open Release",
+                AaxionButton(
+                    text = if (!release.apkDownloadUrl.isNullOrBlank()) "Download" else "Open Release",
+                    icon = if (!release.apkDownloadUrl.isNullOrBlank()) Icons.Default.Download else null,
                     onClick = {
                         if (!release.apkDownloadUrl.isNullOrBlank()) {
                             isDownloading = true
@@ -207,11 +283,44 @@ fun UpdateAvailableDialog(
                             onDismiss()
                         }
                     },
-                    isPrimary = true,
-                    accentColor = accentColor,
-                    cornerRadius = CornerRadiusPill
+                    variant = AaxionButtonVariant.PRIMARY,
+                    size = AaxionButtonSize.SM,
+                    accentColor = accentColor
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun UpdateMetaRow(
+    label: String,
+    value: String,
+    valueFont: FontFamily,
+    valueColor: Color
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            color = TextTertiary,
+            fontSize = 11.5.sp,
+            fontFamily = ModernSans
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = value,
+            color = valueColor,
+            fontSize = 12.sp,
+            fontFamily = valueFont,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

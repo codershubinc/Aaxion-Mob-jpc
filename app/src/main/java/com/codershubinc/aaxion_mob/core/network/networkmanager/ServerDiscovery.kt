@@ -35,12 +35,9 @@ class ServerDiscovery(
     private var probeScope: CoroutineScope? = null
 
     private val discoveryListener = object : NsdManager.DiscoveryListener {
-        override fun onDiscoveryStarted(regType: String) {
-            Log.d("ServerDiscovery", "Service discovery started")
-        }
+        override fun onDiscoveryStarted(regType: String) = Unit
 
         override fun onServiceFound(service: NsdServiceInfo) {
-            Log.d("ServerDiscovery", "Service discovery success: $service")
             // NsdManager might return serviceType with a dot at the end, or prefixed with a dot
             if (service.serviceType.contains(serviceType)) {
                 nsdManager.resolveService(service, object : NsdManager.ResolveListener {
@@ -49,7 +46,6 @@ class ServerDiscovery(
                     }
 
                     override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
-                        Log.d("ServerDiscovery", "Resolve Succeeded. $serviceInfo")
                         val port = serviceInfo.port
                         if (port <= 0) return
 

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import com.codershubinc.aaxion_mob.core.network.HttpClientFactory
+import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,6 +15,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -33,15 +35,18 @@ class PosterCacheManager private constructor(private val context: Context) {
         HttpClientFactory.getMediaCoilClient(context)
     }
 
-    // In-memory set of currently downloading poster keys to prevent duplicate requests
-    private val inFlightDownloads = ConcurrentHashMap.newKeySet<String>()
+    // In-memory map of currently downloading poster keys so concurrent callers await the same fetch
+    private val inFlightDownloads = ConcurrentHashMap<String, CompletableFuture<File?>>()
+
+    private fun canonicalKey(posterUrl: String): String =
+        MusicArtworkCache.canonicalIdentifier(posterUrl).ifBlank { posterUrl.trim() }
 
     /**
      * Checks if the poster for [posterUrl] has already been downloaded to disk.
      */
     fun getCachedFile(posterUrl: String?): File? {
         if (posterUrl.isNullOrBlank() || posterUrl == "N/A") return null
-        val fileName = hashUrl(posterUrl) + ".jpg"
+        val fileName = hashUrl(canonicalKey(posterUrl)) + ".jpg"
         val file = File(posterDir, fileName)
         return if (file.exists() && file.length() > 0) file else null
     }
@@ -95,13 +100,21 @@ class PosterCacheManager private constructor(private val context: Context) {
         val existing = getCachedFile(posterUrl)
         if (existing != null) return@withContext existing
 
-        val key = hashUrl(posterUrl)
-        if (!inFlightDownloads.add(key)) {
-            // Already being downloaded by another coroutine
-            return@withContext null
+        val key = hashUrl(canonicalKey(posterUrl))
+        inFlightDownloads[key]?.let { inflight ->
+            return@withContext runCatching { inflight.get() }.getOrNull()
+        }
+        val created = CompletableFuture<File?>()
+        val raced = inFlightDownloads.putIfAbsent(key, created)
+        if (raced != null) {
+            return@withContext runCatching { raced.get() }.getOrNull()
         }
 
         try {
+            getCachedFile(posterUrl)?.let { cached ->
+                created.complete(cached)
+                return@withContext cached
+            }
             val request = Request.Builder()
                 .url(posterUrl)
                 .header("User-Agent", "Mozilla/5.0 (Android; Mobile)")
@@ -110,9 +123,14 @@ class PosterCacheManager private constructor(private val context: Context) {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     Log.w(TAG, "Poster fetch HTTP ${response.code} for $posterUrl")
+                    created.complete(null)
                     return@withContext null
                 }
-                val body = response.body ?: return@withContext null
+                val body = response.body
+                if (body == null) {
+                    created.complete(null)
+                    return@withContext null
+                }
 
                 val targetFile = File(posterDir, "$key.jpg")
                 val tempFile = File(posterDir, "$key.tmp")
@@ -128,14 +146,17 @@ class PosterCacheManager private constructor(private val context: Context) {
                         targetFile.delete()
                     }
                     if (tempFile.renameTo(targetFile)) {
+                        created.complete(targetFile)
                         return@withContext targetFile
                     }
                 }
             }
+            created.complete(null)
         } catch (e: Exception) {
             Log.w(TAG, "Failed downloading poster from $posterUrl: ${e.message}")
+            created.complete(null)
         } finally {
-            inFlightDownloads.remove(key)
+            inFlightDownloads.remove(key, created)
         }
         null
     }

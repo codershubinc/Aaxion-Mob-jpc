@@ -134,10 +134,6 @@ internal class GlobalAudioEngine(private val appContext: Context) {
             runCatching { mp.setVolume(1.0f, 1.0f) }
 
             val uri = Uri.parse(streamUrl)
-            Log.d(
-                TAG,
-                "prepareAndPlay gen=$sessionToken file=${file.rawPath} url=${redactUrlForLog(streamUrl)} scheme=${uri.scheme} useRangeSource=${rangeDataSource != null} hasAuthHeader=${!authToken.isNullOrBlank()} initialSeekMs=$initialSeekMs"
-            )
             try {
                 if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
                     mp.setDataSource(uri.path!!)
@@ -184,10 +180,6 @@ internal class GlobalAudioEngine(private val appContext: Context) {
                         applySpeedSafely(preparedPlayer, desiredSpeed)
                     }
                 }
-                Log.d(
-                    TAG,
-                    "onPrepared gen=$sessionToken durationMs=$durationMs spec='$specLabel' autoStart=$shouldAutoStart speed=$desiredSpeed"
-                )
                 onPrepared(durationMs, specLabel, shouldAutoStart)
             }
 
@@ -196,7 +188,6 @@ internal class GlobalAudioEngine(private val appContext: Context) {
                     when (what) {
                         MediaPlayer.MEDIA_INFO_BUFFERING_START -> onBufferingChanged?.invoke(true)
                         MediaPlayer.MEDIA_INFO_BUFFERING_END -> onBufferingChanged?.invoke(false)
-                        else -> Log.d(TAG, "onInfo gen=$sessionToken what=${decodeMediaInfoWhat(what)}($what) extra=$extra")
                     }
                 }
                 false
@@ -212,7 +203,6 @@ internal class GlobalAudioEngine(private val appContext: Context) {
                 if (generation.get() != sessionToken || completedPlayer !== globalPlayer) {
                     return@setOnCompletionListener
                 }
-                Log.d(TAG, "onCompletion gen=$sessionToken file=${file.rawPath}")
                 onCompletion()
             }
 

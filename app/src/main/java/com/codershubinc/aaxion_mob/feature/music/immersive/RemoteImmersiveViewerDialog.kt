@@ -498,9 +498,9 @@ fun RemoteImmersiveViewerDialog(
             ) {
                 if (isTabletLandscape) {
                     val heroArtTarget = if (showQueue) {
-                        minOf(stageMaxHeight * 0.44f, 240.dp).coerceAtLeast(175.dp)
+                        minOf(stageMaxHeight * 0.54f, 300.dp).coerceAtLeast(200.dp)
                     } else {
-                        minOf(stageMaxHeight * 0.50f, 280.dp).coerceAtLeast(195.dp)
+                        minOf(stageMaxHeight * 0.60f, 348.dp).coerceAtLeast(225.dp)
                     }
                     val animatedArtSize by animateDpAsState(
                         targetValue = heroArtTarget,
@@ -629,6 +629,7 @@ fun RemoteImmersiveViewerDialog(
                                         editorial = editorial,
                                         primaryAccent = palette.primary,
                                         isCentered = false,
+                                        rawArtist = liveRemote.artists.joinToString(", "),
                                         modifier = Modifier
                                             .widthIn(min = 200.dp, max = 380.dp)
                                             .weight(1f, fill = false)
@@ -758,7 +759,8 @@ fun RemoteImmersiveViewerDialog(
                     }
                 } else {
                     // Responsive Mobile / Portrait Editorial Stack + Slide-Up Queue Sheet
-                    val artSize = (stageMaxWidth * 0.58f).coerceIn(200.dp, 244.dp)
+                    val maxSafeArtForHeight = (stageMaxHeight * 0.37f).coerceAtLeast(220.dp)
+                    val artSize = minOf(stageMaxWidth * 0.68f, maxSafeArtForHeight).coerceIn(228.dp, 300.dp)
 
                     Box(modifier = Modifier.fillMaxSize()) {
                         Column(
@@ -879,6 +881,7 @@ fun RemoteImmersiveViewerDialog(
                                 editorial = editorial,
                                 primaryAccent = palette.primary,
                                 isCentered = true,
+                                rawArtist = liveRemote.artists.joinToString(", "),
                                 modifier = Modifier.fillMaxWidth()
                             )
 

@@ -38,7 +38,9 @@ data class ArtistStatSummary(
     val artist: String,
     val playCount: Long,
     val totalListenMs: Long,
-    val trackCount: Int
+    val trackCount: Int,
+    val artistKey: String = "",
+    val imageUrl: String = ""
 )
 
 data class SourceDeviceStatSummary(
@@ -1015,7 +1017,8 @@ class MusicStatsDb private constructor(context: Context) :
                     artist = name,
                     playCount = triple.first,
                     totalListenMs = triple.second,
-                    trackCount = triple.third.size
+                    trackCount = triple.third.size,
+                    artistKey = SongKeyHelper.canonicalArtistKey(name)
                 )
             }
             .sortedWith(compareByDescending<ArtistStatSummary> { it.totalListenMs }.thenByDescending { it.playCount })

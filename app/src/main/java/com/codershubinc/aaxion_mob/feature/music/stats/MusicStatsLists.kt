@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,16 +38,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.codershubinc.aaxion_mob.core.data.ArtistStatSummary
 import com.codershubinc.aaxion_mob.core.data.LocalSongStatRow
 import com.codershubinc.aaxion_mob.core.data.SourceDeviceStatSummary
 import com.codershubinc.aaxion_mob.core.media.stats.LocalPlaySession
+import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.feature.music.BoundedSquareThumb
+import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGlassDivider
 import com.codershubinc.aaxion_mob.ui.designsystem.InsetGroupedGlassCard
 import com.codershubinc.aaxion_mob.ui.designsystem.components.AaxionButton
@@ -160,14 +167,29 @@ internal fun TopSongsSectionCard(
 @Composable
 internal fun TopArtistsCard(
     artists: List<ArtistStatSummary>,
+    serverUri: String = "",
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val resolvedServerUri = remember(serverUri) {
+        serverUri.ifBlank { ServerHandler.getServerUri() }
+    }
     Column(modifier = modifier) {
         StatsSectionTitle(title = "TOP ARTISTS", badge = artists.size.toString(), accentColor = accentColor)
         Spacer(modifier = Modifier.height(StatsSpacing.ItemGap))
         InsetGroupedGlassCard {
             artists.forEachIndexed { idx, artist ->
+                val artistImageUrl = remember(resolvedServerUri, artist.artist, artist.artistKey, artist.imageUrl) {
+                    AaxionUrlBuilder.buildArtistImageUrl(
+                        baseUrl = resolvedServerUri,
+                        artistName = artist.artist,
+                        artistKey = artist.artistKey,
+                        imageUrl = artist.imageUrl
+                    ).takeIf { it.isNotBlank() }
+                }
+                var imageFailed by remember(artistImageUrl) { mutableStateOf(false) }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -177,18 +199,36 @@ internal fun TopArtistsCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
                             .background(Surface2)
                             .border(StatsSpacing.BadgeBorder, MusicCardBorder, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Person,
-                            contentDescription = null,
-                            tint = if (idx < 3) accentColor else TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        if (artistImageUrl != null && !imageFailed) {
+                            val req = remember(artistImageUrl) {
+                                MusicArtworkCache.buildImageRequest(
+                                    context = context,
+                                    artworkUrl = artistImageUrl,
+                                    sizePx = 128,
+                                    allowHardware = true
+                                )
+                            }
+                            AsyncImage(
+                                model = req,
+                                contentDescription = artist.artist,
+                                contentScale = ContentScale.Crop,
+                                onError = { imageFailed = true },
+                                modifier = Modifier.matchParentSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Person,
+                                contentDescription = null,
+                                tint = if (idx < 3) accentColor else TextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

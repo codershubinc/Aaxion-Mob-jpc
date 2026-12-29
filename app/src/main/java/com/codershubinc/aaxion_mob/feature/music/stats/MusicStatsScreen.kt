@@ -136,7 +136,9 @@ fun MusicStatsScreen(
                     artist = a.artist,
                     playCount = a.playCount,
                     totalListenMs = a.totalListenMs,
-                    trackCount = a.trackCount
+                    trackCount = a.trackCount,
+                    artistKey = a.artistKey,
+                    imageUrl = a.imageUrl
                 )
             }
         } else {
@@ -259,6 +261,7 @@ fun MusicStatsScreen(
                             if (effectiveTopArtists.isNotEmpty()) {
                                 TopArtistsCard(
                                     artists = effectiveTopArtists.take(8),
+                                    serverUri = serverUri,
                                     accentColor = accentColor
                                 )
                             }
@@ -277,6 +280,7 @@ fun MusicStatsScreen(
                             if (effectiveTopArtists.isNotEmpty()) {
                                 TopArtistsCard(
                                     artists = effectiveTopArtists.take(8),
+                                    serverUri = serverUri,
                                     accentColor = accentColor,
                                     modifier = Modifier.weight(1f)
                                 )

@@ -8,11 +8,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +48,10 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.codershubinc.aaxion_mob.R
+import com.codershubinc.aaxion_mob.core.media.stats.SongKeyHelper
 import com.codershubinc.aaxion_mob.core.model.ParsedEditorialTitle
+import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import com.codershubinc.aaxion_mob.feature.music.ArtworkColorExtractor
 import com.codershubinc.aaxion_mob.feature.music.ArtworkPaletteColors
 import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
@@ -54,6 +60,7 @@ import com.codershubinc.aaxion_mob.ui.theme.AaxionBg
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusHero
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
+import com.codershubinc.aaxion_mob.ui.theme.MusicCardBorder
 import com.codershubinc.aaxion_mob.ui.theme.MusicCardContainerBg
 import com.codershubinc.aaxion_mob.ui.theme.MusicSpotlightDark
 import com.codershubinc.aaxion_mob.ui.theme.MusicTextMuted
@@ -73,7 +80,7 @@ internal fun OrbitalVinylArtwork(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val requestPx = remember(artSize, density) { with(density) { artSize.roundToPx().coerceIn(180, 512) } }
+    val requestPx = remember(artSize, density) { with(density) { artSize.roundToPx().coerceIn(220, 768) } }
     var imageFailed by remember(artworkUrl) { mutableStateOf(false) }
 
     val vinylOffset = artSize * 0.24f
@@ -243,10 +250,26 @@ internal fun EditorialTrackTypographyStack(
     editorial: ParsedEditorialTitle,
     primaryAccent: Color,
     isCentered: Boolean,
+    rawArtist: String = "",
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val alignment = if (isCentered) Alignment.CenterHorizontally else Alignment.Start
     val textAlign = if (isCentered) TextAlign.Center else TextAlign.Start
+    val primaryArtist = remember(rawArtist) {
+        SongKeyHelper.splitArtists(rawArtist).firstOrNull().orEmpty()
+    }
+    val artistImageUrl = remember(primaryArtist) {
+        if (primaryArtist.isBlank()) {
+            null
+        } else {
+            AaxionUrlBuilder.buildArtistImageUrl(
+                baseUrl = ServerHandler.getServerUri(),
+                artistName = primaryArtist
+            ).takeIf { it.isNotBlank() }
+        }
+    }
+    var artistLoadFailed by remember(artistImageUrl) { mutableStateOf(false) }
 
     Column(
         modifier = modifier,
@@ -265,16 +288,42 @@ internal fun EditorialTrackTypographyStack(
             textAlign = textAlign
         )
 
-        Text(
-            text = editorial.subtitle,
-            color = primaryAccent,
-            fontSize = 14.sp,
-            fontFamily = ModernSans,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = textAlign
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            if (artistImageUrl != null && !artistLoadFailed) {
+                val avatarReq = remember(artistImageUrl) {
+                    MusicArtworkCache.buildImageRequest(
+                        context = context,
+                        artworkUrl = artistImageUrl,
+                        sizePx = 96,
+                        allowHardware = true
+                    )
+                }
+                AsyncImage(
+                    model = avatarReq,
+                    contentDescription = primaryArtist,
+                    contentScale = ContentScale.Crop,
+                    onError = { artistLoadFailed = true },
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(MusicCardContainerBg)
+                        .border(0.8.dp, primaryAccent.copy(alpha = 0.45f), CircleShape)
+                )
+            }
+            Text(
+                text = editorial.subtitle,
+                color = primaryAccent,
+                fontSize = 14.sp,
+                fontFamily = ModernSans,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = textAlign
+            )
+        }
 
         Text(
             text = editorial.secondaryLine,

@@ -79,11 +79,11 @@ internal fun TabletImmersiveStage(
     manager: MusicPlayerHandler,
     onCollapse: () -> Unit
 ) {
-    // Never shrink artwork when lyrics are active — preserve full hero art scale
+    // Never shrink artwork when lyrics are active — preserve generous hero art scale
     val heroArtTarget = if (showLandscapeQueue) {
-        minOf(stageMaxHeight * 0.44f, 240.dp).coerceAtLeast(175.dp)
+        minOf(stageMaxHeight * 0.54f, 300.dp).coerceAtLeast(200.dp)
     } else {
-        minOf(stageMaxHeight * 0.50f, 280.dp).coerceAtLeast(195.dp)
+        minOf(stageMaxHeight * 0.60f, 348.dp).coerceAtLeast(225.dp)
     }
     val animatedArtSize by animateDpAsState(
         targetValue = heroArtTarget,
@@ -183,6 +183,7 @@ internal fun TabletImmersiveStage(
                         editorial = editorial,
                         primaryAccent = palette.primary,
                         isCentered = false,
+                        rawArtist = meta.artist.orEmpty(),
                         modifier = Modifier
                             .widthIn(min = 200.dp, max = 380.dp)
                             .weight(1f, fill = false)

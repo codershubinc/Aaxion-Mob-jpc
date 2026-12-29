@@ -89,7 +89,8 @@ internal fun PortraitImmersiveStage(
     manager: MusicPlayerHandler,
     onCollapse: () -> Unit
 ) {
-    val artSize = (stageMaxWidth * 0.58f).coerceIn(200.dp, 244.dp)
+    val maxSafeArtForHeight = (stageMaxHeight * 0.37f).coerceAtLeast(220.dp)
+    val artSize = minOf(stageMaxWidth * 0.68f, maxSafeArtForHeight).coerceIn(228.dp, 300.dp)
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -180,6 +181,7 @@ internal fun PortraitImmersiveStage(
                 editorial = editorial,
                 primaryAccent = palette.primary,
                 isCentered = true,
+                rawArtist = meta.artist.orEmpty(),
                 modifier = Modifier.fillMaxWidth()
             )
 

@@ -1,5 +1,6 @@
 package com.codershubinc.aaxion_mob.core.network
 
+import com.codershubinc.aaxion_mob.core.media.stats.SongKeyHelper
 import com.codershubinc.aaxion_mob.core.model.FileItem
 import com.codershubinc.aaxion_mob.core.model.ResolvedShareBaseUrls
 import com.codershubinc.aaxion_mob.core.server.CheckedServerEndpoint
@@ -86,6 +87,32 @@ object AaxionUrlBuilder {
         } else {
             "$base?path=$encoded"
         }
+    }
+
+    /**
+     * Resolves the cached or fetched artist portrait URL from `/api/v1/music/stats/artist-image/{artistKey}`.
+     */
+    fun buildArtistImageUrl(
+        baseUrl: String,
+        artistName: String,
+        artistKey: String = "",
+        imageUrl: String = ""
+    ): String {
+        val cleanBase = cleanBaseUrl(baseUrl)
+        val cleanImg = imageUrl.trim()
+        if (cleanImg.startsWith("http://", ignoreCase = true) || cleanImg.startsWith("https://", ignoreCase = true)) {
+            return cleanImg
+        }
+        if (cleanBase.isBlank()) return ""
+        if (cleanImg.isNotBlank()) {
+            val rel = if (cleanImg.startsWith("/")) cleanImg else "/$cleanImg"
+            return "$cleanBase$rel"
+        }
+        val cleanArtist = artistName.trim()
+        val resolvedKey = artistKey.trim().ifBlank { SongKeyHelper.canonicalArtistKey(cleanArtist) }
+        if (resolvedKey.isBlank()) return ""
+        val baseEndpoint = "${ApiEndpoints.url(cleanBase, ApiEndpoints.MUSIC_STATS.ARTIST_IMAGE)}/${encodePath(resolvedKey)}"
+        return if (cleanArtist.isNotBlank()) "$baseEndpoint?name=${encodePath(cleanArtist)}" else baseEndpoint
     }
 
     /**

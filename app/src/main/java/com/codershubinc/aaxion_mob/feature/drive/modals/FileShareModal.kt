@@ -705,7 +705,7 @@ fun FileShareModal(
 }
 
 @Composable
-private fun ShareRoutePill(
+internal fun ShareRoutePill(
     title: String,
     subtitle: String,
     icon: ImageVector,
@@ -768,7 +768,7 @@ private fun ShareRoutePill(
 }
 
 @Composable
-private fun ShareTypeChip(
+internal fun ShareTypeChip(
     label: String,
     selected: Boolean,
     accent: Color,
@@ -805,7 +805,7 @@ private fun ShareTypeChip(
 }
 
 @Composable
-private fun QrCodeCard(
+internal fun QrCodeCard(
     matrix: QrMatrix,
     modifier: Modifier = Modifier
 ) {

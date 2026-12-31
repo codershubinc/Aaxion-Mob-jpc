@@ -82,6 +82,7 @@ object ApiEndpoints {
     object SHARE {
         const val TEMP = "/api/v1/share/temp"
         const val REQUEST = "/api/v1/share/temp/request"
+        const val MANAGE = "/api/v1/share/temp/manage"
     }
 
     // ==========================================

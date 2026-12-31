@@ -112,6 +112,11 @@ fun DriveFilesView(
     var pendingResumeVideo by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Triple<FileItem, String, VideoProgress>?>(null) }
     var showCreateFolderDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showVolumeSwitcher by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showDriveMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showAnonUploadModal by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showDirShareModal by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var dirShareInitialNames by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<String>>(emptyList()) }
+    var showActiveLinksModal by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var singleFileActionTarget by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
     var shareTargetFile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<FileItem?>(null) }
 
@@ -284,6 +289,7 @@ fun DriveFilesView(
             onOpenVolumeSwitcher = { showVolumeSwitcher = true },
             onUploadClick = { filePickerLauncher.launch(arrayOf("*/*")) },
             onCreateFolderClick = { showCreateFolderDialog = true },
+            onOpenDriveMenu = { showDriveMenu = true },
             isTablet = isTablet,
             isServerOnline = isServerOnline,
             isLocalConnection = isLocalConnection
@@ -623,6 +629,23 @@ fun DriveFilesView(
                                     accentColor = accentColor,
                                     tintOverride = TextPrimary
                                 )
+                            } else if (selectedFiles.size > 1) {
+                                val authForShare = com.codershubinc.aaxion_mob.core.data.LocalAuthState.current
+                                if (authForShare.isAdmin || authForShare.hasScope("READ_SHARE")) {
+                                    AaxionIconButton(
+                                        icon = Icons.Default.FolderShared,
+                                        contentDescription = "Share selected files",
+                                        onClick = {
+                                            dirShareInitialNames = selectedFiles.map { it.name }
+                                            showDirShareModal = true
+                                        },
+                                        variant = AaxionButtonVariant.TONAL,
+                                        size = 34.dp,
+                                        iconSize = 17.dp,
+                                        accentColor = accentColor,
+                                        tintOverride = accentColor
+                                    )
+                                }
                             }
 
                             val allCurrentSelected = driveUiState.filteredFiles.isNotEmpty() &&
@@ -818,6 +841,69 @@ fun DriveFilesView(
     }
 
     val authState = com.codershubinc.aaxion_mob.core.data.LocalAuthState.current
+    if (showDriveMenu) {
+        com.codershubinc.aaxion_mob.feature.drive.modals.DriveActionsModal(
+            currentPath = driveUiState.currentPath,
+            isGridView = isGridView,
+            canWriteFiles = authState.isAdmin || authState.hasScope("WRITE_FILES"),
+            canReadShare = authState.isAdmin || authState.hasScope("READ_SHARE"),
+            canWriteShare = authState.isAdmin || authState.hasScope("WRITE_SHARE"),
+            onDismiss = { showDriveMenu = false },
+            onNewFolder = { showCreateFolderDialog = true },
+            onUploadFiles = { filePickerLauncher.launch(arrayOf("*/*")) },
+            onCopyPath = {
+                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Folder Path", driveUiState.currentPath))
+                AaxionToast.success("Path copied to clipboard")
+            },
+            onRefresh = {
+                viewModel.fetchFiles(serverUri, token, driveUiState.currentPath, tokenManager = tokenManager)
+            },
+            onToggleView = onToggleView,
+            onSwitchVolume = { showVolumeSwitcher = true },
+            onOpenConnectionManager = onOpenConnectionManager,
+            onAnonymousUploadLink = { showAnonUploadModal = true },
+            onShareDirOrFiles = {
+                dirShareInitialNames = emptyList()
+                showDirShareModal = true
+            },
+            onManageActiveLinks = { showActiveLinksModal = true }
+        )
+    }
+
+    if (showAnonUploadModal) {
+        com.codershubinc.aaxion_mob.feature.drive.modals.AnonymousUploadModal(
+            targetDir = driveUiState.currentPath.ifBlank { "/" },
+            activeServerUri = serverUri,
+            token = token,
+            onDismiss = { showAnonUploadModal = false }
+        )
+    }
+
+    if (showDirShareModal) {
+        com.codershubinc.aaxion_mob.feature.drive.modals.DirShareModal(
+            baseDir = driveUiState.currentPath.ifBlank { "/" },
+            availableItems = driveUiState.files,
+            initialSelectedNames = dirShareInitialNames,
+            activeServerUri = serverUri,
+            token = token,
+            onDismiss = {
+                showDirShareModal = false
+                dirShareInitialNames = emptyList()
+            }
+        )
+    }
+
+    if (showActiveLinksModal) {
+        com.codershubinc.aaxion_mob.feature.drive.modals.ActiveLinksModal(
+            serverUri = serverUri,
+            token = token,
+            canReadShare = authState.isAdmin || authState.hasScope("READ_SHARE"),
+            canWriteShare = authState.isAdmin || authState.hasScope("WRITE_SHARE"),
+            onDismiss = { showActiveLinksModal = false }
+        )
+    }
+
     if (showVolumeSwitcher) {
         var storageInfo by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.codershubinc.aaxion_mob.core.model.StorageInfoResponse?>(null) }
         var accessibleDirs by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.codershubinc.aaxion_mob.core.model.AccessibleDirsResponse?>(null) }

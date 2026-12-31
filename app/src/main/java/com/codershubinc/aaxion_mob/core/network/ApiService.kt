@@ -238,6 +238,40 @@ interface ApiService {
         @Header("Authorization") token: String
     ): Response<TempShareResponse>
 
+    @POST(ApiEndpoints.SHARE.REQUEST)
+    suspend fun requestShare(
+        @Body body: com.codershubinc.aaxion_mob.core.model.CreateShareRequest,
+        @Header("Authorization") token: String
+    ): Response<TempShareResponse>
+
+    @GET(ApiEndpoints.SHARE.MANAGE)
+    suspend fun listShareTokens(
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.model.ShareTokensListResponse>
+
+    @DELETE(ApiEndpoints.SHARE.MANAGE)
+    suspend fun revokeShareToken(
+        @Query("token") shareToken: String,
+        @Header("Authorization") token: String
+    ): Response<okhttp3.ResponseBody>
+
+    @POST(ApiEndpoints.TOKENS.GENERATE)
+    suspend fun generateAnonymousUploadToken(
+        @Body body: com.codershubinc.aaxion_mob.core.model.AnonymousUploadCreateRequest,
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.model.AnonymousUploadCreateResponse>
+
+    @GET(ApiEndpoints.TOKENS.LIST)
+    suspend fun listAnonymousUploadTokens(
+        @Header("Authorization") token: String
+    ): Response<com.codershubinc.aaxion_mob.core.model.AnonymousUploadListResponse>
+
+    @POST(ApiEndpoints.TOKENS.REVOKE)
+    suspend fun revokeAnonymousUploadToken(
+        @Query("token") uploadToken: String,
+        @Header("Authorization") token: String
+    ): Response<okhttp3.ResponseBody>
+
     @GET(ApiEndpoints.SYSTEM.GET_ROOT_PATH)
     suspend fun getRootPath(
         @Header("Authorization") token: String

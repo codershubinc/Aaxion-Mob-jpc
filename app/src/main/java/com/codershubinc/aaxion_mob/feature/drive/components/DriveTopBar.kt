@@ -55,6 +55,7 @@ fun DriveTopBar(
     onOpenVolumeSwitcher: (() -> Unit)? = null,
     onUploadClick: (() -> Unit)? = null,
     onCreateFolderClick: (() -> Unit)? = null,
+    onOpenDriveMenu: (() -> Unit)? = null,
     isTablet: Boolean,
     isServerOnline: Boolean?,
     isLocalConnection: Boolean,
@@ -79,12 +80,11 @@ fun DriveTopBar(
                 .statusBarsPadding()
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
-            // Row 1: Quick Volume/Server Switcher, Breadcrumb Navigation, Action Icons & Connection Status
+            // Row 1: Sidebar toggle, Breadcrumbs, subtle Connection Status pill & 3-dot Actions menu
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // Top-left Show / Hide Sidebar button across mobile, tablet, and desktop
                 IconButton(
                     onClick = onToggleSidebar,
                     modifier = Modifier.size(34.dp)
@@ -98,7 +98,6 @@ fun DriveTopBar(
                 }
                 Spacer(modifier = Modifier.width(4.dp))
 
-                // Interactive Breadcrumbs taking the flexible center space
                 Box(modifier = Modifier.weight(1f)) {
                     InteractiveBreadcrumbs(
                         currentPath = driveUiState.currentPath,
@@ -116,66 +115,6 @@ fun DriveTopBar(
 
                 Spacer(modifier = Modifier.width(6.dp))
 
-                // Create Folder button
-                if (onCreateFolderClick != null) {
-                    IconButton(
-                        onClick = onCreateFolderClick,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CreateNewFolder,
-                            contentDescription = "New Folder",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                }
-
-                // Upload Files button
-                if (onUploadClick != null) {
-                    IconButton(
-                        onClick = onUploadClick,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CloudUpload,
-                            contentDescription = "Upload Files",
-                            tint = accentColor,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                }
-
-                // Quick Volume Switcher button
-                if (onOpenVolumeSwitcher != null) {
-                    IconButton(
-                        onClick = onOpenVolumeSwitcher,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Dns,
-                            contentDescription = "Switch Storage Volume",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                // Grid / List toggle
-                IconButton(
-                    onClick = onToggleView,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                        contentDescription = "Toggle View",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-
-                // Interactive Connection Status Pill (launches Connection Manager on tap)
-                Spacer(modifier = Modifier.width(4.dp))
                 val statusColor = if (isServerOnline == true) {
                     if (isLocalConnection) accentColor else StreamerOrange
                 } else {
@@ -195,6 +134,20 @@ fun DriveTopBar(
                         contentDescription = "Connection Status",
                         tint = statusColor,
                         modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                IconButton(
+                    onClick = { onOpenDriveMenu?.invoke() },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Drive Menu",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

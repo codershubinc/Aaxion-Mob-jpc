@@ -1,5 +1,12 @@
 package com.codershubinc.aaxion_mob.feature.music
 
+import com.codershubinc.aaxion_mob.feature.music.modals.AddMusicDialog
+import com.codershubinc.aaxion_mob.feature.music.modals.AddTrackToPlaylistDialog
+import com.codershubinc.aaxion_mob.feature.music.modals.EditTrackMetadataDialog
+import com.codershubinc.aaxion_mob.feature.music.modals.MusicTrackDetailsDialog
+import com.codershubinc.aaxion_mob.feature.music.modals.MusicTrackOptionsMenu
+import com.codershubinc.aaxion_mob.feature.music.modals.RenamePlaylistDialog
+
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent

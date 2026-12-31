@@ -1,5 +1,7 @@
 package com.codershubinc.aaxion_mob.feature.settings
 
+import com.codershubinc.aaxion_mob.feature.settings.modals.UpdateAvailableDialog
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler

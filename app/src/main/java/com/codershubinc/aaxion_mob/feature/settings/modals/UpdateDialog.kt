@@ -1,4 +1,4 @@
-package com.codershubinc.aaxion_mob.feature.settings
+package com.codershubinc.aaxion_mob.feature.settings.modals
 
 import android.content.Intent
 import android.net.Uri

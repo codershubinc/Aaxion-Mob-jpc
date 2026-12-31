@@ -79,7 +79,7 @@ import com.codershubinc.aaxion_mob.feature.settings.components.SettingsBackgroun
 import com.codershubinc.aaxion_mob.feature.settings.components.SettingsConnectionAndSecuritySection
 import com.codershubinc.aaxion_mob.feature.settings.components.SettingsIntegrationsAndAccountSection
 import com.codershubinc.aaxion_mob.feature.settings.components.SettingsSpacing
-import com.codershubinc.aaxion_mob.feature.settings.components.WatchLibraryConfigDialog
+import com.codershubinc.aaxion_mob.feature.settings.modals.WatchLibraryConfigDialog
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
 import com.codershubinc.aaxion_mob.ui.designsystem.AmoledGlassBackground
 import com.codershubinc.aaxion_mob.ui.designsystem.GlassPillIconButton

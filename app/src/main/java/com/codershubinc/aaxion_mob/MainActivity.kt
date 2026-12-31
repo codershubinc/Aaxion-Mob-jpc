@@ -472,7 +472,7 @@ private fun SharedMusicDownloadOverlay(
         else -> musicState.addStatusMessage
     }
 
-    com.codershubinc.aaxion_mob.feature.music.AddMusicDialog(
+    com.codershubinc.aaxion_mob.feature.music.modals.AddMusicDialog(
         isAdding = musicState.isAddingTrack,
         statusMessage = statusMsg,
         initialUrl = url,

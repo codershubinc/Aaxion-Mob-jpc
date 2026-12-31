@@ -1,4 +1,7 @@
-package com.codershubinc.aaxion_mob.feature.network.connectionmanager
+package com.codershubinc.aaxion_mob.feature.network.modals
+
+import com.codershubinc.aaxion_mob.feature.network.connectionmanager.NetworkSpacing
+import com.codershubinc.aaxion_mob.feature.network.connectionmanager.NetworkTextInput
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

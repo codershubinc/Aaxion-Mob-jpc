@@ -78,7 +78,7 @@ import com.codershubinc.aaxion_mob.feature.drive.components.Sidebar
 import com.codershubinc.aaxion_mob.feature.account.AccountScreen
 import com.codershubinc.aaxion_mob.feature.settings.AboutScreen
 import com.codershubinc.aaxion_mob.feature.settings.SettingsScreen
-import com.codershubinc.aaxion_mob.feature.settings.UpdateAvailableDialog
+import com.codershubinc.aaxion_mob.feature.settings.modals.UpdateAvailableDialog
 import com.codershubinc.aaxion_mob.feature.music.MusicView
 import com.codershubinc.aaxion_mob.feature.home.HomeScreen
 import com.codershubinc.aaxion_mob.feature.mediahub.MediaHubScreen

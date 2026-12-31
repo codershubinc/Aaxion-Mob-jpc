@@ -1,4 +1,6 @@
-package com.codershubinc.aaxion_mob.feature.settings.components
+package com.codershubinc.aaxion_mob.feature.settings.modals
+
+import com.codershubinc.aaxion_mob.feature.settings.components.SettingsSpacing
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row

@@ -521,14 +521,6 @@ class LiveStatsWsClient(
                 "NOTIFICATION" -> {
                     val unread = if (json.has("unreadCount")) json.optInt("unreadCount") else null
                     TokenManager.getInstance(appContext).onIncomingNotification(unread)
-                    val notifObj = json.optJSONObject("notification")
-                    val notifId = notifObj?.optLong("id", 0L) ?: 0L
-                    val title = notifObj?.optString("title").orEmpty().ifBlank { json.optString("title") }
-                    val message = notifObj?.optString("message").orEmpty().ifBlank { json.optString("message") }
-                    if (title.isNotBlank() || message.isNotBlank()) {
-                        com.codershubinc.aaxion_mob.core.notifications.AaxionNotificationHelper
-                            .showAlertNotification(appContext, notifId, title, message)
-                    }
                 }
                 "PERMISSIONS_UPDATED" -> {
                     val role = json.optString("role")

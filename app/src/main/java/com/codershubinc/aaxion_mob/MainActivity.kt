@@ -206,6 +206,11 @@ class MainActivity : ComponentActivity() {
         applySystemBars()
         handleShareIntent(intent)
 
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            runCatching { nm?.deleteNotificationChannel("aaxion_bg_listener") }
+        }
+
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -543,11 +548,9 @@ fun AppNavigation(
         val syncManager = com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager.getInstance(context)
         if (!isLoggedIn) {
             syncManager.wsClient.disconnect()
-            com.codershubinc.aaxion_mob.core.notifications.AaxionNotificationService.stop(context)
             com.codershubinc.aaxion_mob.core.media.globalmedia.MusicLibraryRepository.getInstance().clear()
         } else {
             syncManager.scheduleStartupOrLoginSync(forceProbe = false)
-            com.codershubinc.aaxion_mob.core.notifications.AaxionNotificationService.start(context)
         }
     }
 

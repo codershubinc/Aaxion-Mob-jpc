@@ -65,6 +65,10 @@ class DriveViewModel : ViewModel() {
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), true)
 
+    val showHiddenFlow: StateFlow<Boolean> = uiState.map { it.showHidden }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
+
     val filteredFilesFlow: StateFlow<List<FileItem>> = uiState.map { it.filteredFiles }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
@@ -112,6 +116,10 @@ class DriveViewModel : ViewModel() {
         get() = _uiState.value.isGridView
         set(value) = updateState { it.copy(isGridView = value) }
 
+    var showHidden: Boolean
+        get() = _uiState.value.showHidden
+        set(value) = updateState { it.copy(showHidden = value) }
+
     val currentPath: String
         get() = _uiState.value.currentPath
 
@@ -148,14 +156,16 @@ class DriveViewModel : ViewModel() {
                 next.searchQuery != current.searchQuery ||
                 next.selectedCategory != current.selectedCategory ||
                 next.sortField != current.sortField ||
-                next.sortAscending != current.sortAscending
+                next.sortAscending != current.sortAscending ||
+                next.showHidden != current.showHidden
             val resolvedFiltered = if (needsFilterRecompute) {
                 filterAndSortFiles(
                     filesList = next.files,
                     query = next.searchQuery,
                     category = next.selectedCategory,
                     field = next.sortField,
-                    ascending = next.sortAscending
+                    ascending = next.sortAscending,
+                    showHidden = next.showHidden
                 )
             } else {
                 next.filteredFiles
@@ -173,6 +183,10 @@ class DriveViewModel : ViewModel() {
 
     fun toggleViewMode() {
         updateState { it.copy(isGridView = !it.isGridView) }
+    }
+
+    fun toggleShowHidden() {
+        updateState { it.copy(showHidden = !it.showHidden) }
     }
 
     fun fetchFiles(
@@ -375,9 +389,10 @@ class DriveViewModel : ViewModel() {
         query: String,
         category: FileCategory,
         field: SortField,
-        ascending: Boolean
+        ascending: Boolean,
+        showHidden: Boolean
     ): List<FileItem> {
-        var result = filesList
+        var result = if (showHidden) filesList else filesList.filterNot { it.name.startsWith(".") }
         if (query.isNotBlank()) {
             result = result.filter { it.name.contains(query, ignoreCase = true) }
         }

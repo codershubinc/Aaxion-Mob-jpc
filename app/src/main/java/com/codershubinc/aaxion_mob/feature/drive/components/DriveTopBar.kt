@@ -8,6 +8,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -24,7 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +61,7 @@ fun DriveTopBar(
     onOpenVolumeSwitcher: (() -> Unit)? = null,
     onUploadClick: (() -> Unit)? = null,
     onCreateFolderClick: (() -> Unit)? = null,
+    onShareFolderClick: (() -> Unit)? = null,
     onOpenDriveMenu: (() -> Unit)? = null,
     isTablet: Boolean,
     isServerOnline: Boolean?,
@@ -62,9 +69,15 @@ fun DriveTopBar(
     modifier: Modifier = Modifier
 ) {
     val accentColor = LocalAccentColor.current
+    val haptic = LocalHapticFeedback.current
+    val authState = com.codershubinc.aaxion_mob.core.data.LocalAuthState.current
+    val canWriteFiles = authState.isAdmin || authState.hasScope("WRITE_FILES")
+    val canReadShare = authState.isAdmin || authState.hasScope("READ_SHARE")
+    val canReadHidden = authState.isAdmin || authState.hasScope("READ_HIDDEN")
     val driveUiState by viewModel.uiState.collectAsState()
     val topBarShape = RoundedCornerShape(bottomStart = CornerRadiusMedium, bottomEnd = CornerRadiusMedium)
     var isSearchExpanded by remember { mutableStateOf(driveUiState.searchQuery.isNotBlank()) }
+    var showQuickActions by remember { mutableStateOf(false) }
 
     Surface(
         color = Color.Transparent,
@@ -139,16 +152,148 @@ fun DriveTopBar(
 
                 Spacer(modifier = Modifier.width(4.dp))
 
-                IconButton(
-                    onClick = { onOpenDriveMenu?.invoke() },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "Drive Menu",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .pointerInput(canWriteFiles, canReadShare, canReadHidden) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    var timedOut = false
+                                    val released = try {
+                                        withTimeout(220L) {
+                                            waitForUpOrCancellation()
+                                        }
+                                    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                                        timedOut = true
+                                        null
+                                    }
+                                    if (timedOut) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        if (canWriteFiles || canReadShare || canReadHidden) {
+                                            showQuickActions = true
+                                        } else {
+                                            onOpenDriveMenu?.invoke()
+                                        }
+                                        waitForUpOrCancellation()
+                                    } else if (released != null) {
+                                        onOpenDriveMenu?.invoke()
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Drive Menu (hold for quick actions)",
+                            tint = TextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    GlassContextMenu(
+                        expanded = showQuickActions,
+                        onDismissRequest = { showQuickActions = false },
+                        accentHighlight = accentColor
+                    ) {
+                        if (canWriteFiles) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Upload",
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudUpload,
+                                        contentDescription = null,
+                                        tint = AccentEmerald,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showQuickActions = false
+                                    onUploadClick?.invoke()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "New Folder",
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.CreateNewFolder,
+                                        contentDescription = null,
+                                        tint = accentColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showQuickActions = false
+                                    onCreateFolderClick?.invoke()
+                                }
+                            )
+                        }
+                        if (canWriteFiles && canReadShare) {
+                            GlassMenuDivider()
+                        }
+                        if (canReadShare) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Share Folder",
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.FolderShared,
+                                        contentDescription = null,
+                                        tint = accentColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showQuickActions = false
+                                    onShareFolderClick?.invoke()
+                                }
+                            )
+                        }
+                        if (canReadHidden && (canWriteFiles || canReadShare)) {
+                            GlassMenuDivider()
+                        }
+                        if (canReadHidden) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (driveUiState.showHidden) "Hide Hidden" else "Show Hidden",
+                                        color = if (driveUiState.showHidden) accentColor else TextPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (driveUiState.showHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = null,
+                                        tint = if (driveUiState.showHidden) accentColor else TextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showQuickActions = false
+                                    viewModel.toggleShowHidden()
+                                }
+                            )
+                        }
+                    }
                 }
             }
 

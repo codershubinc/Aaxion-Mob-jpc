@@ -524,7 +524,7 @@ fun DirShareModal(
                                     }
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         AaxionButton(
-                                            text = if (!activeResult.pin.isNullOrBlank()) "Copy URL + PIN" else "Copy Link",
+                                            text = "Copy URL",
                                             icon = Icons.Default.ContentCopy,
                                             variant = AaxionButtonVariant.PRIMARY,
                                             size = AaxionButtonSize.SM,
@@ -532,10 +532,24 @@ fun DirShareModal(
                                             modifier = Modifier.weight(1f),
                                             onClick = {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                cm?.setPrimaryClip(ClipData.newPlainText("Share Link", shareText))
-                                                AaxionToast.success("Share link copied")
+                                                cm?.setPrimaryClip(ClipData.newPlainText("Share URL", finalUrl))
+                                                AaxionToast.success("Share URL copied")
                                             }
                                         )
+                                        if (!activeResult.pin.isNullOrBlank()) {
+                                            AaxionButton(
+                                                text = "Copy PIN",
+                                                icon = Icons.Default.Lock,
+                                                variant = AaxionButtonVariant.SECONDARY,
+                                                size = AaxionButtonSize.SM,
+                                                accentColor = accent,
+                                                onClick = {
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                    cm?.setPrimaryClip(ClipData.newPlainText("Share PIN", activeResult.pin))
+                                                    AaxionToast.success("PIN copied")
+                                                }
+                                            )
+                                        }
                                         AaxionButton(
                                             text = "Share",
                                             icon = Icons.Default.Share,

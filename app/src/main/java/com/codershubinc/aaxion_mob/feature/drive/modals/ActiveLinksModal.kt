@@ -23,10 +23,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -35,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,6 +56,7 @@ import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.model.AnonymousUploadTokenDto
 import com.codershubinc.aaxion_mob.core.model.ShareTokenSummary
 import com.codershubinc.aaxion_mob.core.network.Fetcher
+import com.codershubinc.aaxion_mob.core.util.QrCodeMatrixEncoder
 import com.codershubinc.aaxion_mob.feature.drive.fileactions.ActionCardDivider
 import com.codershubinc.aaxion_mob.feature.drive.fileactions.ActionSectionCard
 import com.codershubinc.aaxion_mob.ui.designsystem.AaxionToast
@@ -67,18 +71,66 @@ import com.codershubinc.aaxion_mob.ui.theme.AccentEmerald
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusModal
 import com.codershubinc.aaxion_mob.ui.theme.CornerRadiusSmall
 import com.codershubinc.aaxion_mob.ui.theme.GlassBrushes
+import com.codershubinc.aaxion_mob.ui.theme.GlassHairline
 import com.codershubinc.aaxion_mob.ui.theme.JetBrainsMono
 import com.codershubinc.aaxion_mob.ui.theme.LocalAccentColor
 import com.codershubinc.aaxion_mob.ui.theme.ModernSans
 import com.codershubinc.aaxion_mob.ui.theme.MonoSmall
 import com.codershubinc.aaxion_mob.ui.theme.ScrimDark
+import com.codershubinc.aaxion_mob.ui.theme.Surface2
 import com.codershubinc.aaxion_mob.ui.theme.SurfaceModalOled
 import com.codershubinc.aaxion_mob.ui.theme.TextPrimary
 import com.codershubinc.aaxion_mob.ui.theme.TextSecondary
 import com.codershubinc.aaxion_mob.ui.theme.TextTertiary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+private data class ActiveLinkPreview(
+    val title: String,
+    val subtitle: String,
+    val url: String,
+    val expiresAtMs: Long,
+    val isUpload: Boolean
+)
+
+private fun parseExpiryToMs(raw: String): Long {
+    if (raw.isBlank()) return 0L
+    val patterns = listOf(
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss"
+    )
+    for (p in patterns) {
+        runCatching {
+            val fmt = SimpleDateFormat(p, Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val parsed = fmt.parse(raw.trim())
+            if (parsed != null) return parsed.time
+        }
+    }
+    return 0L
+}
+
+private fun formatCountdown(expiresAtMs: Long, nowMs: Long): String {
+    if (expiresAtMs <= 0L) return "—"
+    val diffSec = (expiresAtMs - nowMs) / 1000L
+    if (diffSec <= 0L) return "Expired"
+    val d = diffSec / 86400L
+    val h = (diffSec % 86400L) / 3600L
+    val m = (diffSec % 3600L) / 60L
+    val s = diffSec % 60L
+    return when {
+        d > 0 -> "${d}d ${h}h"
+        h > 0 -> "${h}h ${m}m"
+        else -> "${m}m ${s.toString().padStart(2, '0')}s"
+    }
+}
 
 @Composable
 fun ActiveLinksModal(
@@ -98,6 +150,15 @@ fun ActiveLinksModal(
     var uploads by remember { mutableStateOf<List<AnonymousUploadTokenDto>>(emptyList()) }
     var shares by remember { mutableStateOf<List<ShareTokenSummary>>(emptyList()) }
     var reloadSeq by remember { mutableIntStateOf(0) }
+    var previewLink by remember { mutableStateOf<ActiveLinkPreview?>(null) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
 
     LaunchedEffect(serverUri, token, reloadSeq) {
         isLoading = true
@@ -233,7 +294,77 @@ fun ActiveLinksModal(
                             }
                         }
 
-                        if (isLoading) {
+                        if (previewLink != null) {
+                            val active = previewLink!!
+                            val tintColor = if (active.isUpload) AccentEmerald else accent
+                            val qrMatrix = remember(active.url) { QrCodeMatrixEncoder.encode(active.url, marginModules = 1) }
+                            ActionSectionCard {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        AaxionIconButton(
+                                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "Back",
+                                            variant = AaxionButtonVariant.SECONDARY,
+                                            size = 32.dp,
+                                            iconSize = 16.dp,
+                                            accentColor = tintColor,
+                                            onClick = { previewLink = null }
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = active.title,
+                                                color = TextPrimary,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${active.subtitle} • ${formatCountdown(active.expiresAtMs, nowMs)}",
+                                                color = tintColor,
+                                                style = MonoSmall,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    if (qrMatrix != null) {
+                                        QrCodeCard(matrix = qrMatrix, modifier = Modifier.size(180.dp))
+                                    }
+                                    val urlShape = RoundedCornerShape(CornerRadiusSmall)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(urlShape)
+                                            .background(Surface2)
+                                            .border(0.75.dp, GlassHairline, urlShape)
+                                            .padding(10.dp)
+                                    ) {
+                                        Text(active.url, color = TextPrimary, style = MonoSmall, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                                    }
+                                    AaxionButton(
+                                        text = "Copy URL",
+                                        icon = Icons.Default.ContentCopy,
+                                        variant = AaxionButtonVariant.PRIMARY,
+                                        size = AaxionButtonSize.SM,
+                                        fullWidth = true,
+                                        accentColor = tintColor,
+                                        onClick = {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(ClipData.newPlainText("Link URL", active.url))
+                                            AaxionToast.success("URL copied")
+                                        }
+                                    )
+                                }
+                            }
+                        } else if (isLoading) {
                             Box(modifier = Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(color = accent, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
                             }
@@ -244,8 +375,21 @@ fun ActiveLinksModal(
                                 ActionSectionCard {
                                     uploads.forEachIndexed { idx, item ->
                                         if (idx > 0) ActionCardDivider(startIndent = 12.dp)
+                                        val uploadUrl = "${serverUri.trimEnd('/')}${item.uploadPath.ifBlank { "/upload?token=${item.token}" }}"
+                                        val expiryText = formatCountdown(item.expiresAtMs, nowMs)
                                         Row(
-                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    previewLink = ActiveLinkPreview(
+                                                        title = item.label.ifBlank { item.targetDir.substringAfterLast('/') },
+                                                        subtitle = "${item.uploadsRemaining}/${item.maxUploads} left${if (item.hasPin) " • PIN" else ""}",
+                                                        url = uploadUrl,
+                                                        expiresAtMs = item.expiresAtMs,
+                                                        isUpload = true
+                                                    )
+                                                }
+                                                .padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
@@ -259,7 +403,7 @@ fun ActiveLinksModal(
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
-                                                    text = "${item.uploadsRemaining}/${item.maxUploads} left${if (item.hasPin) " • PIN" else ""} • ${item.targetDir}",
+                                                    text = "${item.uploadsRemaining}/${item.maxUploads} left • $expiryText${if (item.hasPin) " • PIN" else ""}",
                                                     color = TextTertiary,
                                                     style = MonoSmall,
                                                     maxLines = 1,
@@ -277,6 +421,23 @@ fun ActiveLinksModal(
                                                 }
                                             }
                                             AaxionIconButton(
+                                                icon = Icons.Default.QrCode2,
+                                                contentDescription = "Show QR",
+                                                variant = AaxionButtonVariant.SECONDARY,
+                                                size = 32.dp,
+                                                iconSize = 15.dp,
+                                                accentColor = AccentEmerald,
+                                                onClick = {
+                                                    previewLink = ActiveLinkPreview(
+                                                        title = item.label.ifBlank { item.targetDir.substringAfterLast('/') },
+                                                        subtitle = "${item.uploadsRemaining}/${item.maxUploads} left${if (item.hasPin) " • PIN" else ""}",
+                                                        url = uploadUrl,
+                                                        expiresAtMs = item.expiresAtMs,
+                                                        isUpload = true
+                                                    )
+                                                }
+                                            )
+                                            AaxionIconButton(
                                                 icon = Icons.Default.ContentCopy,
                                                 contentDescription = "Copy URL",
                                                 variant = AaxionButtonVariant.SECONDARY,
@@ -284,9 +445,8 @@ fun ActiveLinksModal(
                                                 iconSize = 15.dp,
                                                 accentColor = accent,
                                                 onClick = {
-                                                    val url = "${serverUri.trimEnd('/')}${item.uploadPath.ifBlank { "/upload?token=${item.token}" }}"
                                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                    cm?.setPrimaryClip(ClipData.newPlainText("Upload URL", url))
+                                                    cm?.setPrimaryClip(ClipData.newPlainText("Upload URL", uploadUrl))
                                                     AaxionToast.success("Upload link copied")
                                                 }
                                             )
@@ -324,9 +484,23 @@ fun ActiveLinksModal(
                                     shares.forEachIndexed { idx, item ->
                                         if (idx > 0) ActionCardDivider(startIndent = 12.dp)
                                         val sharePath = if (item.shareMode != "file" || item.hasPin) "/share/${item.token}" else "/api/v1/share/temp/${item.token}"
+                                        val shareUrl = "${serverUri.trimEnd('/')}$sharePath"
                                         val dlText = if (item.maxDownloads > 0) "${item.downloadCount}/${item.maxDownloads} dl" else "${item.downloadCount} dl (∞)"
+                                        val expMs = remember(item.expiry) { parseExpiryToMs(item.expiry) }
+                                        val expText = formatCountdown(expMs, nowMs)
                                         Row(
-                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable(enabled = item.token.isNotBlank()) {
+                                                    previewLink = ActiveLinkPreview(
+                                                        title = item.label.ifBlank { item.filePath.substringAfterLast('/') },
+                                                        subtitle = "${item.shareMode.uppercase()} • $dlText${if (item.hasPin) " • PIN" else ""}",
+                                                        url = shareUrl,
+                                                        expiresAtMs = expMs,
+                                                        isUpload = false
+                                                    )
+                                                }
+                                                .padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
@@ -340,13 +514,30 @@ fun ActiveLinksModal(
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
-                                                    text = "${item.shareMode.uppercase()} • $dlText${if (item.hasPin) " • PIN" else ""}",
+                                                    text = "${item.shareMode.uppercase()} • $dlText • $expText${if (item.hasPin) " • PIN" else ""}",
                                                     color = TextTertiary,
                                                     style = MonoSmall,
                                                     maxLines = 1
                                                 )
                                             }
                                             if (item.token.isNotBlank()) {
+                                                AaxionIconButton(
+                                                    icon = Icons.Default.QrCode2,
+                                                    contentDescription = "Show QR",
+                                                    variant = AaxionButtonVariant.SECONDARY,
+                                                    size = 32.dp,
+                                                    iconSize = 15.dp,
+                                                    accentColor = accent,
+                                                    onClick = {
+                                                        previewLink = ActiveLinkPreview(
+                                                            title = item.label.ifBlank { item.filePath.substringAfterLast('/') },
+                                                            subtitle = "${item.shareMode.uppercase()} • $dlText${if (item.hasPin) " • PIN" else ""}",
+                                                            url = shareUrl,
+                                                            expiresAtMs = expMs,
+                                                            isUpload = false
+                                                        )
+                                                    }
+                                                )
                                                 AaxionIconButton(
                                                     icon = Icons.Default.ContentCopy,
                                                     contentDescription = "Copy URL",
@@ -355,9 +546,8 @@ fun ActiveLinksModal(
                                                     iconSize = 15.dp,
                                                     accentColor = accent,
                                                     onClick = {
-                                                        val url = "${serverUri.trimEnd('/')}$sharePath"
                                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                        cm?.setPrimaryClip(ClipData.newPlainText("Share URL", url))
+                                                        cm?.setPrimaryClip(ClipData.newPlainText("Share URL", shareUrl))
                                                         AaxionToast.success("Share link copied")
                                                     }
                                                 )

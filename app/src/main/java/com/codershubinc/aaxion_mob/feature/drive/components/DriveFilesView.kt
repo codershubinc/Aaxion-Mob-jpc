@@ -289,6 +289,10 @@ fun DriveFilesView(
             onOpenVolumeSwitcher = { showVolumeSwitcher = true },
             onUploadClick = { filePickerLauncher.launch(arrayOf("*/*")) },
             onCreateFolderClick = { showCreateFolderDialog = true },
+            onShareFolderClick = {
+                dirShareInitialNames = emptyList()
+                showDirShareModal = true
+            },
             onOpenDriveMenu = { showDriveMenu = true },
             isTablet = isTablet,
             isServerOnline = isServerOnline,
@@ -845,9 +849,11 @@ fun DriveFilesView(
         com.codershubinc.aaxion_mob.feature.drive.modals.DriveActionsModal(
             currentPath = driveUiState.currentPath,
             isGridView = isGridView,
+            showHidden = driveUiState.showHidden,
             canWriteFiles = authState.isAdmin || authState.hasScope("WRITE_FILES"),
             canReadShare = authState.isAdmin || authState.hasScope("READ_SHARE"),
             canWriteShare = authState.isAdmin || authState.hasScope("WRITE_SHARE"),
+            canReadHidden = authState.isAdmin || authState.hasScope("READ_HIDDEN"),
             onDismiss = { showDriveMenu = false },
             onNewFolder = { showCreateFolderDialog = true },
             onUploadFiles = { filePickerLauncher.launch(arrayOf("*/*")) },
@@ -860,6 +866,7 @@ fun DriveFilesView(
                 viewModel.fetchFiles(serverUri, token, driveUiState.currentPath, tokenManager = tokenManager)
             },
             onToggleView = onToggleView,
+            onToggleHidden = { viewModel.toggleShowHidden() },
             onSwitchVolume = { showVolumeSwitcher = true },
             onOpenConnectionManager = onOpenConnectionManager,
             onAnonymousUploadLink = { showAnonUploadModal = true },

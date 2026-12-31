@@ -536,7 +536,7 @@ fun AnonymousUploadModal(
                                     }
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         AaxionButton(
-                                            text = if (!activeResult.pin.isNullOrBlank()) "Copy URL + PIN" else "Copy URL",
+                                            text = "Copy URL",
                                             icon = Icons.Default.ContentCopy,
                                             variant = AaxionButtonVariant.PRIMARY,
                                             size = AaxionButtonSize.SM,
@@ -544,10 +544,24 @@ fun AnonymousUploadModal(
                                             modifier = Modifier.weight(1f),
                                             onClick = {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                cm?.setPrimaryClip(ClipData.newPlainText("Upload Link", shareText))
-                                                AaxionToast.success("Copied upload link${if (!activeResult.pin.isNullOrBlank()) " & PIN" else ""}")
+                                                cm?.setPrimaryClip(ClipData.newPlainText("Upload URL", finalUrl))
+                                                AaxionToast.success("Upload URL copied")
                                             }
                                         )
+                                        if (!activeResult.pin.isNullOrBlank()) {
+                                            AaxionButton(
+                                                text = "Copy PIN",
+                                                icon = Icons.Default.Lock,
+                                                variant = AaxionButtonVariant.SECONDARY,
+                                                size = AaxionButtonSize.SM,
+                                                accentColor = AccentEmerald,
+                                                onClick = {
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                    cm?.setPrimaryClip(ClipData.newPlainText("Upload PIN", activeResult.pin))
+                                                    AaxionToast.success("PIN copied")
+                                                }
+                                            )
+                                        }
                                         AaxionButton(
                                             text = "Share",
                                             icon = Icons.Default.Share,

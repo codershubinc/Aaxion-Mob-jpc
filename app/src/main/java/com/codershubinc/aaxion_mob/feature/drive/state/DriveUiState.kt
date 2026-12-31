@@ -21,5 +21,6 @@ data class DriveUiState(
     val sortAscending: Boolean = true,
     val currentDirectoryMediaType: DirectoryMediaType = DirectoryMediaType.NONE,
     val canNavigateUp: Boolean = false,
-    val isGridView: Boolean = true
+    val isGridView: Boolean = true,
+    val showHidden: Boolean = false
 )

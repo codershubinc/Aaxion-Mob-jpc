@@ -82,13 +82,25 @@ class MediaNotificationHandler(
             )
         }
 
-        val rewIntent = Intent(MediaSessionConstants.ACTION_REWIND).setPackage(context.packageName)
-        val rewPending = PendingIntent.getBroadcast(
-            context,
-            1,
-            rewIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val rewPending = if (isPlaying) {
+            val rewIntent = Intent(MediaSessionConstants.ACTION_REWIND).setPackage(context.packageName)
+            PendingIntent.getBroadcast(
+                context,
+                1,
+                rewIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            val svcIntent = Intent(context, com.codershubinc.aaxion_mob.feature.music.player.MusicPlaybackService::class.java).apply {
+                action = com.codershubinc.aaxion_mob.feature.music.player.MusicPlaybackService.ACTION_REWIND
+            }
+            PendingIntent.getForegroundService(
+                context,
+                1,
+                svcIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
 
         val playPausePending = if (isPlaying) {
             val playPauseIntent = Intent(MediaSessionConstants.ACTION_PLAY_PAUSE).setPackage(context.packageName)
@@ -110,13 +122,25 @@ class MediaNotificationHandler(
             )
         }
 
-        val fwdIntent = Intent(MediaSessionConstants.ACTION_FORWARD).setPackage(context.packageName)
-        val fwdPending = PendingIntent.getBroadcast(
-            context,
-            3,
-            fwdIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val fwdPending = if (isPlaying) {
+            val fwdIntent = Intent(MediaSessionConstants.ACTION_FORWARD).setPackage(context.packageName)
+            PendingIntent.getBroadcast(
+                context,
+                3,
+                fwdIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            val svcIntent = Intent(context, com.codershubinc.aaxion_mob.feature.music.player.MusicPlaybackService::class.java).apply {
+                action = com.codershubinc.aaxion_mob.feature.music.player.MusicPlaybackService.ACTION_FORWARD
+            }
+            PendingIntent.getForegroundService(
+                context,
+                3,
+                svcIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
 
         val nextPending = if (isPlaying) {
             val nextIntent = Intent(MediaSessionConstants.ACTION_NEXT).setPackage(context.packageName)
@@ -138,11 +162,11 @@ class MediaNotificationHandler(
             )
         }
 
-        val stopIntent = Intent(MediaSessionConstants.ACTION_STOP).setPackage(context.packageName)
-        val stopPending = PendingIntent.getBroadcast(
+        val dismissIntent = Intent(MediaSessionConstants.ACTION_DISMISS).setPackage(context.packageName)
+        val dismissPending = PendingIntent.getBroadcast(
             context,
             4,
-            stopIntent,
+            dismissIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -158,7 +182,7 @@ class MediaNotificationHandler(
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(openPending)
-            .setDeleteIntent(stopPending)
+            .setDeleteIntent(dismissPending)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(isPlaying)
             .addAction(

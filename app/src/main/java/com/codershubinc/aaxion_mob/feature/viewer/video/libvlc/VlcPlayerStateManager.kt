@@ -1270,6 +1270,8 @@ class VlcPlayerStateManager(
         vlcManager.dismissInAppPlayer()
         try {
             com.codershubinc.aaxion_mob.core.media.mediasession.AaxionMediaSessionManager.getInstance(context).clear()
+            com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(context)
+                .restoreLastPlayedNotificationIfIdle()
         } catch (_: Exception) {}
         scope.cancel()
         handler.release()

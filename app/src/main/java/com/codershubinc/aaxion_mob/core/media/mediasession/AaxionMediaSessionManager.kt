@@ -36,9 +36,14 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
     private var lastStateTimestampElapsedMs: Long = 0L
 
     val mediaSession: MediaSession = MediaSession(appContext, "AaxionMediaSession").apply {
+        @Suppress("DEPRECATION")
+        setFlags(
+            MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
+                MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
+        )
         setCallback(MediaSessionCallbackHandler(appContext) { clear() })
         val mediaButtonIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
-            setClass(appContext, MediaActionReceiver::class.java)
+            setClass(appContext, MediaButtonReceiver::class.java)
         }
         val mediaButtonPending = PendingIntent.getBroadcast(
             appContext,
@@ -106,6 +111,10 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
             mediaSession.isActive = true
         }
 
+        val prevTitle = lastTitle
+        val prevSubtitle = lastSubtitle
+        val isSameTrack = title == prevTitle && subtitle == prevSubtitle
+
         lastTitle = title
         lastSubtitle = subtitle
         lastAlbum = album
@@ -150,13 +159,18 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
             .build()
         mediaSession.setPlaybackState(pState)
 
-        // 2. Artwork loading with disk cache support; reads latest live state when decode finishes
-        if (artworkUrl != currentArtworkUrl) {
-            currentArtworkUrl = artworkUrl
-            artworkJob?.cancel()
-            currentArtworkBitmap = null
-
+        // 2. Artwork loading with disk cache support; retries if previous fetch returned null
+        val urlChanged = artworkUrl != currentArtworkUrl
+        val needsRetry = !artworkUrl.isNullOrBlank() && currentArtworkBitmap == null && artworkJob?.isActive != true
+        if (urlChanged || needsRetry) {
             if (!artworkUrl.isNullOrBlank()) {
+                currentArtworkUrl = artworkUrl
+                if (urlChanged) {
+                    artworkJob?.cancel()
+                    if (!isSameTrack) {
+                        currentArtworkBitmap = null
+                    }
+                }
                 val requestedUrl = artworkUrl
                 artworkJob = scope.launch {
                     val bmp = artworkLoader.loadArtworkBitmap(requestedUrl)
@@ -166,6 +180,10 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
                         notificationHandler.postNotification(lastTitle, lastSubtitle, lastIsPlaying, bmp)
                     }
                 }
+            } else if (!isSameTrack) {
+                currentArtworkUrl = null
+                artworkJob?.cancel()
+                currentArtworkBitmap = null
             }
         }
 
@@ -184,16 +202,22 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, album)
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, subtitle)
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION, album)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs)
 
         if (artworkBitmap != null) {
             metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artworkBitmap)
             metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, artworkBitmap)
+            metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, artworkBitmap)
         }
 
         try {
             mediaSession.setMetadata(metaBuilder.build())
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("AaxionMediaSession", "setMetadata failed: ${e.message}")
+        }
     }
 
     /**
@@ -246,6 +270,11 @@ class AaxionMediaSessionManager private constructor(private val appContext: Cont
         try {
             mediaSession.release()
         } catch (_: Exception) {}
+        synchronized(Companion) {
+            if (instance === this) {
+                instance = null
+            }
+        }
     }
 
     companion object {

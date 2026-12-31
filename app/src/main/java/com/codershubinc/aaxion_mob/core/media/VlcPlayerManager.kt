@@ -241,6 +241,8 @@ class VlcPlayerManager private constructor(private val context: Context) {
         _inAppPlayerRequest.value = null
         _inAppPipState.value = InAppPipState()
         AaxionMediaSessionManager.getInstance(context).clear()
+        com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(context)
+            .restoreLastPlayedNotificationIfIdle()
     }
 
     private data class ActiveVideoSession(
@@ -745,6 +747,8 @@ class VlcPlayerManager private constructor(private val context: Context) {
         }
         activeSessionTracking = null
         AaxionMediaSessionManager.getInstance(context).clear()
+        com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(context)
+            .restoreLastPlayedNotificationIfIdle()
     }
 
     fun onActivityResumed() {
@@ -774,6 +778,8 @@ class VlcPlayerManager private constructor(private val context: Context) {
         playbackTickerJob?.cancel()
         activeSessionTracking = null
         AaxionMediaSessionManager.getInstance(context).clear()
+        com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(context)
+            .restoreLastPlayedNotificationIfIdle()
     }
 
     fun togglePlayPause() {
@@ -889,6 +895,8 @@ class VlcPlayerManager private constructor(private val context: Context) {
         }
         activeSessionTracking = null
         AaxionMediaSessionManager.getInstance(context).clear()
+        com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(context)
+            .restoreLastPlayedNotificationIfIdle()
     }
 
     fun play() {

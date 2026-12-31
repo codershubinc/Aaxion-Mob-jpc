@@ -548,9 +548,15 @@ fun AppNavigation(
         val syncManager = com.codershubinc.aaxion_mob.core.media.stats.StatsSyncManager.getInstance(context)
         if (!isLoggedIn) {
             syncManager.wsClient.disconnect()
+            com.codershubinc.aaxion_mob.feature.music.player.MusicPlaybackService.stopAndClear(
+                context,
+                onlyIfLoggedOut = true
+            )
             com.codershubinc.aaxion_mob.core.media.globalmedia.MusicLibraryRepository.getInstance().clear()
         } else {
             syncManager.scheduleStartupOrLoginSync(forceProbe = false)
+            com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(context)
+                .restoreLastPlayedNotificationIfIdle()
         }
     }
 

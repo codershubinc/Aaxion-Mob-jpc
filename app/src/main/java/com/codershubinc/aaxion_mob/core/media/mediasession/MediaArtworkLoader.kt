@@ -8,6 +8,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import coil.size.Scale
 import com.codershubinc.aaxion_mob.core.data.PosterCacheManager
+import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.feature.music.player.MusicArtworkCache
 import com.codershubinc.aaxion_mob.feature.music.player.MusicOfflineCacheManager
 import kotlinx.coroutines.Dispatchers
@@ -123,16 +124,29 @@ class MediaArtworkLoader(private val context: Context) {
             artworkUrl.contains("/api/v1/music/", ignoreCase = true)
 
         try {
+            val authToken = TokenManager.getInstance(context).accessTokenState.value?.takeIf { it.isNotBlank() }
             val request = if (isMusicArt) {
-                MusicArtworkCache.buildImageRequest(
+                val baseReq = MusicArtworkCache.buildImageRequest(
                     context = context,
                     artworkUrl = artworkUrl,
                     sizePx = 512,
                     allowHardware = false
                 )
+                if (authToken != null && artworkUrl.startsWith("http", ignoreCase = true)) {
+                    baseReq.newBuilder()
+                        .addHeader("Authorization", "Bearer $authToken")
+                        .build()
+                } else {
+                    baseReq
+                }
             } else {
                 ImageRequest.Builder(context)
                     .data(artworkUrl)
+                    .apply {
+                        if (authToken != null && artworkUrl.startsWith("http", ignoreCase = true)) {
+                            addHeader("Authorization", "Bearer $authToken")
+                        }
+                    }
                     .allowHardware(false)
                     .size(512, 512)
                     .scale(Scale.FILL)

@@ -13,4 +13,5 @@ object MediaSessionConstants {
     const val ACTION_REWIND = "com.codershubinc.aaxion_mob.ACTION_REWIND"
     const val ACTION_FORWARD = "com.codershubinc.aaxion_mob.ACTION_FORWARD"
     const val ACTION_STOP = "com.codershubinc.aaxion_mob.ACTION_STOP"
+    const val ACTION_DISMISS = "com.codershubinc.aaxion_mob.ACTION_DISMISS"
 }

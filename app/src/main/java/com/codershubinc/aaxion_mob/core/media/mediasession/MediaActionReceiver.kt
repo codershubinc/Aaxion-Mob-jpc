@@ -54,7 +54,11 @@ open class MediaActionReceiver : BroadcastReceiver() {
                     }
                     MediaSessionConstants.ACTION_REWIND -> musicHandler.seekRelative(-10000L)
                     MediaSessionConstants.ACTION_FORWARD -> musicHandler.seekRelative(10000L)
-                    MediaSessionConstants.ACTION_STOP -> musicHandler.close()
+                    MediaSessionConstants.ACTION_STOP,
+                    MediaSessionConstants.ACTION_DISMISS -> {
+                        // Pause and release foreground wake locks while keeping last-played notification resumable
+                        musicHandler.pause()
+                    }
                 }
             }
             mediaPlayerMgr.state.value.isVisible -> {
@@ -73,6 +77,7 @@ open class MediaActionReceiver : BroadcastReceiver() {
                     MediaSessionConstants.ACTION_REWIND -> mediaPlayerMgr.seekRelative(-10000L)
                     MediaSessionConstants.ACTION_FORWARD -> mediaPlayerMgr.seekRelative(10000L)
                     MediaSessionConstants.ACTION_STOP -> mediaPlayerMgr.close()
+                    MediaSessionConstants.ACTION_DISMISS -> mediaPlayerMgr.pause()
                 }
             }
             else -> {
@@ -81,11 +86,19 @@ open class MediaActionReceiver : BroadcastReceiver() {
                 val hasOffline = MusicOfflineCacheManager.getInstance(context).offlineRecords.value.isNotEmpty()
                 if (hasSavedQueue || hasOffline) {
                     when (resolvedAction) {
-                        MediaSessionConstants.ACTION_PLAY_PAUSE,
-                        MediaSessionConstants.ACTION_NEXT,
-                        MediaSessionConstants.ACTION_PREVIOUS -> {
-                            MusicPlaybackService.wakeAndPlay(context)
-                        }
+                        MediaSessionConstants.ACTION_PLAY_PAUSE ->
+                            MusicPlaybackService.wakeWithAction(context, MusicPlaybackService.ACTION_WAKE_PLAY)
+                        MediaSessionConstants.ACTION_NEXT ->
+                            MusicPlaybackService.wakeWithAction(context, MusicPlaybackService.ACTION_NEXT)
+                        MediaSessionConstants.ACTION_PREVIOUS ->
+                            MusicPlaybackService.wakeWithAction(context, MusicPlaybackService.ACTION_PREVIOUS)
+                        MediaSessionConstants.ACTION_REWIND ->
+                            MusicPlaybackService.wakeWithAction(context, MusicPlaybackService.ACTION_REWIND)
+                        MediaSessionConstants.ACTION_FORWARD ->
+                            MusicPlaybackService.wakeWithAction(context, MusicPlaybackService.ACTION_FORWARD)
+                        MediaSessionConstants.ACTION_STOP,
+                        MediaSessionConstants.ACTION_DISMISS ->
+                            MusicPlaybackService.detachOnPause(context)
                     }
                 }
             }

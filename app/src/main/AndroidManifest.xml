@@ -109,16 +109,24 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver
+            android:name=".core.media.mediasession.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".core.media.mediasession.MediaActionReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="android.intent.action.MEDIA_BUTTON" />
                 <action android:name="com.codershubinc.aaxion_mob.ACTION_PLAY_PAUSE" />
                 <action android:name="com.codershubinc.aaxion_mob.ACTION_PREVIOUS" />
                 <action android:name="com.codershubinc.aaxion_mob.ACTION_NEXT" />
                 <action android:name="com.codershubinc.aaxion_mob.ACTION_REWIND" />
                 <action android:name="com.codershubinc.aaxion_mob.ACTION_FORWARD" />
                 <action android:name="com.codershubinc.aaxion_mob.ACTION_STOP" />
+                <action android:name="com.codershubinc.aaxion_mob.ACTION_DISMISS" />
             </intent-filter>
         </receiver>
 

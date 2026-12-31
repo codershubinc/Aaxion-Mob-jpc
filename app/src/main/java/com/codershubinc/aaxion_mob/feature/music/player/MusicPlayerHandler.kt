@@ -124,6 +124,39 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
     }
 
     /**
+     * Publishes the persisted last-played track as a paused MediaSession + notification (with artwork
+     * and Bluetooth transport controls) when nothing is currently loaded, without auto-playing or
+     * promoting a foreground service.
+     */
+    fun restoreLastPlayedNotificationIfIdle() {
+        if (hasActiveBackgroundSession()) {
+            publishMediaSession()
+            return
+        }
+        val saved = RecentPlaybackManager.getInstance(appContext).savedAudioQueue.value ?: return
+        val item = saved.activeTrack ?: return
+        val resolvedBase = ServerHandler.getServerUri(appContext, fallback = activeBaseUrl)
+        val resolvedToken = TokenManager.getInstance(appContext).accessTokenState.value.orEmpty()
+        val artUrl = when {
+            item.imagePath.isNotBlank() && resolvedBase.isNotBlank() ->
+                AaxionUrlBuilder.buildMusicArtworkUrl(resolvedBase, item.imagePath, resolvedToken)
+            else -> item.artworkUrl?.takeIf { it.isNotBlank() }
+        }
+        sessionManager.updateForMedia(
+            title = item.title,
+            subtitle = item.artist.ifBlank { "Aaxion Audio" },
+            album = item.album.ifBlank { "Aaxion Library" },
+            positionMs = saved.positionMs,
+            durationMs = item.durationMs,
+            artworkUrl = artUrl,
+            isPlaying = false,
+            speed = 1.0f,
+            canSkipPrevious = true,
+            canSkipNext = true
+        )
+    }
+
+    /**
      * Wakes the audio runtime from a background trigger (notification, Bluetooth, media button,
      * or STICKY service restart) and resumes the active or persisted [SavedAudioQueueSession]
      * or offline library tracks.
@@ -825,8 +858,13 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         _queueItems.value = emptyList()
         _state.update { MusicPlayerState(isQueueVisible = readQueueVisiblePref()) }
         MusicBackgroundPrefs.setWasPlayingBeforeKill(appContext, false)
-        sessionManager.clear()
-        MusicPlaybackService.stop(appContext)
+        if (RecentPlaybackManager.getInstance(appContext).savedAudioQueue.value?.activeTrack != null) {
+            restoreLastPlayedNotificationIfIdle()
+            MusicPlaybackService.detachOnPause(appContext)
+        } else {
+            sessionManager.clear()
+            MusicPlaybackService.stopAndClear(appContext)
+        }
     }
 
     fun release() {
@@ -847,8 +885,13 @@ class MusicPlayerHandler private constructor(private val appContext: Context) {
         _queueItems.value = emptyList()
         _state.update { MusicPlayerState(isQueueVisible = readQueueVisiblePref()) }
         MusicBackgroundPrefs.setWasPlayingBeforeKill(appContext, false)
-        sessionManager.clear()
-        MusicPlaybackService.stop(appContext)
+        if (RecentPlaybackManager.getInstance(appContext).savedAudioQueue.value?.activeTrack != null) {
+            restoreLastPlayedNotificationIfIdle()
+            MusicPlaybackService.detachOnPause(appContext)
+        } else {
+            sessionManager.clear()
+            MusicPlaybackService.stopAndClear(appContext)
+        }
     }
 
     private fun loadMusicTrack(

@@ -881,6 +881,7 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
     }
 
     fun close() {
+        val wasVisible = _state.value.isVisible
         stopProgressTracker()
         stopAndResetPlayer()
         detachSurface()
@@ -891,7 +892,16 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
         activeQueueIndex = -1
         _queueItems.value = emptyList()
         _state.update { MediaPlaybackState() }
-        sessionManager.clear()
+        // Only touch the shared MediaSession if this video player actually owned it
+        if (wasVisible) {
+            val musicHandler = com.codershubinc.aaxion_mob.feature.music.player.MusicPlayerHandler.getInstance(appContext)
+            if (musicHandler.hasActiveBackgroundSession()) {
+                musicHandler.restoreLastPlayedNotificationIfIdle()
+            } else {
+                sessionManager.clear()
+                musicHandler.restoreLastPlayedNotificationIfIdle()
+            }
+        }
     }
 
     private fun startProgressTracker() {
@@ -935,7 +945,8 @@ class MediaPlayerManager private constructor(private val appContext: Context) {
     }
 
     fun release() {
+        // Never release the shared process-wide AaxionMediaSessionManager singleton here;
+        // MusicPlayerHandler shares it for background playback, artwork, and Bluetooth controls.
         close()
-        sessionManager.release()
     }
 }

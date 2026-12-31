@@ -42,7 +42,8 @@ class MediaSessionCallbackHandler(
         when {
             vlcSession != null && vlcSession.isVisible -> vlc.pause()
             isMusicActive() -> musicHandler().pause()
-            else -> MediaPlayerManager.getInstance(context).pause()
+            MediaPlayerManager.getInstance(context).state.value.isVisible -> MediaPlayerManager.getInstance(context).pause()
+            else -> MusicPlaybackService.detachOnPause(context)
         }
     }
 
@@ -58,10 +59,11 @@ class MediaSessionCallbackHandler(
                     else -> handler.seekRelative(10000L)
                 }
             }
-            else -> {
+            MediaPlayerManager.getInstance(context).state.value.isVisible -> {
                 val mgr = MediaPlayerManager.getInstance(context)
                 if (mgr.hasNextTrack()) mgr.playNext() else mgr.seekRelative(10000L)
             }
+            canWakeMusic() -> MusicPlaybackService.wakeWithAction(context, MusicPlaybackService.ACTION_NEXT)
         }
     }
 
@@ -78,10 +80,11 @@ class MediaSessionCallbackHandler(
                     handler.seekRelative(-10000L)
                 }
             }
-            else -> {
+            MediaPlayerManager.getInstance(context).state.value.isVisible -> {
                 val mgr = MediaPlayerManager.getInstance(context)
                 if (mgr.hasPreviousTrack()) mgr.playPrevious() else mgr.seekRelative(-10000L)
             }
+            canWakeMusic() -> MusicPlaybackService.wakeWithAction(context, MusicPlaybackService.ACTION_PREVIOUS)
         }
     }
 
@@ -94,7 +97,17 @@ class MediaSessionCallbackHandler(
                 vlc.seekRelative(diff)
             }
             isMusicActive() -> musicHandler().seekTo(pos)
-            else -> MediaPlayerManager.getInstance(context).seekTo(pos)
+            MediaPlayerManager.getInstance(context).state.value.isVisible -> MediaPlayerManager.getInstance(context).seekTo(pos)
+            canWakeMusic() -> {
+                RecentPlaybackManager.getInstance(context).savedAudioQueue.value?.let { saved ->
+                    RecentPlaybackManager.getInstance(context).updateAudioQueueProgress(
+                        index = saved.currentIndex,
+                        positionMs = pos.coerceAtLeast(0L),
+                        durationMs = saved.durationMs
+                    )
+                }
+                musicHandler().restoreLastPlayedNotificationIfIdle()
+            }
         }
     }
 
@@ -104,7 +117,8 @@ class MediaSessionCallbackHandler(
         when {
             vlcSession != null && vlcSession.isVisible -> vlc.seekRelative(10000L)
             isMusicActive() -> musicHandler().seekRelative(10000L)
-            else -> MediaPlayerManager.getInstance(context).seekRelative(10000L)
+            MediaPlayerManager.getInstance(context).state.value.isVisible -> MediaPlayerManager.getInstance(context).seekRelative(10000L)
+            canWakeMusic() -> MusicPlaybackService.wakeWithAction(context, MusicPlaybackService.ACTION_FORWARD)
         }
     }
 
@@ -114,7 +128,8 @@ class MediaSessionCallbackHandler(
         when {
             vlcSession != null && vlcSession.isVisible -> vlc.seekRelative(-10000L)
             isMusicActive() -> musicHandler().seekRelative(-10000L)
-            else -> MediaPlayerManager.getInstance(context).seekRelative(-10000L)
+            MediaPlayerManager.getInstance(context).state.value.isVisible -> MediaPlayerManager.getInstance(context).seekRelative(-10000L)
+            canWakeMusic() -> MusicPlaybackService.wakeWithAction(context, MusicPlaybackService.ACTION_REWIND)
         }
     }
 
@@ -132,13 +147,14 @@ class MediaSessionCallbackHandler(
         when {
             vlcSession != null && vlcSession.isVisible -> vlc.stopSession()
             isMusicActive() -> {
-                musicHandler().close()
-                onClearSession()
+                // Keep the paused last-played media notification alive so playback can resume anytime
+                musicHandler().pause()
             }
-            else -> {
+            MediaPlayerManager.getInstance(context).state.value.isVisible -> {
                 MediaPlayerManager.getInstance(context).close()
                 onClearSession()
             }
+            else -> MusicPlaybackService.detachOnPause(context)
         }
     }
 }

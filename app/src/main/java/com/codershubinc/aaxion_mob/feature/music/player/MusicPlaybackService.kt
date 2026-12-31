@@ -1,9 +1,12 @@
 package com.codershubinc.aaxion_mob.feature.music.player
 
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
@@ -11,9 +14,12 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.codershubinc.aaxion_mob.core.data.TokenManager
 import com.codershubinc.aaxion_mob.core.media.RecentPlaybackManager
 import com.codershubinc.aaxion_mob.core.media.mediasession.AaxionMediaSessionManager
 import com.codershubinc.aaxion_mob.core.media.mediasession.MediaSessionConstants
+import com.codershubinc.aaxion_mob.core.network.AaxionUrlBuilder
+import com.codershubinc.aaxion_mob.core.server.ServerHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,18 +35,65 @@ class MusicPlaybackService : Service() {
     private val serviceScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var noisyReceiverRegistered = false
+
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
+            val handler = MusicPlayerHandler.getInstance(applicationContext)
+            if (handler.state.value.isPlaying || handler.state.value.isBuffering) {
+                handler.pause()
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                becomingNoisyReceiver,
+                IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            noisyReceiverRegistered = true
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         when (action) {
-            ACTION_STOP -> {
+            ACTION_CLEAR_AND_STOP -> {
+                // Guard against a stale logout intent arriving after login / session restore
+                if (TokenManager.getInstance(applicationContext).authState.value.isLoggedIn &&
+                    intent.getBooleanExtra(EXTRA_ONLY_IF_LOGGED_OUT, false)
+                ) {
+                    return START_NOT_STICKY
+                }
+                val handler = MusicPlayerHandler.getInstance(applicationContext)
+                if (handler.state.value.isPlaying || handler.state.value.isBuffering) {
+                    runCatching { handler.pause() }
+                }
                 releaseKeepAwakeLocks()
                 MusicBackgroundPrefs.setWasPlayingBeforeKill(applicationContext, false)
+                AaxionMediaSessionManager.getInstance(applicationContext).clear()
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
+            }
+            ACTION_STOP -> {
+                // Never leave orphaned audio playing without a foreground service/notification
+                val handler = MusicPlayerHandler.getInstance(applicationContext)
+                if (handler.state.value.isPlaying || handler.state.value.isBuffering) {
+                    handler.pause()
+                }
+                releaseKeepAwakeLocks()
+                MusicBackgroundPrefs.setWasPlayingBeforeKill(applicationContext, false)
+                handler.restoreLastPlayedNotificationIfIdle()
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+                return START_STICKY
             }
             ACTION_DETACH -> {
                 releaseKeepAwakeLocks()
@@ -62,13 +115,22 @@ class MusicPlaybackService : Service() {
             ACTION_PREVIOUS,
             ACTION_REWIND,
             ACTION_FORWARD -> {
-                val savedQueue = RecentPlaybackManager.getInstance(applicationContext).savedAudioQueue.value
-                val savedTitle = savedQueue?.items?.getOrNull(savedQueue.currentIndex)?.title
-                promoteForeground(
-                    title = savedTitle ?: "Aaxion Audio",
-                    subtitle = "Waking playback...",
-                    isPlaying = true
-                )
+                val savedItem = RecentPlaybackManager.getInstance(applicationContext).savedAudioQueue.value?.activeTrack
+                val savedArtUrl = resolveSavedArtworkUrl(savedItem?.imagePath, savedItem?.artworkUrl)
+                val title = savedItem?.title ?: "Aaxion Audio"
+                val subtitle = savedItem?.artist?.takeIf { it.isNotBlank() } ?: "Aaxion Audio"
+                if (savedItem != null) {
+                    AaxionMediaSessionManager.getInstance(applicationContext).updateForMedia(
+                        title = title,
+                        subtitle = subtitle,
+                        album = savedItem.album.ifBlank { "Aaxion Library" },
+                        positionMs = RecentPlaybackManager.getInstance(applicationContext).savedAudioQueue.value?.positionMs ?: 0L,
+                        durationMs = savedItem.durationMs,
+                        artworkUrl = savedArtUrl,
+                        isPlaying = true
+                    )
+                }
+                promoteForeground(title = title, subtitle = subtitle, isPlaying = true)
                 acquireKeepAwakeLocks()
                 handleWakeActionAsync(action)
                 return START_STICKY
@@ -79,21 +141,32 @@ class MusicPlaybackService : Service() {
                 val shouldResume = MusicBackgroundPrefs.isKeepAwakeEnabled(applicationContext) &&
                     MusicBackgroundPrefs.wasPlayingBeforeKill(applicationContext)
                 val savedQueue = RecentPlaybackManager.getInstance(applicationContext).savedAudioQueue.value
-                val savedItem = savedQueue?.items?.getOrNull(savedQueue.currentIndex)
+                val savedItem = savedQueue?.activeTrack
                 if (!handler.hasActiveBackgroundSession() && savedItem == null) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                promoteForeground(
-                    title = handler.state.value.displayTitle ?: savedItem?.title ?: "Aaxion Audio",
-                    subtitle = handler.state.value.displayArtist ?: savedItem?.artist ?: "Ready to play",
+                val title = handler.state.value.displayTitle ?: savedItem?.title ?: "Aaxion Audio"
+                val subtitle = handler.state.value.displayArtist ?: savedItem?.artist?.takeIf { it.isNotBlank() } ?: "Aaxion Audio"
+                val artUrl = handler.state.value.artworkUrl ?: resolveSavedArtworkUrl(savedItem?.imagePath, savedItem?.artworkUrl)
+                AaxionMediaSessionManager.getInstance(applicationContext).updateForMedia(
+                    title = title,
+                    subtitle = subtitle,
+                    album = handler.state.value.displayAlbum ?: savedItem?.album?.ifBlank { "Aaxion Library" } ?: "Aaxion Library",
+                    positionMs = if (handler.hasActiveBackgroundSession()) handler.state.value.currentPositionMs else (savedQueue?.positionMs ?: 0L),
+                    durationMs = if (handler.hasActiveBackgroundSession()) handler.state.value.durationMs else (savedItem?.durationMs ?: 0L),
+                    artworkUrl = artUrl,
                     isPlaying = shouldResume
                 )
+                promoteForeground(title = title, subtitle = subtitle, isPlaying = shouldResume)
                 if (shouldResume) {
                     acquireKeepAwakeLocks()
                     serviceScope.launch {
                         handler.wakeAndResumeFromBackground(autoPlay = true)
                     }
+                } else {
+                    releaseKeepAwakeLocks()
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
                 }
                 return START_STICKY
             }
@@ -107,10 +180,20 @@ class MusicPlaybackService : Service() {
                     acquireKeepAwakeLocks()
                 } else {
                     releaseKeepAwakeLocks()
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
                 }
                 return START_STICKY
             }
         }
+    }
+
+    private fun resolveSavedArtworkUrl(imagePath: String?, artworkUrl: String?): String? {
+        val base = ServerHandler.getServerUri(applicationContext)
+        val token = TokenManager.getInstance(applicationContext).accessTokenState.value.orEmpty()
+        if (!imagePath.isNullOrBlank() && base.isNotBlank()) {
+            return AaxionUrlBuilder.buildMusicArtworkUrl(base, imagePath, token)
+        }
+        return artworkUrl?.takeIf { it.isNotBlank() }
     }
 
     private fun handleWakeActionAsync(action: String) {
@@ -128,10 +211,11 @@ class MusicPlaybackService : Service() {
                     stopSelf()
                     return@launch
                 }
-                if (action == ACTION_NEXT && handler.hasNextTrack()) {
-                    handler.playNext()
-                } else if (action == ACTION_PREVIOUS && handler.hasPreviousTrack()) {
-                    handler.playPrevious()
+                when (action) {
+                    ACTION_NEXT -> if (handler.hasNextTrack()) handler.playNext()
+                    ACTION_PREVIOUS -> handler.playPrevious()
+                    ACTION_REWIND -> handler.seekRelative(-10_000L)
+                    ACTION_FORWARD -> handler.seekRelative(10_000L)
                 }
                 return@launch
             }
@@ -218,16 +302,25 @@ class MusicPlaybackService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val handler = MusicPlayerHandler.getInstance(applicationContext)
-        val keepAwake = MusicBackgroundPrefs.isKeepAwakeEnabled(applicationContext)
-        if (!handler.state.value.isPlaying && !(keepAwake && handler.hasActiveBackgroundSession())) {
+        if (!handler.state.value.isPlaying && !handler.state.value.isBuffering) {
+            // Keep the paused last-played notification visible in the shade without holding wake locks
             releaseKeepAwakeLocks()
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            handler.restoreLastPlayedNotificationIfIdle()
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
         }
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        if (noisyReceiverRegistered) {
+            runCatching { unregisterReceiver(becomingNoisyReceiver) }
+            noisyReceiverRegistered = false
+        }
+        // Prevent orphaned background audio playing without a foreground service / notification
+        val handler = MusicPlayerHandler.getInstance(applicationContext)
+        if (handler.state.value.isPlaying || handler.state.value.isBuffering) {
+            runCatching { handler.pause() }
+        }
         releaseKeepAwakeLocks()
         serviceScope.cancel()
         super.onDestroy()
@@ -239,6 +332,7 @@ class MusicPlaybackService : Service() {
         const val ACTION_START = "com.codershubinc.aaxion_mob.music.START_FOREGROUND"
         const val ACTION_DETACH = "com.codershubinc.aaxion_mob.music.DETACH_FOREGROUND"
         const val ACTION_STOP = "com.codershubinc.aaxion_mob.music.STOP_FOREGROUND"
+        const val ACTION_CLEAR_AND_STOP = "com.codershubinc.aaxion_mob.music.CLEAR_AND_STOP"
         const val ACTION_WAKE_PLAY = "com.codershubinc.aaxion_mob.music.WAKE_PLAY"
         const val ACTION_PLAY_PAUSE = "com.codershubinc.aaxion_mob.music.PLAY_PAUSE"
         const val ACTION_NEXT = "com.codershubinc.aaxion_mob.music.NEXT"
@@ -250,6 +344,7 @@ class MusicPlaybackService : Service() {
         private const val EXTRA_TITLE = "extra_title"
         private const val EXTRA_SUBTITLE = "extra_subtitle"
         private const val EXTRA_IS_PLAYING = "extra_is_playing"
+        private const val EXTRA_ONLY_IF_LOGGED_OUT = "extra_only_if_logged_out"
 
         fun startOrUpdate(context: Context, title: String, subtitle: String, isPlaying: Boolean) {
             val intent = Intent(context, MusicPlaybackService::class.java).apply {
@@ -262,8 +357,12 @@ class MusicPlaybackService : Service() {
         }
 
         fun wakeAndPlay(context: Context) {
+            wakeWithAction(context, ACTION_WAKE_PLAY)
+        }
+
+        fun wakeWithAction(context: Context, action: String) {
             val intent = Intent(context, MusicPlaybackService::class.java).apply {
-                action = ACTION_WAKE_PLAY
+                this.action = action
             }
             runCatching { ContextCompat.startForegroundService(context, intent) }
         }
@@ -287,6 +386,14 @@ class MusicPlaybackService : Service() {
         fun stop(context: Context) {
             val intent = Intent(context, MusicPlaybackService::class.java).apply {
                 action = ACTION_STOP
+            }
+            runCatching { context.startService(intent) }
+        }
+
+        fun stopAndClear(context: Context, onlyIfLoggedOut: Boolean = false) {
+            val intent = Intent(context, MusicPlaybackService::class.java).apply {
+                action = ACTION_CLEAR_AND_STOP
+                putExtra(EXTRA_ONLY_IF_LOGGED_OUT, onlyIfLoggedOut)
             }
             runCatching { context.startService(intent) }
         }

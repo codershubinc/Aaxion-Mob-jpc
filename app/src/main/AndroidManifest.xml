@@ -98,6 +98,11 @@
             android:foregroundServiceType="dataSync" />
 
         <service
+            android:name=".core.notifications.AaxionNotificationService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".feature.music.player.MusicPlaybackService"
             android:exported="false"
             android:stopWithTask="false"
